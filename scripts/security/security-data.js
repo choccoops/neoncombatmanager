@@ -82,7 +82,7 @@ export function cleanDevice(raw) {
     controllers: ids(raw.controllers),
     // The NET Architecture it hangs off (a netarch item's uuid) and, if only one of its Control Nodes runs it, that floor ("a5").
     arch: String(raw.arch ?? "").trim().slice(0, 120),
-    archFloor: String(raw.archFloor ?? "").trim().toLowerCase().slice(0, 8),
+    archFloor: floorKey(raw.archFloor),
     // Who holds it from inside that architecture (a Deep Dive): theirs until they Jack Out.
     divers: ids(raw.divers).filter((id) => ids(raw.controllers).includes(id)),
     spent: !!raw.spent
@@ -223,8 +223,36 @@ export function label(d, index = 0) {
   return short ? `${short} ${String(index + 1).padStart(2, "0")}` : "";
 }
 
+/**
+ * A floor as its key ("a5"), however it was typed: "A5", "5a", "5 A" all name the same floor;
+ * a bare "5" is that depth on any branch. "" when there's nothing to read.
+ */
+export function floorKey(v) {
+  const t = String(v ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const m = t.match(/^([a-h])(\d{1,2})$/) ?? t.match(/^(\d{1,2})([a-h])$/);
+  if (m) return /\d/.test(m[1]) ? `${m[2]}${Number(m[1])}` : `${m[1]}${Number(m[2])}`;
+  return /^\d{1,2}$/.test(t) ? String(Number(t)) : "";
+}
+
 /** Does a Control Node floor of an architecture run this device? */
-export const runBy = (d, archUuid, floorKey) => !!d?.arch && d.arch === archUuid && (!d.archFloor || d.archFloor === String(floorKey ?? "").toLowerCase());
+export function runBy(d, archUuid, floor) {
+  if (!d?.arch || d.arch !== archUuid) return false;
+  if (!d.archFloor) return true;
+  const key = floorKey(floor);
+  return /^\d+$/.test(d.archFloor) ? key.replace(/^[a-h]/, "") === d.archFloor : key === d.archFloor;
+}
+
+/**
+ * The Control Node floors of a NET Architecture item: Neon At Home's layout when it has one,
+ * else the item's own floors. [{ key, depth, branch, label }]
+ */
+export function nodeFloors(item) {
+  const layout = item?.flags?.["cpr-neon-at-home"]?.arch?.floors;
+  if (Array.isArray(layout) && layout.length) {
+    return layout.filter((f) => f?.kind === "node").map((f) => ({ key: floorKey(f.key ?? `${f.branch}${f.depth}`), depth: Number(f.depth) || 0, branch: String(f.branch ?? "a"), label: String(f.label ?? "") })).filter((f) => f.key);
+  }
+  return (item?.system?.floors ?? []).filter((f) => /controlnode$/i.test(String(f?.content ?? ""))).map((f) => ({ key: floorKey(`${f.branch}${f.floor}`), depth: Number(f.floor) || 0, branch: String(f.branch ?? "a"), label: String(f.description ?? "") })).filter((f) => f.key);
+}
 
 /** The floors a dive holds: the keys of its Control Nodes taken. */
-export const heldFloors = (dive) => Object.entries(dive?.floors ?? {}).filter(([, st]) => st?.controlled).map(([key]) => String(key).toLowerCase());
+export const heldFloors = (dive) => Object.entries(dive?.floors ?? {}).filter(([, st]) => st?.controlled).map(([key]) => floorKey(key)).filter(Boolean);

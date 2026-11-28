@@ -22,6 +22,13 @@ test("a device on a NET Architecture (pure): which Control Nodes run it", () => 
   assert.equal(D.runBy({ ...d, archFloor: "" }, "Item.arch1", "b7"), true, "no floor named: any Control Node");
   assert.equal(D.runBy(D.cleanDevice({ kind: "turret" }), "", ""), false);
   assert.deepEqual(D.heldFloors({ floors: { a3: { eyed: true }, A5: { controlled: true } } }), ["a5"]);
+  // However the floor was typed.
+  assert.deepEqual(["A5", "5a", " 5 A ", "a05", "5", "node", ""].map(D.floorKey), ["a5", "a5", "a5", "a5", "5", "", ""]);
+  assert.equal(D.runBy({ ...d, archFloor: "5" }, "Item.arch1", "b5"), true, "a bare depth: that floor on any branch");
+  assert.equal(D.runBy({ ...d, archFloor: "5" }, "Item.arch1", "a15"), false);
+  // The Control Nodes to pick from: Neon At Home's layout, else the item's own floors.
+  assert.deepEqual(D.nodeFloors({ flags: { "cpr-neon-at-home": { arch: { floors: [{ key: "a1", kind: "file", branch: "a", depth: 1 }, { key: "b4", kind: "node", branch: "b", depth: 4, label: "Cams" }] } } } }), [{ key: "b4", depth: 4, branch: "b", label: "Cams" }]);
+  assert.deepEqual(D.nodeFloors({ system: { floors: [{ floor: "3", branch: "a", content: "CPR.netArchitecture.floor.options.controlnode", description: "Doors" }, { floor: "4", branch: "a", content: "CPR.netArchitecture.floor.options.file" }] } }), [{ key: "a3", depth: 3, branch: "a", label: "Doors" }]);
 });
 
 test("a Deep Dive: taking a Control Node hands over its devices, a pass can be cut from the chair, and Jacking Out lets go", async () => {
@@ -51,12 +58,20 @@ test("a Deep Dive: taking a Control Node hands over its devices, a pass can be c
     assert.equal(posted.length, 1);
     assert.deepEqual([posted[0].buttons[0].action, posted[0].buttons[0].data.tile], ["sec-pass", "cam"]);
     assert.deepEqual(await Security.dived(runner), [], "nothing new: no second card");
+    assert.equal(Security.keysOf(runner).includes("arch:arch1"), true, "the pass comes with the node");
+    assert.deepEqual(Security.devicesOn("Item.arch1", "a3", runner).map((x) => [x.tile, x.held, x.camera, x.sceneName]), [["cam", true, true, "Biotechnica Lab"]], "what that node runs, for the Deep Dive screen");
+    assert.deepEqual(Security.devicesOn("Item.arch1", "a5", runner).map((x) => [x.tile, x.held]), [["cam", true], ["tur", false]]);
 
     // From the chair, with no token on the scene.
     assert.equal(await Security._pass({ scene: "lab", actor: runner.id, tile: "cam", self: true, to: [] }, "zz"), null, "not their character");
     const res = await Security._pass({ scene: "lab", actor: runner.id, tile: "cam", self: true, to: [] }, "gm1");
     assert.equal(res.made, true);
-    assert.equal(Security.keysOf(runner).includes("arch:arch1"), true);
+
+    // A device hung off the architecture while they're inside: theirs at once.
+    tile("late", { kind: "camera", arch: "Item.arch1", archFloor: "3" });
+    game.actors.set(runner.id, runner);
+    await Security.syncDives();
+    assert.deepEqual(dev("late").controllers, [runner.id]);
 
     runner.flags[HOME].dive.floors.a5 = { controlled: true };
     taken = await Security.dived(runner);
@@ -67,9 +82,17 @@ test("a Deep Dive: taking a Control Node hands over its devices, a pass can be c
     // Jacked Out: the nodes are let go; the shard still opens the camera.
     delete runner.flags[HOME].dive;
     await Security.dived(runner);
-    assert.deepEqual([dev("cam").controllers, dev("cam").divers, dev("tur").controllers], [[], [], []]);
-    assert.equal(Security.cleared(dev("cam"), runner), true, "by the pass they cut");
-    assert.equal(Security.cleared(dev("tur"), runner), false);
+    assert.deepEqual([dev("cam").controllers, dev("cam").divers, dev("tur").controllers, dev("late").controllers], [[], [], [], []]);
+    assert.equal(Security.cleared(dev("cam"), runner), true, "by the pass that came with the node");
+    assert.equal(Security.cleared(dev("tur"), runner), true, "and the turret's own");
+
+    // With the setting off: the node only, no shard.
+    await Settings.set("securityDivePass", false);
+    const other = makeActor({ name: "Vex" });
+    other.flags[HOME] = { dive: { arch: "Item.arch1", name: "Lab subnet", floors: { a3: { controlled: true } } } };
+    await Security.dived(other);
+    assert.deepEqual([dev("cam").controllers, Security.keysOf(other)], [[other.id], []]);
+    await Settings.set("securityDivePass", true);
   } finally {
     Cards.post = prev.post;
     game.scenes = prev.scenes;
