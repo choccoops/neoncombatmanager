@@ -358,7 +358,7 @@ test("quickhacks: PopUp-geddon is a sight penalty for 3 Rounds; Weapon Glitch -2
   assert.equal(pop.duration.seconds, 9);
   assert.ok(pop.changes.length > 0 && pop.changes.every((c) => c.value === "-2"));
   assert.deepEqual(Conditions.effects(actor, "qhWeaponGlitch")[0].changes.map((c) => [c.key, c.value]), [["bonuses.ranged", "-2"]]);
-  assert.equal(Registry.all().filter((c) => c.category === "quickhack").length, 18);
+  assert.equal(Registry.all().filter((c) => c.category === "quickhack").length, 35, "18 on people, 17 on vehicles");
 });
 
 test("Vitals Spoof shows calm vitals; Comms Jam blocks holocalls", async () => {

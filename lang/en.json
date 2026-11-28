@@ -501,6 +501,74 @@
         "name": "Cyberpsychosis (hack)",
         "hint": "For 3 Rounds they attack the nearest person. Then 2d6 Humanity Loss."
       },
+      "vhKillRadio": {
+        "name": "Kill Radio (hack)",
+        "hint": "Comms, music and emergency signals are off for 20 Rounds."
+      },
+      "vhLockDoors": {
+        "name": "Lock Doors (hack)",
+        "hint": "Doors locked for 20 Rounds: DV10 Basic Tech, or force, to open one."
+      },
+      "vhKillHeadlights": {
+        "name": "Kill Headlights (hack)",
+        "hint": "Lights off: -2 to driving Checks in low light."
+      },
+      "vhSeatbeltLock": {
+        "name": "Seatbelt Lock (hack)",
+        "hint": "The belts are locked: DV8 Basic Tech to get out."
+      },
+      "vhEmergencyBrake": {
+        "name": "Emergency Brake (hack)",
+        "hint": "A hard stop: it loses its next Move. In a chase it drops back 1 square at the end of the Round."
+      },
+      "vhJammedIgnition": {
+        "name": "Jammed Ignition (hack)",
+        "hint": "Stalled for 3 Rounds: it coasts and can't accelerate."
+      },
+      "vhSteeringLock": {
+        "name": "Steering Lock (hack)",
+        "hint": "No turning for 3 Rounds: any Maneuver fails."
+      },
+      "vhEngineKill": {
+        "name": "Engine Kill (hack)",
+        "hint": "The engine is dead until restarted: an Action and DV13 vehicle Tech. It coasts."
+      },
+      "vhHydraulicLeak": {
+        "name": "Hydraulic Leak (hack)",
+        "hint": "Stabilizers out: -2 to Pilot Checks for 3 Rounds."
+      },
+      "vhBurnout": {
+        "name": "Burnout (hack)",
+        "hint": "Tires smoking: a smoke screen around the vehicle for 3 Rounds."
+      },
+      "vhBilgeFlood": {
+        "name": "Bilge Flood (hack)",
+        "hint": "Pumps running backwards: -5m of movement a Turn until a Manual System Reboot."
+      },
+      "vhThrottleSurge": {
+        "name": "Throttle Surge (hack)",
+        "hint": "Stuck at full throttle for 2 Rounds: it must move forward and can't slow."
+      },
+      "vhOnboardHijack": {
+        "name": "Onboard Hijack (hack)",
+        "hint": "The Netrunner fires its onboard weapons for 3 Rounds, with Interface + 1d10."
+      },
+      "vhSystemOverride": {
+        "name": "System Override (hack)",
+        "hint": "The Netrunner drives it for 3 Rounds, Interface in place of the control Skill."
+      },
+      "vhEngineFire": {
+        "name": "Engine Fire (hack)",
+        "hint": "The engine burns: 1d6 SDP at the end of each Turn and -2 to driving, until put out (an Action and DV13 vehicle Tech)."
+      },
+      "vhTotalBlackout": {
+        "name": "Total Blackout (hack)",
+        "hint": "Every electrical upgrade is dead until a Manual System Reboot. An AV or hover drops 10m a Round."
+      },
+      "vhReversePing": {
+        "name": "Reverse Ping (hack)",
+        "hint": "Its homing tracer is hijacked: trackable within 1.6 km for 24 hours."
+      },
       "chromeSandevistan": {
         "name": "Sandevistan",
         "hint": "Speedware running: +3 Initiative for a minute (their place in a fight already under way moves up 3, and drops back when it stops). An Action to start; 1-hour cooldown."
@@ -2371,6 +2439,7 @@
         "CoolingTime": "{n} min",
         "Burned": "burned out",
         "JackInFirst": "Jack In first",
+        "Reboot": "Manual System Reboot: {name}",
         "None": "No quickhacks in the deck"
       },
       "Spread": {
@@ -2395,6 +2464,10 @@
         "ThisTurn": "One quickhack per target per Turn: {target} has had theirs.",
         "NotYours": "That character isn't yours.",
         "Krashed": "Q-KRASH: your deck can't run quickhacks until it clears.",
+        "NeedsVehicle": "{hack} is a vehicle quickhack: {target} isn't a vehicle.",
+        "NeedsVehicleHack": "{target} is a vehicle: it takes a vehicle quickhack, not {hack}.",
+        "RebootInstead": "A vehicle isn't ejected from: someone aboard does a Manual System Reboot.",
+        "NoVehicle": "That vehicle isn't on this scene.",
         "WhistleKnown": "Whistle only works on someone who doesn't know you're in: {target} does.",
         "NoneSlotted": "No quickhack Programs are slotted in {deck}. Slot them in the Deck tab of the home suite (or install them in the deck on the sheet), then they show here.",
         "NoIntruder": "No Netrunner you know of is in that Neuroport."
@@ -2428,7 +2501,29 @@
         "Defender": "Self-ICE: Defender took {n} off (its uses this hour aren't counted here).",
         "ByHand": "Its effect is the GM's to apply.",
         "Shielded": "{target}'s {item} stops it: no effect.",
-        "Hardware": "Deck Hardware: {list}.",
+        "Hardware": "Bonuses: {list}.",
+        "Parked": "Parked, with no one at the wheel: no roll, and no one to notice.",
+        "Driver": "At the wheel: {name}.",
+        "Watchdog": "Their Polska Watchdog: +{n}.",
+        "Fried": "The {suite} runs hot on a near miss: {amount} to the Netrunner's HP.",
+        "IceBite": "Vehicle ICE bites back: {amount} to the Netrunner's HP.",
+        "IceStun": "Neural Shock ICE: DV13 Resist Torture/Drugs or the Netrunner loses their next Action.",
+        "IceTrace": "Trace Protocol: the nearest police or security have the Netrunner's location.",
+        "IceDisconnect": "Thrown out: Jack In and start over.",
+        "Counterhack": "Counterhack Protocol: its {theirs} against the Netrunner's {mine}.",
+        "CounterhackOut": "It wins: the Netrunner is ejected and loses their next Action.",
+        "Gridlock": "Gridlock ICE: the last Breach again, {total} against DV{dv}.",
+        "Spike": "{name}, linked to it, resists: Resist Torture/Drugs DV{dv}, or 3d6 straight to HP.",
+        "SpikeButton": "Resist (DV{dv})",
+        "NoDriver": "No one's linked to it: nothing to spike.",
+        "Spiked": "The spike gets through to {name}",
+        "SpikeHeld": "{name} rides out the spike",
+        "VsSpike": "Resist Torture/Drugs {total} against DV{dv}.",
+        "RebootButton": "Manual System Reboot (an Action)",
+        "Rebooted": "{name} reboots {target}",
+        "RebootFail": "{name} can't get {target} to reboot",
+        "VsReboot": "{skill} {total} against DV{dv}.",
+        "RebootText": "Every quickhack on it is cleared and every Netrunner is out: they Jack In and Breach again.",
         "Partition": "Their Partition Wall: +{n} DV.",
         "Feedback": "Their {item} bites back: {amount} to the Netrunner's HP.",
         "LadderUp": "A failed Ghost Jack In: their group climbs to {level}.",

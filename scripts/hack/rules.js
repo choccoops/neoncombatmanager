@@ -34,7 +34,25 @@ export const HACK_CONDITIONS = {
   puppet: "qhPuppet",
   cyberpsychosis: "qhCyberpsychosis",
   // On Fire, 4 a Turn
-  overheat: "onFireStrong"
+  overheat: "onFireStrong",
+  // vehicles
+  killradio: "vhKillRadio",
+  lockdoors: "vhLockDoors",
+  killheadlights: "vhKillHeadlights",
+  seatbeltlock: "vhSeatbeltLock",
+  emergencybrake: "vhEmergencyBrake",
+  jammedignition: "vhJammedIgnition",
+  steeringlock: "vhSteeringLock",
+  enginekill: "vhEngineKill",
+  hydraulicleak: "vhHydraulicLeak",
+  burnout: "vhBurnout",
+  bilgeflood: "vhBilgeFlood",
+  throttlesurge: "vhThrottleSurge",
+  onboardhijack: "vhOnboardHijack",
+  systemoverride: "vhSystemOverride",
+  enginefire: "vhEngineFire",
+  totalblackout: "vhTotalBlackout",
+  reverseping: "vhReversePing"
 };
 
 /** Quickhacks that go straight to HP (no armor, no ablation). */
@@ -82,13 +100,126 @@ export const QUICKHACKS = {
   totalsystemkill: ["ultimate", 16, "single use", false, ""]
 };
 
+/** Vehicle quickhacks by key (2070 ch.10, Hacking Vehicles): [DV, Cooldown, Quiet, Needs]. */
+export const VEHICLE_HACKS = {
+  alarmtrigger: [6, 3, false, ""],
+  killradio: [6, 6, true, ""],
+  lockdoors: [6, 6, true, ""],
+  killheadlights: [6, 3, true, ""],
+  seatbeltlock: [8, 6, true, ""],
+  opendoor: [8, 2, false, ""],
+  emergencybrake: [8, 2, false, ""],
+  jammedignition: [8, 6, false, ""],
+  reverseping: [8, 20, true, "Communications Center"],
+  steeringlock: [10, 10, false, ""],
+  enginekill: [10, 6, false, ""],
+  reverseoverride: [10, 6, false, ""],
+  hydraulicleak: [10, 6, false, "Air or sea vehicle"],
+  burnout: [12, 10, false, ""],
+  selfeject: [12, 15, false, "Ejector seats"],
+  flightdisruptor: [12, 2, false, "Air vehicle"],
+  bilgeflood: [12, 10, false, "Sea vehicle"],
+  throttlesurge: [12, 6, false, ""],
+  onboardhijack: [12, 6, false, "Onboard weapons"],
+  neurospike: [12, 20, false, "Driver linked by Personal Link"],
+  systemoverride: [14, 20, false, ""],
+  enginefire: [14, 20, false, ""],
+  totalblackout: [16, 20, false, ""]
+};
+for (const [key, [dv, cooldown, quiet, needs]] of Object.entries(VEHICLE_HACKS)) QUICKHACKS[key] = ["vehicle", dv, cooldown, quiet, needs];
+
+/** Neuro-Spike: the linked driver resists, or takes this straight to HP. */
+export const NEURO_SPIKE = { dv: 14, damage: "3d6", skill: "Resist Torture/Drugs" };
+
+/** A Manual System Reboot: an Action and this Check throws every Netrunner out of a vehicle and clears its quickhacks. */
+export const REBOOT = { dv: 13, skills: ["Land Vehicle Tech", "Air Vehicle Tech", "Sea Vehicle Tech"] };
+
+const upgrade = (i) => i?.type === "itemUpgrade" || i?.type === "cyberware";
+
+/** Passwalls on a vehicle: one per Drive-ICE upgrade, three at most. */
+export const driveIce = (items = []) => Math.min(3, [...items].filter((i) => upgrade(i) && /drive.?ice/i.test(i.name ?? "")).reduce((n, i) => n + Math.max(1, Number(i.system?.amount) || 1), 0));
+
+/**
+ * The Vehicle ICE a vehicle carries, as what it does:
+ * { breachDv (+ to every Breach), bite (a failed Breach: dice or a number to the Netrunner's HP),
+ *   disconnect (a failed Breach throws them out), trace, stun (DV13 or lose an Action), gridlock, counterhack }.
+ */
+export function vehicleIce(items = []) {
+  const has = (re) => [...items].some((i) => upgrade(i) && re.test(i.name ?? ""));
+  const bites = [has(/neural shock/i) && "2d6", has(/adaptive ice/i) && "1d6", has(/zap feedback/i) && "2"].filter(Boolean);
+  return {
+    breachDv: has(/adaptive ice/i) ? 2 : 0,
+    bite: bites.join("+"),
+    disconnect: has(/counter.?breach/i),
+    trace: has(/trace protocol/i),
+    stun: has(/neural shock/i),
+    gridlock: has(/gridlock/i),
+    counterhack: has(/counterhack/i)
+  };
+}
+
+/** A Counterhack Protocol's Interface. */
+export const COUNTERHACK_INTERFACE = 6;
+
+/* ---------------------------------------- */
+/*  Cybersuites                             */
+/* ---------------------------------------- */
+
+const SUITES = [
+  ["watchdog", /polska watchdog/i],
+  ["circuitBreaker", /circuit breaker/i],
+  ["tunneler", /militech tunneler/i],
+  ["byteforce", /byteforce/i],
+  ["nagamasa", /nagamasa/i],
+  ["dataRanger", /data ranger/i]
+];
+
+/** The branded Cybersuite installed in someone, by what its perk is: { key, name } or null. */
+export function suiteOf(items = []) {
+  for (const i of items) {
+    if (!installed(i)) continue;
+    const hit = SUITES.find(([, re]) => re.test(i.name ?? ""));
+    if (hit) return { key: hit[0], name: i.name };
+  }
+  return null;
+}
+
+/**
+ * What the Netrunner's Cybersuite adds to a roll.
+ * @param {{ key, name }|null} suite
+ * @param {object} c - { step: "jackIn"|"breach"|"quickhack"|"control", target: "person"|"vehicle"|"device", netrunner: the target's one, first: their first quickhack on this target, unseen: Ghosted and unnoticed }
+ */
+export function suiteMods(suite, { step, target = "person", netrunner = false, first = false, unseen = false } = {}) {
+  if (!suite) return [];
+  const mod = (value) => [{ value, source: suite.name }];
+  switch (suite.key) {
+    case "tunneler": return step === "jackIn" ? mod(1) : [];
+    case "circuitBreaker": return target === "person" ? mod(-1) : mod(2);
+    case "dataRanger": return step === "quickhack" && netrunner ? mod(1) : [];
+    case "nagamasa": return step === "quickhack" && first && unseen ? mod(2) : [];
+    default: return [];
+  }
+}
+
+/** A Polska Watchdog in the target: +2 to notice a Ghosted Netrunner in the port, and to eject one. */
+export const watchdog = (items = []) => (suiteOf(items)?.key === "watchdog" ? 2 : 0);
+
+/** A Zetatech Byteforce: a quickhack that beats its DV by 2 or less fries the Netrunner for 1d6. */
+export const fries = (suite, total, dv) => suite?.key === "byteforce" && Number(total) > Number(dv) && Number(total) - Number(dv) <= 2;
+
+/** A Drive Link in the deck: +2 to Breach, and to quickhacks, against vehicles. */
+export const driveLink = (hardware = []) => {
+  const name = hardware.find((n) => /drive link/i.test(n ?? ""));
+  return name ? [{ value: 2, source: name }] : [];
+};
+
 /** A quickhack by its name alone (a Cybersuite's built-in one has no item): its id is "builtin-<key>". */
 export function quickhackNamed(name, extra = {}) {
   const key = hackKey(name);
   const row = QUICKHACKS[key];
   if (!row) return null;
   const [family, dv, cooldown, quiet, needs] = row;
-  return { id: `builtin-${key}`, name: String(name), key, family, dv, cooldown, quiet, needs, vehicle: false, effect: "", builtIn: true, condition: HACK_CONDITIONS[key] ?? null, damage: HACK_DAMAGE[key] ?? null, ...extra };
+  return { id: `builtin-${key}`, name: String(name), key, family, dv, cooldown, quiet, needs, vehicle: family === "vehicle", effect: "", builtIn: true, condition: HACK_CONDITIONS[key] ?? null, damage: HACK_DAMAGE[key] ?? null, ...extra };
 }
 
 /** What a quickhack Needs, as something to look for on the target: the names of installed chrome (or a deck). */
@@ -200,7 +331,7 @@ export function quickhackOf(item) {
     cooldown: f.cooldown ?? 0,
     quiet: !!f.quiet,
     needs: f.needs ?? "",
-    vehicle: !!f.vehicle,
+    vehicle: !!f.vehicle || family === "vehicle",
     effect: String(f.effect ?? ""),
     builtIn: false,
     condition: HACK_CONDITIONS[key] ?? null,

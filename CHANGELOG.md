@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.62.0
+
+- **Vehicles can be hacked** (2070 Core Rules ch.10, Hacking Vehicles). A vehicle is a token on
+  MMuton's vehicle sheet or one of Neon Hub's 2070s vehicles.
+  - **Jack In** is against whoever sits in its first occupied seat. Parked, there's no roll and no
+    one to notice.
+  - Each **Drive-ICE** upgrade on it is a Passwall (three at most). **Vehicle ICE** bites a Breach
+    that fails: Zap Feedback, Adaptive ICE (+2 DV too), Neural Shock ICE, Counter-Breach (thrown
+    out), Trace Protocol. Gridlock ICE and a Counterhack Protocol answer quickhacks.
+  - The 23 **vehicle quickhacks** run on vehicles only, and Neuroport quickhacks on people only.
+    Seventeen leave a condition on the vehicle (Engine Kill, Steering Lock, Engine Fire at 1d6 SDP
+    a Turn...); the rest print what they do. **Neuro-Spike** gives the driver's player a button:
+    Resist Torture/Drugs DV14, or 3d6.
+  - **Manual System Reboot**: anyone aboard gets it on their Action HUD, and the driver's player on
+    the cards. Vehicle Tech against DV13 clears every quickhack on the vehicle and throws every Netrunner out.
+  - A **Drive Link** adds +2 to Breach and to quickhacks against vehicles.
+- **Cybersuite perks.** The branded Cybersuite installed in you counts on its own:
+  - Militech Tunneler: +1 to Jack In.
+  - Kang Tao Circuit Breaker: +2 against vehicles and security devices, -1 against people.
+  - NetWatch Data Ranger: +1 to quickhacks against Netrunners.
+  - Arasaka Nagamasa: +2 on the first quickhack against a target who hasn't noticed your Ghost.
+  - Zetatech Byteforce: a quickhack that beats its DV by 2 or less costs you 1d6.
+  - Polska Watchdog (on the target): +2 to notice a Ghost in the port, and to eject.
+- Not automated: the Byteforce's reroll of a damage die, drones as their own kind of target, a
+  vehicle quickhack's Needs (air, sea, ejector seats), and what a chase does with any of it.
+
 ## 1.61.0
 
 - **The quickhacks that were still done by hand.**

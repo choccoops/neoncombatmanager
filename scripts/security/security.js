@@ -8,6 +8,7 @@ import { Cards } from "../combat/cards.js";
 import { Core } from "../neonfx/core.js";
 import { Dv } from "../arsenal/dv.js";
 import { Hack } from "../hack/hack.js";
+import * as HackRules from "../hack/rules.js";
 import { Ladder } from "../roller/ladder.js";
 import { Stairs } from "../senses/stairs.js";
 import { Climb } from "../senses/climb.js";
@@ -813,7 +814,9 @@ export const Security = {
     }
     if (what === "control") {
       const dev = this.device(doc.parent, id);
-      const total = dev ? await Hack.interfaceCheck(doc.actor, Hack.rig(doc.actor), { title: L(`${LANG}.Security.Hud.ControlTitle`, { device: dev.name }), ability: "control", event }) : null;
+      // A Kang Tao Circuit Breaker is built for machines.
+      const mods = HackRules.suiteMods(HackRules.suiteOf(doc.actor.items), { step: "control", target: "device" });
+      const total = dev ? await Hack.interfaceCheck(doc.actor, Hack.rig(doc.actor), { title: L(`${LANG}.Security.Hud.ControlTitle`, { device: dev.name }), ability: "control", event, mods }) : null;
       return total === null || total === undefined ? null : Socket.request("secControl", { ...ids, total });
     }
     return null;
