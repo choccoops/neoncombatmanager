@@ -46,12 +46,103 @@ export const DEFENDER_SOAK = 4;
 const FAMILIES = ["intel", "covert", "control", "combat", "ultimate", "vehicle"];
 
 /**
+ * The Neuroport quickhacks by key, for a Program that carries no Neon At Home flag (made by hand,
+ * or a Cybersuite's built-in one): [family, DV, Cooldown (Rounds or text), Quiet, Needs].
+ */
+export const QUICKHACKS = {
+  scannerz: ["intel", 6, 3, true, ""],
+  ping: ["intel", 8, 10, true, ""],
+  earw1g: ["intel", 8, 10, true, ""],
+  ereader: ["intel", 8, 6, true, ""],
+  whistle: ["covert", 8, 3, true, ""],
+  commsjam: ["covert", 6, 6, true, ""],
+  vitalsspoof: ["covert", 8, 20, true, ""],
+  memorywipe: ["covert", 10, 10, true, ""],
+  popupgeddon: ["covert", 6, 6, true, ""],
+  impairmovement: ["control", 6, 3, true, ""],
+  slow: ["control", 10, 10, true, ""],
+  shortcircuit: ["control", 8, 6, true, ""],
+  cyberwaremalfunction: ["control", 10, 10, true, ""],
+  rebootoptics: ["control", 8, 10, true, "Cybereye"],
+  cripplemovement: ["control", 8, 6, true, "Cyberleg"],
+  weaponglitch: ["control", 8, 6, true, "Smart weapon or Smartgun Link"],
+  limbseize: ["control", 10, 10, true, "Cyberarm"],
+  speedwarecrash: ["control", 10, 10, true, "Kerenzikov, Sandevistan or other speedware"],
+  sonicshock: ["control", 6, 6, false, ""],
+  shardejection: ["control", 12, 10, false, ""],
+  framelock: ["control", 12, 20, false, "Linear Frame, Borgware limbs or FBC"],
+  overheat: ["combat", 8, 6, false, ""],
+  synapseburnout: ["combat", 10, 10, false, ""],
+  contagion: ["combat", 10, 10, false, ""],
+  poisonpointers: ["combat", 12, 10, false, "Netrunner's deck"],
+  qkrash: ["combat", 12, 15, false, "Netrunner's deck"],
+  systemreset: ["ultimate", 12, 40, false, ""],
+  puppet: ["ultimate", 12, 40, false, ""],
+  cyberpsychosis: ["ultimate", 14, "1 hour", false, ""],
+  totalsystemkill: ["ultimate", 16, "single use", false, ""]
+};
+
+/** A quickhack by its name alone (a Cybersuite's built-in one has no item): its id is "builtin-<key>". */
+export function quickhackNamed(name, extra = {}) {
+  const key = hackKey(name);
+  const row = QUICKHACKS[key];
+  if (!row) return null;
+  const [family, dv, cooldown, quiet, needs] = row;
+  return { id: `builtin-${key}`, name: String(name), key, family, dv, cooldown, quiet, needs, vehicle: false, effect: "", builtIn: true, condition: HACK_CONDITIONS[key] ?? null, damage: HACK_DAMAGE[key] ?? null, ...extra };
+}
+
+/** What a quickhack Needs, as something to look for on the target: the names of installed chrome (or a deck). */
+const NEEDS = {
+  rebootoptics: /cyber\s*eye|cyberoptic/i,
+  cripplemovement: /cyber\s*leg/i,
+  limbseize: /cyber\s*arm/i,
+  weaponglitch: /smart\s*(gun|link)|subdermal grip|interface plug/i,
+  speedwarecrash: /kerenzikov|sandevistan|speedware/i,
+  framelock: /linear frame|borg|full body|\bfbc\b/i
+};
+const DECK_NEEDS = ["poisonpointers", "qkrash"];
+
+/**
+ * Does the target have what a quickhack Needs? true or false when it can be told from their
+ * items; null when it can't (nothing is needed, or a Mook's chrome isn't listed).
+ */
+export function meetsNeed(key, items = []) {
+  const all = [...items];
+  if (DECK_NEEDS.includes(key)) return all.some((i) => i?.type === "cyberdeck");
+  const re = NEEDS[key];
+  if (!re) return null;
+  const chrome = all.filter((i) => installed(i));
+  if (!chrome.length) return null;
+  return chrome.some((i) => re.test(i.name ?? ""));
+}
+
+/** Deck Hardware on the target that stops a quickhack cold: its name, or null. */
+export function shieldAgainst(key, items = []) {
+  const want = key === "puppet" || key === "cyberpsychosis" ? /override lock/i : key === "overheat" ? /heat diffuser/i : null;
+  if (!want) return null;
+  return [...items].find((i) => i?.type === "itemUpgrade" && want.test(i.name ?? ""))?.name ?? null;
+}
+
+/** A Raven Heat Sink halves a Cooldown (round down, at least 1 Round; an hour becomes 30 minutes). */
+export function cooled(cooldown, heatSink = false) {
+  if (!heatSink) return cooldown;
+  if (typeof cooldown === "number") return Math.max(1, Math.floor(cooldown / 2));
+  const hours = /(\d+)\s*hour/i.exec(String(cooldown));
+  return hours ? `${Number(hours[1]) * 30} min` : cooldown;
+}
+
+/**
  * A quickhack Program as the flow needs it, from a Neon At Home item (or null).
  * @returns {{ id, name, key, family, dv, cooldown, quiet, needs, vehicle, condition, damage }|null}
  */
 export function quickhackOf(item) {
+  if (item?.type !== "program") return null;
   const f = item?.flags?.[HOME_ID]?.quickhack;
-  if (!f || item.type !== "program") return null;
+  // No flag (made by hand, or carried over from somewhere else): the name says which it is.
+  if (!f || typeof f !== "object") {
+    const named = quickhackNamed(item.name, { id: item.id, builtIn: false });
+    return named;
+  }
   const key = hackKey(item.name);
   const family = FAMILIES.includes(String(f.type ?? "").toLowerCase()) ? String(f.type).toLowerCase() : f.vehicle ? "vehicle" : "control";
   return {
@@ -64,6 +155,8 @@ export function quickhackOf(item) {
     quiet: !!f.quiet,
     needs: f.needs ?? "",
     vehicle: !!f.vehicle,
+    effect: String(f.effect ?? ""),
+    builtIn: false,
     condition: HACK_CONDITIONS[key] ?? null,
     damage: HACK_DAMAGE[key] ?? null
   };

@@ -85,12 +85,17 @@ export function cleanDevice(raw) {
     archFloor: floorKey(raw.archFloor),
     // Who holds it from inside that architecture (a Deep Dive): theirs until they Jack Out.
     divers: ids(raw.divers).filter((id) => ids(raw.controllers).includes(id)),
+    // Reprogrammed by whoever runs its node: it goes for everyone but them and the players' characters.
+    turned: !!raw.turned && ids(raw.controllers).length > 0,
     spent: !!raw.spent
   };
 }
 
 /** Is a device doing its job: switched on, not destroyed, not a one-shot already fired? */
 export const working = (d) => !!d && d.on && !(d.hpMax > 0 && d.hp <= 0) && !d.spent;
+
+/** Can it be looked through: a camera, or a turret's gun camera. */
+export const hasEyes = (d) => d?.kind === "camera" || d?.kind === "turret";
 
 /** Does it leave this character alone: they carry a pass, or have taken its Control Node? */
 export const friendly = (d, actorId, keys = []) => !!actorId && (d.passes.includes(String(actorId)) || d.controllers.includes(String(actorId)) || (!!d.key && keys.includes(d.key)));

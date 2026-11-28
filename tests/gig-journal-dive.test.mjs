@@ -79,11 +79,29 @@ test("a Deep Dive: taking a Control Node hands over its devices, a pass can be c
     assert.equal(dev("tur").key, "lab:guns", "its own tag is kept");
     assert.deepEqual(dev("other").controllers, [], "another architecture's");
 
+    // The card offers what each device can do; the turret can be reprogrammed from the chair.
+    assert.deepEqual(posted.at(-1).buttons.map((b) => b.action), ["sec-pass", "sec-view", "sec-turn", "sec-toggle"]);
+    assert.deepEqual(Security.deviceButtons([Security.device(scene, "cam")]).map((b) => b.action), ["sec-view", "sec-toggle"], "a camera has nothing to reprogram");
+    const guard = makeActor({ name: "Guard", type: "mook", hasPlayerOwner: false });
+    guard.items.set("pass", { id: "pass", name: "Pass", flags: { [M]: { securityPass: "lab:guns" } } });
+    const crewmate = makeActor({ name: "Riot" });
+    crewmate.hasPlayerOwner = true;
+    const tok = (actor) => ({ actor });
+    assert.deepEqual([Security.fair(dev("tur"), tok(guard)), Security.fair(dev("tur"), tok(crewmate))], [false, true], "as built: a pass is let be, a stranger isn't");
+    assert.equal(await Security._turn({ scene: "lab", tile: "tur", actor: runner.id }, "zz"), null, "nobody's asking");
+    assert.equal(await Security._turn({ scene: "lab", tile: "cam", actor: runner.id }, "gm1"), null, "not a camera");
+    assert.deepEqual(await Security._turn({ scene: "lab", tile: "tur", actor: runner.id }, "gm1"), { turned: true });
+    assert.deepEqual([Security.fair(dev("tur"), tok(guard)), Security.fair(dev("tur"), tok(crewmate)), Security.fair(dev("tur"), tok(runner))], [true, false, false], "reprogrammed: its owners are fair, the crew isn't");
+    assert.deepEqual(await Security._toggle({ scene: "lab", tile: "tur", actor: runner.id }, "gm1"), { on: false });
+    assert.equal(dev("tur").on, false);
+    await Security._toggle({ scene: "lab", tile: "tur", actor: runner.id }, "gm1");
+
     // Jacked Out: the nodes are let go; the shard still opens the camera.
     delete runner.flags[HOME].dive;
     await Security.dived(runner);
     assert.deepEqual([dev("cam").controllers, dev("cam").divers, dev("tur").controllers, dev("late").controllers], [[], [], [], []]);
     assert.equal(Security.cleared(dev("cam"), runner), true, "by the pass that came with the node");
+    assert.equal(dev("tur").turned, false, "let go, it guards the site again");
     assert.equal(Security.cleared(dev("tur"), runner), true, "and the turret's own");
 
     // With the setting off: the node only, no shard.
@@ -209,7 +227,7 @@ test("camera feeds from anywhere: which a character may watch, and who the GM br
   game.scenes = Object.assign([lab, street], { get: (id) => [lab, street].find((s) => s.id === id) ?? null });
   game.socket = { ...(prev.socket ?? {}), emit: (...args) => pulls.push(args), on() {} };
   try {
-    assert.deepEqual(Security.feeds(runner), [{ scene: "lab", sceneName: "Biotechnica Lab", tile: "cam1", name: "CAM 01" }], "theirs, working, and a camera");
+    assert.deepEqual(Security.feeds(runner), [{ scene: "lab", sceneName: "Biotechnica Lab", tile: "cam1", name: "CAM 01" }, { scene: "lab", sceneName: "Biotechnica Lab", tile: "tur", name: "TUR 01" }], "theirs, working, and with eyes: cameras, and a turret's gun camera");
     assert.deepEqual(await Security._feed({ scene: "lab", tile: "cam1" }, "pl1"), { ok: true });
     assert.deepEqual(pulls.at(-1), ["pullToScene", "lab", "pl1"]);
     assert.deepEqual(await Security._feed({ scene: "lab", tile: "cam3" }, "pl1"), { ok: false }, "not theirs to watch");

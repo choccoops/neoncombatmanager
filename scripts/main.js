@@ -370,7 +370,9 @@ const api = {
     /** Look through a camera on any scene: this client goes there, and comes back on leaving the feed. */
     watch: (sceneId, tileId) => Security.watch(sceneId, tileId),
     /** The devices a Control Node floor ("a5") of a NET Architecture runs: [{ scene, sceneName, tile, name, kind, kindLabel, img, working, held, camera }]. */
-    devicesOn: (archUuid, floor, actor = null) => Security.devicesOn(archUuid, floor, actor)
+    devicesOn: (archUuid, floor, actor = null) => Security.devicesOn(archUuid, floor, actor),
+    /** Work a device a character has a pass to or runs, from anywhere: "toggle" switches it, "turn" reprograms it (its node's holder only). */
+    operate: (actor, sceneId, tileId, what = "toggle") => Security.operate(actor, sceneId, tileId, what)
   },
   /** Climbing: ladders with a height and walls marked climbable. */
   climb: {
