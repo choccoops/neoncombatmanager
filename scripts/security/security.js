@@ -14,7 +14,7 @@ import { Climb } from "../senses/climb.js";
 import { Mail } from "../comms/mail.js";
 import { NCM_ID } from "../comms/phone.js";
 import { L, esc, debounce } from "../util.js";
-import { SECURITY_FLAG, KINDS, KIND_IDS, WEAPONS, COMBAT_NUMBER, cleanDevice, working, friendly, hasAccess, inCone, conePoints, centreOf, notices, beats, effectOf, weaponOf, label, bearing, swing, signed, runBy, heldFloors } from "./security-data.js";
+import { SECURITY_FLAG, KINDS, KIND_IDS, WEAPONS, COMBAT_NUMBER, cleanDevice, working, friendly, hasAccess, inCone, conePoints, centreOf, notices, beats, effectOf, weaponOf, label, bearing, swing, signed, runBy, heldFloors, nodeFloors, floorKey } from "./security-data.js";
 
 const ART = `modules/${MODULE_ID}/assets/security`;
 const SOURCE_ID = `${MODULE_ID}.camera`;
@@ -81,6 +81,7 @@ export const Security = {
     Hooks.on("canvasReady", () => {
       if (this.pending) setTimeout(() => this.arrived(), 250);
     });
+    Hooks.once("canvasReady", () => this.queue(() => this.syncDives()));
     Hooks.on("canvasTearDown", () => {
       this.clear();
       // The scene is going anyway (the GM moved them, or they left): no trip back for a feed watched from afar.
@@ -894,6 +895,43 @@ export const Security = {
     return (game.items ?? []).filter((i) => i.type === "netarch").sort((a, b) => String(a.name).localeCompare(String(b.name)));
   },
 
+  /** What a device can hang off, for the Security window: each architecture (any of its Control Nodes), then each node. */
+  archChoices(d) {
+    const out = [["|", "—"]];
+    for (const item of this.archs()) {
+      out.push([`${item.uuid}|`, L(`${LANG}.Security.Form.ArchAny`, { arch: item.name })]);
+      for (const f of nodeFloors(item)) out.push([`${item.uuid}|${f.key}`, L(`${LANG}.Security.Form.ArchNode`, { arch: item.name, floor: `${f.depth}${f.branch.toUpperCase()}`, label: f.label ? ` (${f.label})` : "" })]);
+    }
+    // What it's set to now, even if that architecture or floor is gone.
+    const now = `${d.arch}|${d.archFloor}`;
+    if (d.arch && !out.some(([v]) => v === now)) out.push([now, L(`${LANG}.Security.Form.ArchGone`, { floor: d.archFloor || "?" })]);
+    return out;
+  },
+
+  /** The devices a Control Node floor of an architecture runs, for the Deep Dive screen: what they are, where, and whether this runner holds them. */
+  devicesOn(archUuid, floor, actor = null) {
+    if (!this.on) return [];
+    return this.everywhere().filter((dev) => runBy(dev.d, archUuid, floor)).map((dev) => ({
+      scene: dev.doc.parent?.id ?? "", sceneName: dev.doc.parent?.name ?? "", tile: dev.id, name: dev.name, kind: dev.d.kind,
+      kindLabel: L(`${LANG}.Security.Kind.${dev.d.kind}`), img: `${ART}/${dev.d.kind}.svg`, working: working(dev.d), on: dev.d.on,
+      held: !!actor && dev.d.controllers.includes(actor.id), camera: dev.d.kind === "camera"
+    }));
+  },
+
+  /**
+   * GM's client: bring every device in line with the dives under way (at start-up, and when a
+   * device is hung off an architecture someone is already inside).
+   */
+  async syncDives() {
+    if (!Compat.isActiveGM) return;
+    const ids = new Set(this.everywhere().flatMap((dev) => dev.d.divers));
+    for (const a of game.actors ?? []) if (a.flags?.[NEON_HOME_ID]?.dive) ids.add(a.id);
+    for (const id of ids) {
+      const actor = game.actors?.get?.(id);
+      if (actor) await this.dived(actor);
+    }
+  },
+
   /** Every device, on every scene. */
   everywhere() {
     return [...(game.scenes ?? [])].flatMap((scene) => this.devices(scene));
@@ -920,9 +958,17 @@ export const Security = {
     }
     if (!taken.length) return taken;
     const first = taken[0];
+    // The pass comes with the node: a shard for each tag they don't carry yet, good after they Jack Out.
+    const cut = [];
+    if (Settings.get("securityDivePass") !== false) {
+      for (const dev of taken) {
+        if (cut.includes(dev.d.key) || this.keysOf(actor).includes(dev.d.key)) continue;
+        if (await this.makePass(dev.d.key, { actor, scene: dev.doc.parent, by: actor.name })) cut.push(dev.d.key);
+      }
+    }
     await Cards.post({
       actor, title: L(`${LANG}.Security.Card.Dived`, { name: esc(actor.name), arch: esc(dive.name || "") }), kicker: L(`${LANG}.Security.Title`), img: `${ART}/pass.svg`, tone: "cyan",
-      body: `<p>${L(`${LANG}.Security.Card.DivedText`)}</p><p>${taken.map((dev) => `<b>${esc(dev.name)}</b> (${L(`${LANG}.Security.Kind.${dev.d.kind}`)}${dev.doc.parent?.name ? `, ${esc(dev.doc.parent.name)}` : ""})`).join(", ")}</p>`,
+      body: `<p>${L(`${LANG}.Security.Card.${cut.length ? "DivedShard" : "DivedText"}`)}</p><p>${taken.map((dev) => `<b>${esc(dev.name)}</b> (${L(`${LANG}.Security.Kind.${dev.d.kind}`)}${dev.doc.parent?.name ? `, ${esc(dev.doc.parent.name)}` : ""})`).join(", ")}</p>`,
       buttons: [
         { action: "sec-pass", label: L(`${LANG}.Security.Hud.pass`), icon: "fa-solid fa-id-card-clip", data: { scene: first.doc.parent?.id ?? "", tile: first.id, owner: true } },
         ...taken.filter((dev) => dev.d.kind === "camera" && working(dev.d)).slice(0, 4).map((dev) => ({ action: "sec-view", label: L(`${LANG}.Security.Hud.viewNamed`, { device: dev.name }), icon: "fa-solid fa-eye", data: { scene: dev.doc.parent?.id ?? "", tile: dev.id, owner: true } }))
@@ -1413,7 +1459,7 @@ export const Security = {
       ${row("Weapon", sel("weapon", Object.keys(WEAPONS).map((w) => [w, L(`${LANG}.Security.Weapon.${w}`)]), d.weapon || "assaultRifle"), L(`${LANG}.Security.Form.WeaponHint`))}
       ${row("Depth", `<input type="number" name="depth" value="${now ? d.depth : ""}" min="0" step="1" placeholder="6"> <label class="checkbox"><input type="checkbox" name="spikes"${d.spikes ? " checked" : ""}> ${L(`${LANG}.Security.Form.Spikes`)}</label>`, L(`${LANG}.Security.Form.DepthHint`))}
       ${row("Key", `<input type="text" name="key" value="${esc(d.key)}" maxlength="80" placeholder="arasaka:lobby"> <label class="checkbox"><input type="checkbox" name="keyAll"> ${L(`${LANG}.Security.Form.KeyAll`)}</label> <label class="checkbox"><input type="checkbox" name="keyShard"> ${L(`${LANG}.Security.Form.KeyShard`)}</label>`, L(`${LANG}.Security.Form.KeyHint`))}
-${row("Arch", sel("arch", [["", "—"], ...this.archs().map((i) => [i.uuid, i.name])], d.arch) + ` <input type="text" name="archFloor" value="${esc(d.archFloor)}" maxlength="8" placeholder="${L(`${LANG}.Security.Form.ArchFloor`)}" style="max-width: 9em">`, L(`${LANG}.Security.Form.ArchHint`))}
+${row("Arch", sel("archAt", this.archChoices(d), `${d.arch}|${d.archFloor}`), L(`${LANG}.Security.Form.ArchHint`))}
       ${d.passes.length ? `<p><label class="checkbox"><input type="checkbox" name="clearPasses"> ${L(`${LANG}.Security.Form.ClearPasses`, { names: esc(d.passes.map((id) => game.actors?.get?.(id)?.name).filter(Boolean).join(", ")) })}</label></p>` : ""}
       ${now ? `<p><label class="checkbox"><input type="checkbox" name="rearm"> ${L(`${LANG}.Security.Form.Rearm`)}</label> <label class="checkbox"><input type="checkbox" name="remove"> ${L(`${LANG}.Security.Form.Remove`)}</label></p>` : ""}
     </div>`;
@@ -1426,7 +1472,7 @@ ${row("Arch", sel("arch", [["", "—"], ...this.archs().map((i) => [i.uuid, i.na
         callback: (event, button) => {
           const f = button.form.elements;
           const opt = (name) => (f[name].value === "" ? undefined : Number(f[name].value));
-          return { kind: f.kind.value, name: f.name.value, on: f.on.checked, hp: opt("hp"), range: opt("range"), angle: opt("angle"), traverse: opt("traverse"), node: opt("node"), weapon: f.weapon.value, depth: opt("depth"), spikes: f.spikes.checked, ...(f.clearPasses?.checked ? { passes: [] } : {}), arch: f.arch.value, archFloor: f.archFloor.value, key: f.key.value.trim(), keyAll: f.keyAll.checked, keyShard: f.keyShard.checked, rearm: !!f.rearm?.checked, remove: !!f.remove?.checked };
+          return { kind: f.kind.value, name: f.name.value, on: f.on.checked, hp: opt("hp"), range: opt("range"), angle: opt("angle"), traverse: opt("traverse"), node: opt("node"), weapon: f.weapon.value, depth: opt("depth"), spikes: f.spikes.checked, ...(f.clearPasses?.checked ? { passes: [] } : {}), arch: f.archAt.value.split("|")[0], archFloor: f.archAt.value.split("|")[1] ?? "", key: f.key.value.trim(), keyAll: f.keyAll.checked, keyShard: f.keyShard.checked, rearm: !!f.rearm?.checked, remove: !!f.remove?.checked };
         }
       },
       rejectClose: false
@@ -1453,6 +1499,8 @@ ${row("Arch", sel("arch", [["", "—"], ...this.archs().map((i) => [i.uuid, i.na
       const item = await this.makePass(key, { scene: doc.parent });
       if (item) ui.notifications.info(L(`${LANG}.Security.Pass.Made`, { name: item.name }));
     }
+    // Hung off an architecture someone is already inside: theirs now, if they hold its node.
+    await this.syncDives();
     return doc;
   }
 };

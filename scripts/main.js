@@ -368,7 +368,9 @@ const api = {
     /** The cameras a character can look through, on every scene: [{ scene, sceneName, tile, name }]. */
     feeds: (actor) => Security.feeds(actor),
     /** Look through a camera on any scene: this client goes there, and comes back on leaving the feed. */
-    watch: (sceneId, tileId) => Security.watch(sceneId, tileId)
+    watch: (sceneId, tileId) => Security.watch(sceneId, tileId),
+    /** The devices a Control Node floor ("a5") of a NET Architecture runs: [{ scene, sceneName, tile, name, kind, kindLabel, img, working, held, camera }]. */
+    devicesOn: (archUuid, floor, actor = null) => Security.devicesOn(archUuid, floor, actor)
   },
   /** Climbing: ladders with a height and walls marked climbable. */
   climb: {

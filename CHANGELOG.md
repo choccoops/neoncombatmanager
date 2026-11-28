@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.59.0
+
+- **A Control Node taken in a Deep Dive is recognised more reliably.**
+  - The Security systems window now offers the architecture's Control Nodes to pick from, instead
+    of a floor to type. A floor typed before is read however it was written ("5A", "a5", "5").
+  - A device hung off an architecture while someone is already inside it is theirs at once, and
+    the dives under way are checked again when the world loads.
+  - Taking the node now puts a **pass shard** to its devices in the netrunner's gear, so the
+    devices still let them be after they Jack Out (before, control ended at Jack Out and the
+    Action HUD went back to asking for the device's own Control Node). New setting, on by
+    default: A Control Node taken in a Deep Dive comes with a pass shard.
+- For Neon At Home 1.17.0's Deep Dive screen: `api.security.devicesOn(archUuid, floor, actor)`
+  lists the devices a Control Node runs.
+
 ## 1.58.0
 
 - **Look through a camera from anywhere.** A netrunner who holds a camera from a Deep Dive (or

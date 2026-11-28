@@ -1518,6 +1518,10 @@
       "hubGigJournal": {
         "name": "Map gigs are filed in Neon Hub's Journal",
         "hint": "With Neon Hub 1.27.0 or later: every gig on the city map gets an entry under Gigs in the Neon Journal, and the two follow each other. Take, complete or fail it in either place; the Journal's objectives and other rewards stay its own. Completing or failing it in the Journal sends the fixer's letters and the pay, as from the map."
+      },
+      "securityDivePass": {
+        "name": "A Control Node taken in a Deep Dive comes with a pass shard",
+        "hint": "When a netrunner takes a Control Node that runs security devices, a pass shard to them goes into their gear, so the devices still let them be after they Jack Out. Off: they hold the devices only while jacked in, and cut passes themselves."
       }
     },
     "SceneWeather": {
@@ -3467,7 +3471,8 @@
         "ControlFail": "{name} is shut out of {device}",
         "ControlText": "Interface <b>{total}</b> against the Control Node's DV{dv}.",
         "Dived": "{name} holds security through {arch}",
-        "DivedText": "A Control Node taken in the Deep Dive runs these. They're theirs until they Jack Out; a pass shard cut now keeps working after."
+        "DivedText": "A Control Node taken in the Deep Dive runs these. They're theirs until they Jack Out; a pass shard cut now keeps working after.",
+        "DivedShard": "A Control Node taken in the Deep Dive runs these. They're theirs until they Jack Out, and a pass shard to them is in their gear: it keeps working after."
       },
       "Hud": {
         "Search": "Search for security",
@@ -3519,9 +3524,11 @@
         "KeyAll": "every device on this scene",
         "KeyShard": "make a pass shard",
         "Arch": "NET Architecture",
-        "ArchFloor": "floor (a5)",
-        "ArchHint": "The architecture this device hangs off (Neon At Home's Deep Dive). A netrunner who takes a Control Node in it holds the device until they Jack Out, and can cut pass shards to it from wherever they sit. Name a floor if only that Control Node runs it; empty means any of them.",
-        "ClearPasses": "Clear the old Pass list ({names})"
+        "ArchHint": "The Control Node this device answers to, in one of the world's NET Architectures (Neon At Home's Deep Dive). A netrunner who takes that node holds the device until they Jack Out, gets a pass shard to it, and can look through it or cut more passes from wherever they sit.",
+        "ClearPasses": "Clear the old Pass list ({names})",
+        "ArchAny": "{arch}: any Control Node",
+        "ArchNode": "{arch}: floor {floor}{label}",
+        "ArchGone": "(not found: floor {floor})"
       },
       "Pass": {
         "Name": "Security pass: {site}",
