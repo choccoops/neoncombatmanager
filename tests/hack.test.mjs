@@ -807,6 +807,58 @@ test("hacking a vehicle: against the driver, Drive-ICE and Vehicle ICE, vehicle 
   }
 });
 
+test("loose ends: what a vehicle is and has, drones, the Byteforce's reroll, a Need that isn't there", async () => {
+  const seats = (skills) => [{ skills }];
+  assert.deepEqual([Rules.vehicleKind(seats("Pilot Air Vehicle, Evasion")), Rules.vehicleKind(seats("Pilot Sea Vehicle, Sea Vehicle Tech")), Rules.vehicleKind(seats("Drive Land Vehicle")), Rules.vehicleKind(seats("Evasion"))], ["air", "sea", "land", null]);
+  assert.deepEqual([Rules.rebootSkill("air"), Rules.rebootSkill("sea"), Rules.rebootSkill(null)], ["Air Vehicle Tech", "Sea Vehicle Tech", null]);
+  assert.deepEqual([Rules.vehicleNeed("flightdisruptor", { kind: "land" }), Rules.vehicleNeed("flightdisruptor", { kind: "air" }), Rules.vehicleNeed("flightdisruptor", {})], [false, true, null]);
+  assert.deepEqual([Rules.vehicleNeed("hydraulicleak", { kind: "sea" }), Rules.vehicleNeed("bilgeflood", { kind: "air" })], [true, false]);
+  assert.deepEqual([Rules.vehicleNeed("reverseping", { text: "Upgrades: Communications Center" }), Rules.vehicleNeed("reverseping", { text: "Upgrades: NOS" }), Rules.vehicleNeed("reverseping", {})], [true, false, null]);
+  assert.deepEqual([Rules.vehicleNeed("onboardhijack", { weapons: 1 }), Rules.vehicleNeed("onboardhijack", { text: "Onboard Machine Gun" }), Rules.vehicleNeed("selfeject", { text: "NOS" }), Rules.vehicleNeed("neurospike", { driver: false })], [true, true, null, false]);
+  assert.deepEqual([Rules.isDrone({ name: "Nomad Scout Drone" }), Rules.isDrone({ name: "Rex", folder: { name: "Drones" } }), Rules.isDrone({ name: "Androne" })], [true, true, false]);
+
+  // Dice one by one; the lowest again, and the new roll kept (even when it's worse).
+  const rolls = [5, 2, 6, 1];
+  const die = async () => rolls.shift();
+  assert.deepEqual(await Rules.rollDice("3d6", die, { rerollLowest: true }), { total: 12, rerolled: { was: 2, now: 1 } });
+  assert.deepEqual(await Rules.rollDice("2", die), { total: 2, rerolled: null });
+
+  // A Byteforce runner Short Circuits a drone: 3d6 to it, the lowest die again, +2 from... nothing: the Byteforce has no bonus.
+  const progs = [qh("Short Circuit", "Control", 8, 6, true), qh("Limb Seize", "Control", 10, 10, true, "Cyberarm")];
+  const actor = makeActor({ name: "Lattice", system: { roleInfo: { activeNetRole: "roleNet" } } }, [
+    { _id: "roleNet", name: "Netrunner", type: "role", system: { rank: 6 } },
+    { _id: "suite", name: "Zetatech Byteforce", type: "cyberware", system: { isInstalled: true } },
+    { _id: "deck1", name: "Cyberdeck", type: "cyberdeck", system: { equipped: "equipped", installedItems: { list: progs.map((h) => h._id) } } },
+    ...progs
+  ]);
+  const token = makeToken(actor);
+  const drone = mark("Nomad Scout Drone");
+  aim(drone.token);
+  dice.push(7, 4);
+  await Hack.run(actor, ["jackIn"], { token });
+  const hp = drone.actor.system.derivedStats.hp.value;
+  // Interface 6 + 9 = 15 against DV8 (no fry); 3d6 = 4, 1, 6, and the 1 again as a 5: 15.
+  dice.push(9, 4, 1, 6, 5);
+  const out = await Hack.run(actor, ["run", "qhshortcircuit"], { token });
+  await settle();
+  assert.deepEqual([out.hit, out.condition, out.damage], [true, null, 15]);
+  assert.equal(hp - drone.actor.system.derivedStats.hp.value, 15);
+  assert.match(lastCard().content, /lowest die again: 1 becomes 5/);
+
+  // A player's Limb Seize on someone whose listed chrome has no cyberarm: stopped, no roll, no Cooldown.
+  const guard = mark("Guard");
+  guard.actor.items.set("eye", { id: "eye", name: "Cybereye", type: "cyberware", system: { isInstalled: true } });
+  aim(guard.token);
+  dice.push(7, 4);
+  await Hack.jackIn(actor, { token });
+  asGM(false);
+  chat.length = 0;
+  assert.equal(await Hack.quickhack(actor, "qhlimbseize", guard.token.id, { token }), null);
+  assert.equal(chat.length, 0);
+  assert.equal(Hack.state(actor).cooldowns.qhlimbseize, undefined);
+  asGM(true);
+});
+
 test("without JB2A the module's own art carries every beat", async () => {
   jb2aDb = [];
   Core.clearCache();

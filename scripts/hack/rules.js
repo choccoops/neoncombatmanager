@@ -158,6 +158,78 @@ export function vehicleIce(items = []) {
   };
 }
 
+/**
+ * What a vehicle is, read off its seats (MMuton's vehicle sheet lists each seat's Skills):
+ * "air", "sea" or "land"; null when nothing says.
+ */
+export function vehicleKind(positions = []) {
+  const text = [...positions].map((p) => String(p?.skills ?? "")).join(" ").toLowerCase();
+  if (/air vehicle/.test(text)) return "air";
+  if (/sea vehicle/.test(text)) return "sea";
+  if (/land vehicle|athletics/.test(text)) return "land";
+  return null;
+}
+
+/** The Vehicle Tech Skill a Manual System Reboot rolls, by what the vehicle is (null: whichever the character has). */
+export const rebootSkill = (kind) => ({ air: "Air Vehicle Tech", sea: "Sea Vehicle Tech", land: "Land Vehicle Tech" })[kind] ?? null;
+
+/**
+ * Does a vehicle have what a vehicle quickhack Needs? true or false when it can be told; null when it can't.
+ * @param {string} key - the quickhack
+ * @param {object} v - { kind: air|sea|land|null, text: its upgrades as written (items' names, its description), weapons: mounted weapons, driver: someone's at the wheel }
+ */
+export function vehicleNeed(key, { kind = null, text = "", weapons = 0, driver = false } = {}) {
+  const listed = String(text).trim().length > 0;
+  const has = (re) => (re.test(text) ? true : listed ? false : null);
+  switch (key) {
+    case "hydraulicleak": return kind ? kind !== "land" : null;
+    case "flightdisruptor": return kind ? kind === "air" : null;
+    case "bilgeflood": return kind ? kind === "sea" : null;
+    case "reverseping": return has(/comm(unication)?s? cent(er|re)/i);
+    // seldom written down: found is a yes, not found says nothing
+    case "selfeject": return /eject/i.test(text) ? true : null;
+    case "onboardhijack": return weapons > 0 || /onboard (weapon|machine|rocket|flame|gun)|weapon mount/i.test(text) ? true : listed ? false : null;
+    case "neurospike": return !!driver;
+    default: return null;
+  }
+}
+
+/** Is this a drone: by its name, or the folder it's kept in. */
+export const isDrone = (actor) => /\bdrones?\b/i.test(`${actor?.name ?? ""} ${actor?.folder?.name ?? ""}`);
+
+/** Short Circuit on a drone: this, straight to it, in place of the condition. */
+export const DRONE_SHORT = "3d6";
+
+/** The quickhacks a Zetatech Byteforce has built in: it rerolls the lowest damage die on them. */
+export const BYTEFORCE_BUILT_IN = ["shortcircuit", "overheat"];
+
+/**
+ * Dice as rolled one by one, with the lowest rolled again when asked (the new roll is kept).
+ * @param {string} formula - "3d6", "1d6+1d6", "2"
+ * @param {(sides: number) => Promise<number>} die
+ * @returns {Promise<{ total: number, rerolled: { was: number, now: number }|null }>}
+ */
+export async function rollDice(formula, die, { rerollLowest = false } = {}) {
+  let flat = 0;
+  const dice = [];
+  for (const term of String(formula).replace(/\s+/g, "").split("+").filter(Boolean)) {
+    const m = /^(\d+)d(\d+)$/i.exec(term);
+    if (!m) {
+      flat += Number(term) || 0;
+      continue;
+    }
+    for (let i = 0; i < Number(m[1]); i++) dice.push({ sides: Number(m[2]), value: await die(Number(m[2])) });
+  }
+  let rerolled = null;
+  if (rerollLowest && dice.length) {
+    const low = dice.reduce((a, b) => (b.value < a.value ? b : a));
+    const now = await die(low.sides);
+    rerolled = { was: low.value, now };
+    low.value = now;
+  }
+  return { total: flat + dice.reduce((n, d) => n + d.value, 0), rerolled };
+}
+
 /** A Counterhack Protocol's Interface. */
 export const COUNTERHACK_INTERFACE = 6;
 
@@ -194,6 +266,7 @@ export function suiteMods(suite, { step, target = "person", netrunner = false, f
   const mod = (value) => [{ value, source: suite.name }];
   switch (suite.key) {
     case "tunneler": return step === "jackIn" ? mod(1) : [];
+    // drones, turrets and vehicles; people are the exception
     case "circuitBreaker": return target === "person" ? mod(-1) : mod(2);
     case "dataRanger": return step === "quickhack" && netrunner ? mod(1) : [];
     case "nagamasa": return step === "quickhack" && first && unseen ? mod(2) : [];
