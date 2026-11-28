@@ -716,6 +716,97 @@ test("the rest by itself: Memory Wipe calms the Ladder, Contagion jumps, Hardwar
   assert.equal(had - hum(), 7);
 });
 
+test("a Cybersuite's perk rides on the rolls it's for (pure)", () => {
+  const worn = (name) => [{ type: "cyberware", name, system: { isInstalled: true } }];
+  assert.equal(Rules.suiteOf([{ type: "cyberware", name: "Militech Tunneler", system: { isInstalled: false } }]), null, "installed, not just owned");
+  const s = (name) => Rules.suiteOf(worn(name));
+  const v = (suite, c) => Rules.suiteMods(suite, c).reduce((n, m) => n + m.value, 0);
+  assert.deepEqual([v(s("Militech Tunneler"), { step: "jackIn" }), v(s("Militech Tunneler"), { step: "quickhack" })], [1, 0]);
+  assert.deepEqual([v(s("Kang Tao Circuit Breaker"), { step: "quickhack", target: "person" }), v(s("Kang Tao Circuit Breaker"), { step: "breach", target: "vehicle" }), v(s("Kang Tao Circuit Breaker"), { step: "control", target: "device" })], [-1, 2, 2]);
+  assert.deepEqual([v(s("NetWatch Data Ranger"), { step: "quickhack", netrunner: true }), v(s("NetWatch Data Ranger"), { step: "quickhack" })], [1, 0]);
+  assert.deepEqual([v(s("Arasaka Nagamasa"), { step: "quickhack", first: true, unseen: true }), v(s("Arasaka Nagamasa"), { step: "quickhack", first: false, unseen: true }), v(s("Arasaka Nagamasa"), { step: "quickhack", first: true, unseen: false })], [2, 0, 0]);
+  assert.deepEqual([Rules.watchdog(worn("Polska Watchdog")), Rules.watchdog(worn("Zetatech Poolshark"))], [2, 0]);
+  const hot = s("Zetatech Byteforce");
+  assert.deepEqual([Rules.fries(hot, 10, 8), Rules.fries(hot, 11, 8), Rules.fries(hot, 8, 8), Rules.fries(null, 10, 8)], [true, false, false, false]);
+  assert.equal(Rules.driveLink(["Drive Link"])[0].value, 2);
+  const ice = Rules.vehicleIce([{ type: "itemUpgrade", name: "Adaptive ICE" }, { type: "itemUpgrade", name: "Zap Feedback" }, { type: "itemUpgrade", name: "Counter-Breach" }]);
+  assert.deepEqual([ice.breachDv, ice.bite, ice.disconnect, ice.counterhack], [2, "1d6+2", true, false]);
+  assert.equal(Rules.driveIce([{ type: "itemUpgrade", name: "Drive-ICE" }, { type: "itemUpgrade", name: "Drive-ICE" }, { type: "itemUpgrade", name: "Drive-ICE", system: { amount: 3 } }]), 3, "three at most");
+  for (const key of Object.keys(Rules.VEHICLE_HACKS)) assert.equal(Rules.quickhackNamed(key).vehicle, true, key);
+});
+
+test("hacking a vehicle: against the driver, Drive-ICE and Vehicle ICE, vehicle quickhacks only, and a Manual System Reboot", async () => {
+  const VAS = "mmutons-cyberpunk-red-vas";
+  const vq = (name) => ({ _id: `qh${Rules.hackKey(name)}`, name, type: "program", flags: { [HOME]: { quickhack: { dv: Rules.VEHICLE_HACKS[Rules.hackKey(name)][0], cooldown: Rules.VEHICLE_HACKS[Rules.hackKey(name)][1], quiet: false, vehicle: true, needs: "" } } } });
+  const progs = [vq("Engine Kill"), vq("Neuro-Spike"), qh("Overheat", "Combat", 8, 6, false)];
+  const hw = [{ _id: "hw1", name: "Drive Link", type: "itemUpgrade" }];
+  const actor = makeActor({ name: "Lattice", system: { roleInfo: { activeNetRole: "roleNet" } } }, [
+    { _id: "roleNet", name: "Netrunner", type: "role", system: { rank: 6 } },
+    { _id: "deck1", name: "Cyberdeck", type: "cyberdeck", system: { equipped: "equipped", installedItems: { list: [...progs, ...hw].map((h) => h._id) } } },
+    ...progs, ...hw
+  ]);
+  const token = makeToken(actor);
+  const wheel = makeActor({ name: "Wheelman" }, [{ _id: "lvt", name: "Land Vehicle Tech", type: "skill", system: { level: 6 } }]);
+  wheel.uuid = `Actor.${wheel.id}`;
+  const car = makeActor({ name: "Thorton Galena", type: "mook" }, [{ _id: "di", name: "Drive-ICE", type: "itemUpgrade" }, { _id: "zf", name: "Zap Feedback", type: "itemUpgrade" }]);
+  car.flags[VAS] = { positions: [{ id: "s1", order: 0, occupants: [wheel.uuid] }] };
+  const carTok = makeToken(car, { x: 300 });
+  const prevFrom = globalThis.fromUuidSync;
+  globalThis.fromUuidSync = (uuid) => (uuid === wheel.uuid ? wheel : prevFrom?.(uuid) ?? null);
+  const prevCheck = (await import("../scripts/cpr.js")).CPR.skillCheck;
+  const { CPR } = await import("../scripts/cpr.js");
+  try {
+    assert.equal(Hack.driver(car), wheel);
+    aim(carTok);
+    // Jack In: Interface 6 + 7 against the driver's WILL 5 + 4.
+    dice.push(7, 4);
+    const inn = await Hack.run(actor, ["jackIn"], { token });
+    assert.deepEqual([inn.won, inn.walls], [true, 1]);
+    assert.equal(Hack.state(actor).links[carTok.id].vehicle, true);
+    assert.match(lastCard().content, /At the wheel: Wheelman/);
+    // A failed Breach: 6 + 1 - (the 1 explodes down: 1 - 3) ... keep it simple: 6 + 2, +2 Drive Link = 10 beats DV6.
+    const hp = actor.system.derivedStats.hp.value;
+    dice.push(2);
+    assert.deepEqual(await Hack.run(actor, ["breach", carTok.id], { token }), { down: true, broken: false });
+    assert.match(lastCard().content, /Drive Link \+2/);
+    assert.equal(actor.system.derivedStats.hp.value, hp, "the ICE only bites a Breach that fails");
+    // A Neuroport quickhack doesn't run on a car.
+    assert.equal(await Hack.run(actor, ["run", "qhoverheat"], { token }), null);
+    assert.ok(notes.some((n) => /takes a vehicle quickhack/.test(n.message ?? n)));
+    // Engine Kill: 6 + 5 + 2 beats DV10; the car gains the condition, and the driver's card has the reboot.
+    dice.push(5);
+    const out = await Hack.run(actor, ["run", "qhenginekill"], { token });
+    await settle();
+    assert.equal(out.hit, true);
+    assert.ok(Conditions.has("vhEngineKill", car));
+    // The driver's HUD offers the reboot; it clears the car and throws the Netrunner out.
+    const wheelTok = makeToken(wheel, { x: 300 });
+    assert.ok(Hack.entries(wheel, wheelTok).some((e) => e.run === `hack:reboot:${carTok.id}`));
+    CPR.skillCheck = async () => ({ total: 15 });
+    const re = await Hack.reboot(wheel, carTok.id);
+    await settle();
+    assert.equal(re.ok, true);
+    assert.equal(Conditions.has("vhEngineKill", car), false);
+    assert.deepEqual(Hack.state(actor).links, {});
+
+    // Parked: no roll at all, and nobody knows.
+    car.flags[VAS].positions[0].occupants = [];
+    chat.length = 0;
+    const parked = await Hack.run(actor, ["jackIn"], { token });
+    assert.deepEqual([parked.won, parked.aware], [true, false]);
+    assert.match(lastCard().content, /Parked/);
+    // A Breach that fails: 6 + 2 - ... roll 1 then 5: 6 + (1 - 5) + 2 = 4 against DV6, and Zap Feedback takes 2.
+    await Hack._write(actor, { [`flags.${M}.hack.links.${carTok.id}.walls`]: 1 });
+    dice.push(1, 5);
+    const fail = await Hack.run(actor, ["breach", carTok.id], { token });
+    assert.equal(fail.down, false);
+    assert.equal(hp - actor.system.derivedStats.hp.value, 2);
+  } finally {
+    globalThis.fromUuidSync = prevFrom;
+    CPR.skillCheck = prevCheck;
+  }
+});
+
 test("without JB2A the module's own art carries every beat", async () => {
   jb2aDb = [];
   Core.clearCache();

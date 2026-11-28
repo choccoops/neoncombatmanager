@@ -217,6 +217,24 @@ export const CONDITIONS = [
   { id: "qhSystemReset", category: "quickhack", img: `${A}/qh-system-reset.svg`, page: "2070", duration: R20, also: ["unconscious", "prone"], wakeOnDamage: true },
   { id: "qhPuppet", category: "quickhack", img: `${A}/qh-puppet.svg`, page: "2070", duration: 3, remindOnce: true },
   { id: "qhCyberpsychosis", category: "quickhack", img: `${A}/qh-cyberpsychosis.svg`, page: "2070", duration: R3, remindOnce: true },
+  // Vehicle quickhacks (2070 ch.10, Hacking Vehicles): on the vehicle, until they run out or a Manual System Reboot clears them.
+  { id: "vhKillRadio", category: "quickhack", img: `${A}/qh-comms-jam.svg`, page: "2070", duration: R20 },
+  { id: "vhLockDoors", category: "quickhack", img: `${A}/qh-frame-lock.svg`, page: "2070", duration: R20 },
+  { id: "vhKillHeadlights", category: "quickhack", img: `${A}/darkness.svg`, page: "2070" },
+  { id: "vhSeatbeltLock", category: "quickhack", img: `${A}/qh-limb-seize.svg`, page: "2070" },
+  { id: "vhEmergencyBrake", category: "quickhack", img: `${A}/qh-impair.svg`, page: "2070", duration: 3 },
+  { id: "vhJammedIgnition", category: "quickhack", img: `${A}/qh-malfunction.svg`, page: "2070", duration: R3 },
+  { id: "vhSteeringLock", category: "quickhack", img: `${A}/qh-frame-lock.svg`, page: "2070", duration: R3 },
+  { id: "vhEngineKill", category: "quickhack", img: `${A}/qh-system-reset.svg`, page: "2070" },
+  { id: "vhHydraulicLeak", category: "quickhack", img: `${A}/qh-malfunction.svg`, page: "2070", duration: R3 },
+  { id: "vhBurnout", category: "quickhack", img: `${A}/smoke.svg`, page: "2070", duration: R3 },
+  { id: "vhBilgeFlood", category: "quickhack", img: `${A}/flooding.svg`, page: "2070" },
+  { id: "vhThrottleSurge", category: "quickhack", img: `${A}/qh-speedware.svg`, page: "2070", duration: 6 },
+  { id: "vhOnboardHijack", category: "quickhack", img: `${A}/qh-puppet.svg`, page: "2070", duration: R3 },
+  { id: "vhSystemOverride", category: "quickhack", img: `${A}/qh-puppet.svg`, page: "2070", duration: R3 },
+  { id: "vhEngineFire", category: "quickhack", img: `${S}/on_fire_mild.svg`, page: "2070", turnEnd: { damage: "1d6" } },
+  { id: "vhTotalBlackout", category: "quickhack", img: `${A}/blackout.svg`, page: "2070" },
+  { id: "vhReversePing", category: "quickhack", img: `${A}/qh-popup.svg`, page: "2070", duration: 86400 },
 
   /* ------------------------------------------------------------------ */
   /*  Chrome running (2070 Item Compendium): a Sandevistan, Berserk,    */
