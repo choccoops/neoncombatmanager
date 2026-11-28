@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.60.0
+
+- **Quickhack cards have their picture back.** The Jack In, Jack Out and quickhack cards pointed at
+  an icon file that was never shipped; they now use Cyberpunk RED's Netrunning icon, and a
+  quickhack's card shows that quickhack's own.
+- **Quickhacks reach the Action HUD more reliably.**
+  - A quickhack Program is recognised by its name as well as by Neon At Home's flag, so one made by
+    hand or carried over from elsewhere still lists and runs.
+  - A Cybersuite's built-in quickhacks list and run, with their own Cooldowns.
+  - The deck that's equipped is the one read, ahead of one that's only installed somewhere.
+  - With a deck and nothing to run, Netrunning says so ("No quickhacks in the deck") instead of
+    showing nothing; before a Jack In, each quickhack says "Jack In first".
+  - Cyberpunk RED's sheet still rolls a Program its own way (as a NET Architecture attack). Run
+    quickhacks from the Action HUD: that's where the DV, Cooldown, condition and animation are.
+- **What each quickhack does, checked one by one.**
+  - Scannerz whispers what it finds to the Netrunner and the GM: installed chrome, Self-ICE, a deck.
+  - Speedware Crash stops speedware that was running and rolls the 1d6 for the crash.
+  - Poison Pointers names the Program the GM is to remove; Whistle refuses a target who knows
+    you're in; a deck under Q-KRASH can't run quickhacks.
+  - Override Lock stops Puppet and Cyberpsychosis, Heat Diffuser stops Overheat, and a Raven Heat
+    Sink in your deck halves Cooldowns.
+  - A quickhack with no condition of its own prints what it does on its card, and a Need the
+    target's listed chrome doesn't meet is pointed out (the GM's call: a Mook's chrome often isn't listed).
+- **More to do with security you hold.**
+  - Whoever runs a turret's, blade's or trap's Control Node can **reprogram** it: it then goes for
+    everyone but them and the players' characters, pass or no pass, until it's set back or the node is let go.
+  - A turret can be looked through like a camera.
+  - The card for a Control Node taken in a Deep Dive has a button for each: look through, reprogram,
+    switch on or off. The same are on the Action HUD, and (Neon At Home 1.18.0) the Deep Dive screen.
+  - `api.security.operate(actor, sceneId, tileId, "toggle" | "turn")`.
+
 ## 1.59.0
 
 - **A Control Node taken in a Deep Dive is recognised more reliably.**

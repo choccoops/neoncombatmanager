@@ -15,7 +15,8 @@ import { HackFx } from "./fx.js";
 /** Actor flag (under the module scope): { links: { <target token id>: link }, cooldowns: { <item id>: cd }, lockouts: { <token id>: until } }. */
 export const HACK_FLAG = "hack";
 const PATH = `flags.${MODULE_ID}.${HACK_FLAG}`;
-const ICON = `modules/${MODULE_ID}/assets/icons/netrunning.svg`;
+// Cyberpunk RED's own Netrunning status icon (the Netrunning condition uses it too).
+const ICON = "systems/cyberpunk-red-core/icons/compendium/status/netrunning.svg";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -82,11 +83,35 @@ export const Hack = {
   /** The Netrunner's rig: the deck they run, their Netrunner role and Interface, the quickhacks slotted. */
   rig(actor) {
     const items = [...(actor?.items ?? [])];
-    const deck = items.find((i) => i.type === "cyberdeck" && (i.system?.equipped === "equipped" || i.system?.isInstalled)) ?? null;
+    const decks = items.filter((i) => i.type === "cyberdeck");
+    const deck = decks.find((i) => i.system?.equipped === "equipped") ?? decks.find((i) => i.system?.isInstalled) ?? null;
     const role = items.find((i) => i.type === "role" && i.id === actor?.system?.roleInfo?.activeNetRole)
       ?? items.find((i) => i.type === "role" && /netrunner/i.test(i.name ?? "")) ?? null;
     const slotted = deck ? (deck.system?.installedItems?.list ?? []).map((id) => actor.items.get(id)).filter(Boolean) : [];
-    return { deck, role, rank: Number(role?.system?.rank) || 0, hacks: slotted.map((i) => Rules.quickhackOf(i)).filter(Boolean) };
+    const hacks = slotted.map((i) => Rules.quickhackOf(i)).filter(Boolean);
+    // A Cybersuite's built-in quickhacks (Neon At Home knows which): no item, no slot.
+    for (const name of deck ? this._builtIn(actor) : []) {
+      const q = Rules.quickhackNamed(name);
+      if (q && !hacks.some((h) => h.key === q.key)) hacks.push(q);
+    }
+    return { deck, role, rank: Number(role?.system?.rank) || 0, hacks, heatSink: slotted.some((i) => /heat sink/i.test(i.name ?? "")) };
+  },
+
+  /** The names of the quickhacks built in to the Cybersuite holding the deck, from Neon At Home. */
+  _builtIn(actor) {
+    try {
+      const home = game.modules?.get?.(Rules.HOME_ID);
+      const list = home?.active ? home.api?.rig?.(actor)?.builtIn : null;
+      return Array.isArray(list) ? list.map((q) => q?.name).filter(Boolean) : [];
+    } catch (err) {
+      console.warn(`${MODULE_ID} | couldn't read the Cybersuite's quickhacks`, err);
+      return [];
+    }
+  },
+
+  /** A quickhack's picture: its condition's, else the Program's own, else the Netrunning icon. */
+  _img(actor, q) {
+    return (q?.condition ? Registry.get(q.condition)?.img : null) ?? actor?.items?.get?.(q?.id)?.img ?? ICON;
   },
 
   /** The tokens whose Neuroport this character is in (on this scene): [{ id, token, link }]. */
@@ -328,6 +353,10 @@ export const Hack = {
     if (left > 0) return this._fail(now.combat ? "Cooldown" : "CooldownTime", { ...names, n: now.combat ? left : Math.ceil(left / 60) });
     if (l.link.walls > 0) return this._fail("WallsUp", { ...names, n: l.link.walls });
     if (Rules.hackedThisTurn(l.link, now)) return this._fail("ThisTurn", names);
+    // Q-KRASH on your own deck: no quickhacks till it clears.
+    if (Conditions.has("qhQKrash", actor)) return this._fail("Krashed", names);
+    // Whistle only moves someone who doesn't know you're there.
+    if (q.key === "whistle" && l.link.aware) return this._fail("WhistleKnown", names);
 
     const me = this._token(actor, token);
     const victim = l.token.actor;
@@ -339,15 +368,20 @@ export const Hack = {
 
     // The Cooldown runs hit or miss, and that's this target's quickhack for the Turn.
     await this._write(actor, {
-      [`${PATH}.cooldowns.${q.id}`]: Rules.startCooldown(q.cooldown, now),
+      [`${PATH}.cooldowns.${q.id}`]: Rules.startCooldown(Rules.cooled(q.cooldown, rig.heatSink), now),
       [`${PATH}.links.${l.id}.at`]: now.combat ? { combat: now.combat, round: now.round, turn: now.turn } : null
     });
 
     const lines = [L(`${LANG}.Hack.Card.VsDv`, { total, dv: q.dv })];
     let broken = out.ghostBroken;
-    const condition = out.hit && q.condition ? Registry.get(q.condition) : null;
+    // Deck Hardware on the target that stops it (Override Lock, Heat Diffuser): it lands, and does nothing.
+    const shield = out.hit ? Rules.shieldAgainst(q.key, victim.items) : null;
+    const condition = out.hit && q.condition && !shield ? Registry.get(q.condition) : null;
     let damage = 0;
+    let crashed = [];
+    const secrets = [];
     if (out.hit) {
+      if (shield) lines.push(L(`${LANG}.Hack.Card.Shielded`, { target: names.target, item: esc(shield) }));
       if (condition) lines.push(L(`${LANG}.Hack.Card.Gains`, { target: names.target, condition: esc(condition.name) }));
       if (q.damage) {
         const rolled = Number((await new Roll(q.damage).evaluate()).total) || 0;
@@ -356,15 +390,36 @@ export const Hack = {
         lines.push(L(`${LANG}.Hack.Card.Damage`, { amount: damage, formula: q.damage }));
         if (defender) lines.push(L(`${LANG}.Hack.Card.Defender`, { n: Rules.DEFENDER_SOAK }));
       }
-      if (!condition && !q.damage) lines.push(L(`${LANG}.Hack.Card.ByHand`));
+      if (q.key === "speedwarecrash") {
+        // Speedware that was running stops, and the crash hurts.
+        crashed = Registry.all().filter((c) => c.category === "chrome" && c.chrome?.kind !== "berserk" && Conditions.has(c.id, victim));
+        if (crashed.length) {
+          const rolled = Number((await new Roll("1d6").evaluate()).total) || 0;
+          damage += rolled;
+          lines.push(L(`${LANG}.Hack.Card.Crash`, { amount: rolled, chrome: esc(crashed.map((c) => c.name).join(", ")) }));
+        }
+      }
+      if (q.key === "scannerz") secrets.push(...this._scan(victim));
+      if (q.key === "poisonpointers") {
+        const theirs = this.rig(victim);
+        const programs = theirs.deck ? (theirs.deck.system?.installedItems?.list ?? []).map((id) => victim.items.get(id)).filter((i) => i?.type === "program") : [];
+        const pick = programs.length ? programs[Math.floor(Math.random() * programs.length)] : null;
+        lines.push(pick ? L(`${LANG}.Hack.Card.Poisoned`, { program: esc(pick.name) }) : L(`${LANG}.Hack.Card.NothingToPoison`));
+      }
+      // What it does, in the quickhack's own words, when no condition says it.
+      if (!shield && !condition) lines.push(q.effect ? esc(q.effect) : q.damage ? null : L(`${LANG}.Hack.Card.ByHand`));
       if (out.noticeRoll) {
         const r = await this._rattle(actor, rig, victim, event);
         broken = !r.holds;
         lines.push(L(`${LANG}.Hack.Card.Rattle`, { target: r.target, runner: r.runner }), L(`${LANG}.Hack.Card.${broken ? "GhostBroken" : "GhostHolds"}`));
       } else if (ghosted) lines.push(L(`${LANG}.Hack.Card.${out.ghostBroken ? "GhostBroken" : "QuietGlitch"}`));
     }
-    if (q.needs) lines.push(L(`${LANG}.Hack.Card.Needs`, { needs: esc(q.needs) }));
-    lines.push(L(`${LANG}.Hack.Card.Cooldown`, { cooldown: esc(typeof q.cooldown === "number" ? L(`${LANG}.Hack.Rounds`, { n: q.cooldown }) : q.cooldown) }));
+    if (q.needs) {
+      const has = Rules.meetsNeed(q.key, victim.items);
+      lines.push(L(`${LANG}.Hack.Card.${has === false ? "NeedsMissing" : "Needs"}`, { needs: esc(q.needs), target: names.target }));
+    }
+    const cd = Rules.cooled(q.cooldown, rig.heatSink);
+    lines.push(L(`${LANG}.Hack.Card.${cd === q.cooldown ? "Cooldown" : "CooldownSink"}`, { cooldown: esc(typeof cd === "number" ? L(`${LANG}.Hack.Rounds`, { n: cd }) : cd) }));
 
     const unseen = ghosted && !broken;
     HackFx.send("upload", { runner: me?.id, target: l.id, hit: out.hit, family: q.family, key: q.key, ghosted: unseen, condition: !!condition });
@@ -373,14 +428,19 @@ export const Hack = {
       title: L(`${LANG}.Hack.Card.${out.hit ? "Hit" : "Miss"}`, names),
       lines,
       tone: out.hit ? (q.family === "combat" || q.family === "ultimate" ? "red" : "cyan") : "pink",
+      img: this._img(actor, q),
       secret: unseen,
       buttons: known && !wasAware ? [this._ejectButton(me, victim)] : []
     });
+
+    // What only the Netrunner learns (Scannerz): theirs and the GM's alone.
+    if (secrets.length) await this.card(actor, { title: L(`${LANG}.Hack.Card.Scan`, names), lines: secrets, img: this._img(actor, q), secret: true });
 
     if (out.hit) {
       // What it does lands as the upload arrives.
       await Hack.wait(arrival(this._squares(me, l.token), HackFx.jb2a));
       if (condition) await Conditions.add(condition.id, victim);
+      if (crashed.length) await Conditions.remove(crashed.map((c) => c.id), victim);
       if (damage > 0) {
         if (victim.isOwner) await CPR.damageHP(victim, damage, { reason: "quickhack" });
         else await Socket.request("hackDamage", { actor: victim.uuid, amount: damage });
@@ -391,6 +451,18 @@ export const Hack = {
       }
     }
     return { ...out, broken, damage, condition: condition?.id ?? null };
+  },
+
+  /** Scannerz: what's in them. Installed chrome, Self-ICE, a deck. */
+  _scan(victim) {
+    const items = [...(victim?.items ?? [])];
+    const chrome = items.filter((i) => i.type === "cyberware" && (i.system?.isInstalled || i.installed) && !/self.?ice/i.test(i.name ?? "")).map((i) => esc(i.name));
+    const deck = this.rig(victim).deck;
+    return [
+      chrome.length ? L(`${LANG}.Hack.Card.ScanChrome`, { list: chrome.join(", ") }) : L(`${LANG}.Hack.Card.ScanNoChrome`),
+      L(`${LANG}.Hack.Card.ScanIce`, { n: Rules.passwalls(items), defender: Rules.hasDefender(items) ? L(`${LANG}.Hack.Card.ScanDefender`) : "" }),
+      deck ? L(`${LANG}.Hack.Card.ScanDeck`, { deck: esc(deck.name) }) : L(`${LANG}.Hack.Card.ScanNoDeck`)
+    ];
   },
 
   /** Jack Out of one Neuroport (or all of them): a safe disconnect. */
@@ -466,8 +538,10 @@ export const Hack = {
       for (const q of rig.hacks) {
         const left = Rules.cooldownLeft(cds[q.id], now);
         const sub = left === Infinity ? L(`${LANG}.Hack.Hud.Burned`) : left > 0 ? (now.combat ? L(`${LANG}.Hack.Hud.Cooling`, { n: left }) : L(`${LANG}.Hack.Hud.CoolingTime`, { n: Math.ceil(left / 60) })) : `DV${q.dv}${q.quiet ? " ◆" : ""}`;
-        out.push({ key: `qh:${slug(q.name)}`, run: `hack:run:${q.id}`, label: q.name, img: actor.items.get(q.id)?.img, sub, off: left > 0 || !ready });
+        out.push({ key: `qh:${slug(q.name)}`, run: `hack:run:${q.id}`, label: q.name, img: this._img(actor, q), sub: !links.length && !(left > 0) ? `${sub} · ${L(`${LANG}.Hack.Hud.JackInFirst`)}` : sub, off: left > 0 || !ready });
       }
+      // Nothing to run: say so, and where they go.
+      if (!rig.hacks.length) out.push({ key: "hack:none", label: L(`${LANG}.Hack.Hud.None`), sub: rig.deck.name, icon: "fa-solid fa-circle-question", off: true });
     }
     for (const x of this.intruders(this._token(actor, token))) {
       out.push({ key: "hack:eject", run: `hack:eject:${x.runner.id}`, label: L(`${LANG}.Hack.Hud.Eject`, { name: x.runner.name }), icon: "fa-solid fa-user-slash", alert: true });
@@ -491,6 +565,8 @@ export const Hack = {
         return this.jackOut(actor, id, ctx);
       case "eject":
         return this.eject(actor, id, ctx);
+      case "none":
+        return this._fail("NoneSlotted", { deck: esc(this.rig(actor).deck?.name ?? "") });
       default:
         return null;
     }

@@ -2369,7 +2369,9 @@
         "Ghosted": "Ghosted",
         "Cooling": "{n} R",
         "CoolingTime": "{n} min",
-        "Burned": "burned out"
+        "Burned": "burned out",
+        "JackInFirst": "Jack In first",
+        "None": "No quickhacks in the deck"
       },
       "Error": {
         "NoDeck": "{name} isn't running a cyberdeck.",
@@ -2387,6 +2389,9 @@
         "WallsUp": "{target} still has {n} Passwalls up: Breach first.",
         "ThisTurn": "One quickhack per target per Turn: {target} has had theirs.",
         "NotYours": "That character isn't yours.",
+        "Krashed": "Q-KRASH: your deck can't run quickhacks until it clears.",
+        "WhistleKnown": "Whistle only works on someone who doesn't know you're in: {target} does.",
+        "NoneSlotted": "No quickhack Programs are slotted in {deck}. Slot them in the Deck tab of the home suite (or install them in the deck on the sheet), then they show here.",
         "NoIntruder": "No Netrunner you know of is in that Neuroport."
       },
       "Card": {
@@ -2417,6 +2422,19 @@
         "Damage": "{amount} straight to HP ({formula}; no armor).",
         "Defender": "Self-ICE: Defender took {n} off (its uses this hour aren't counted here).",
         "ByHand": "Its effect is the GM's to apply.",
+        "Shielded": "{target}'s {item} stops it: no effect.",
+        "Crash": "Their speedware was running ({chrome}): it stops, and the crash is {amount} to HP.",
+        "Poisoned": "A Program on their deck is destroyed: {program} (the GM removes it).",
+        "NothingToPoison": "No Program found on their deck to destroy.",
+        "NeedsMissing": "Needs: {needs}. None found on {target}: without it the quickhack fails (GM's call).",
+        "CooldownSink": "Cooldown: {cooldown} (halved by the Raven Heat Sink).",
+        "Scan": "Scannerz: what's in {target}",
+        "ScanChrome": "Chrome: {list}.",
+        "ScanNoChrome": "No chrome listed.",
+        "ScanIce": "Self-ICE Passwalls: {n}{defender}.",
+        "ScanDefender": ", and Self-ICE: Defender",
+        "ScanDeck": "Carries a deck: {deck}.",
+        "ScanNoDeck": "No deck.",
         "Needs": "Needs: {needs}. Without it the quickhack fails, with no Cooldown.",
         "Cooldown": "Cooldown: {cooldown}.",
         "JackedOut": "{name} jacks out of {target}",
@@ -3362,6 +3380,9 @@
       "Destroyed": "DESTROYED",
       "Spent": "SPENT",
       "Hidden": "hidden",
+      "Error": {
+        "NotYours": "That device doesn't answer to this character (or no GM is online)."
+      },
       "SwitchOff": "Switch off",
       "SwitchOn": "Switch on",
       "Slowed": "Held by {device}",
@@ -3470,6 +3491,12 @@
         "Controlled": "{name} takes {device}",
         "ControlFail": "{name} is shut out of {device}",
         "ControlText": "Interface <b>{total}</b> against the Control Node's DV{dv}.",
+        "Turned": "{name} reprograms {device}",
+        "TurnedText": "It now goes for everyone but whoever runs it and the players' characters, pass or no pass. Reprogram it again to set it back; it also goes back when the node is let go.",
+        "Unturned": "{name} sets {device} back",
+        "UnturnedText": "It guards the site again: passes count, strangers don't.",
+        "SwitchedOff": "{name} switches {device} off",
+        "SwitchedOn": "{name} switches {device} on",
         "Dived": "{name} holds security through {arch}",
         "DivedText": "A Control Node taken in the Deep Dive runs these. They're theirs until they Jack Out; a pass shard cut now keeps working after.",
         "DivedShard": "A Control Node taken in the Deep Dive runs these. They're theirs until they Jack Out, and a pass shard to them is in their gear: it keeps working after."
@@ -3483,7 +3510,11 @@
         "control": "Take its Control Node: Interface DV{dv}",
         "ControlTitle": "Control: {device}",
         "pass": "Cut a pass shard",
-        "viewNamed": "Look through {device}"
+        "viewNamed": "Look through {device}",
+        "turn": "Reprogram it: it goes for everyone but you and yours",
+        "unturn": "Set it back: it guards the site again",
+        "turnNamed": "Reprogram {device}",
+        "toggleNamed": "Switch {device} on / off"
       },
       "Cam": {
         "Exit": "Leave the feed",

@@ -14,7 +14,7 @@ import { Climb } from "../senses/climb.js";
 import { Mail } from "../comms/mail.js";
 import { NCM_ID } from "../comms/phone.js";
 import { L, esc, debounce } from "../util.js";
-import { SECURITY_FLAG, KINDS, KIND_IDS, WEAPONS, COMBAT_NUMBER, cleanDevice, working, friendly, hasAccess, inCone, conePoints, centreOf, notices, beats, effectOf, weaponOf, label, bearing, swing, signed, runBy, heldFloors, nodeFloors, floorKey } from "./security-data.js";
+import { hasEyes, SECURITY_FLAG, KINDS, KIND_IDS, WEAPONS, COMBAT_NUMBER, cleanDevice, working, friendly, hasAccess, inCone, conePoints, centreOf, notices, beats, effectOf, weaponOf, label, bearing, swing, signed, runBy, heldFloors, nodeFloors, floorKey } from "./security-data.js";
 
 const ART = `modules/${MODULE_ID}/assets/security`;
 const SOURCE_ID = `${MODULE_ID}.camera`;
@@ -72,7 +72,7 @@ export const Security = {
     Hooks.on("getSceneControlButtons", (controls) => Compat.addSceneTools(controls, [
       { name: "ncm-security", title: `${LANG}.Security.Tool`, icon: "fa-solid fa-video", order: 125, visible: !!game.user?.isGM, onClick: () => this.open() }
     ], "tiles"));
-    for (const [action, fn] of Object.entries({ secStep: "_step", secSearch: "_search", secCounter: "_counter", secControl: "_control", secToggle: "_toggle", secPass: "_pass", secClaim: "_claim", secFeed: "_feed" })) Socket.on(action, (data, userId) => this[fn](data, userId));
+    for (const [action, fn] of Object.entries({ secStep: "_step", secSearch: "_search", secCounter: "_counter", secControl: "_control", secToggle: "_toggle", secTurn: "_turn", secPass: "_pass", secClaim: "_claim", secFeed: "_feed" })) Socket.on(action, (data, userId) => this[fn](data, userId));
     Socket.on("event:secFx", (data) => this.fxLocal(data));
     Mail.register("pass", (entry, message, context) => this.passButtons(entry, message, context));
     for (const h of ["canvasReady", "createTile", "updateTile", "deleteTile", "updateToken", "deleteToken", "controlToken", "sightRefresh", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => soon());
@@ -208,7 +208,10 @@ export const Security = {
 
   /** Is this someone a device goes for: a living character with no pass and no hold on its node? */
   fair(d, doc) {
-    return !!doc?.actor && !doc.actor.flags?.[MODULE_ID]?.cover && !this.isDevice(doc) && !this.cleared(d, doc.actor) && CPR.hp(doc.actor).value > 0;
+    if (!doc?.actor || doc.actor.flags?.[MODULE_ID]?.cover || this.isDevice(doc) || !(CPR.hp(doc.actor).value > 0)) return false;
+    // Reprogrammed: whoever runs it and the players' characters are let be; everyone else, pass or no pass, is fair.
+    if (d.turned) return !d.controllers.includes(doc.actor.id) && !doc.actor.hasPlayerOwner;
+    return !this.cleared(d, doc.actor);
   },
 
   /** Would a device have this token in view if it pointed along a rotation? */
@@ -672,6 +675,7 @@ export const Security = {
     const dev = this.device(game.scenes?.get?.(d.scene) ?? canvas?.scene, d.tile);
     if (d.ncmAction === "sec-pass") return dev ? this.cutPass(actor, d.tile, dev.doc.parent) : null;
     if (d.ncmAction === "sec-view") return dev ? this.watch(dev.doc.parent.id, d.tile) : null;
+    if (d.ncmAction === "sec-toggle" || d.ncmAction === "sec-turn") return dev ? this.operate(actor, dev.doc.parent.id, d.tile, d.ncmAction === "sec-turn" ? "turn" : "toggle") : null;
     let skill = null;
     if (d.ncmAction === "sec-evade") skill = "Evasion";
     else if (d.ncmAction === "sec-poison") skill = "Resist Torture/Drugs";
@@ -761,8 +765,10 @@ export const Security = {
       const access = this.cleared(dev.d, doc.actor);
       const alive = !(dev.d.hpMax > 0 && dev.d.hp <= 0);
       const can = [];
-      if (access && dev.d.kind === "camera" && working(dev.d)) can.push("view");
+      if (access && hasEyes(dev.d) && working(dev.d)) can.push("view");
       if (access && alive) can.push("toggle");
+      // Whoever runs its node can reprogram what fires or springs: it turns on its owners.
+      if (alive && dev.d.kind !== "camera" && dev.d.controllers.includes(doc.actor.id)) can.push("turn");
       if (!access && alive && dist <= REACH) can.push("counter");
       if (!access && alive && rig.deck && dist <= NET_REACH) can.push("control");
       if (alive && dev.d.controllers.includes(doc.actor.id)) can.push("pass");
@@ -775,13 +781,13 @@ export const Security = {
   entries(actor, token) {
     const tok = token?.object ?? token ?? actor?.getActiveTokens?.()[0] ?? null;
     if (!this.on || !tok) return [];
-    const icons = { view: "fa-solid fa-eye", toggle: "fa-solid fa-power-off", counter: "fa-solid fa-screwdriver-wrench", control: "fa-solid fa-network-wired", pass: "fa-solid fa-id-card-clip" };
+    const icons = { view: "fa-solid fa-eye", toggle: "fa-solid fa-power-off", turn: "fa-solid fa-rotate", counter: "fa-solid fa-screwdriver-wrench", control: "fa-solid fa-network-wired", pass: "fa-solid fa-id-card-clip" };
     const unit = this.unit(tok.document?.parent);
     const out = [{ key: "sec:search", label: L(`${LANG}.Security.Hud.Search`), sub: L(`${LANG}.Security.Hud.SearchSub`), icon: "fa-solid fa-magnifying-glass" }];
     for (const o of this.options(tok).slice(0, 6)) {
       out.push({
         key: `sec:device:${o.dev.id}`, label: o.dev.name, img: `${ART}/${o.dev.d.kind}.svg`, sub: `${L(`${LANG}.Security.Kind.${o.dev.d.kind}`)} · ${Math.round(o.dist)} ${unit}${working(o.dev.d) ? "" : ` · ${L(`${LANG}.Security.Off`)}`}`,
-        buttons: o.can.map((c) => ({ key: `sec:${c}:${o.dev.id}`, label: L(`${LANG}.Security.Hud.${c}`, { dv: c === "counter" ? KINDS[o.dev.d.kind].counter.dv : o.dev.d.node, min: KINDS[o.dev.d.kind].counter.min, state: L(`${LANG}.Security.${o.dev.d.on ? "SwitchOff" : "SwitchOn"}`) }), icon: icons[c] }))
+        buttons: o.can.map((c) => ({ key: `sec:${c}:${o.dev.id}`, label: L(`${LANG}.Security.Hud.${c}`, { dv: c === "counter" ? KINDS[o.dev.d.kind].counter.dv : o.dev.d.node, min: KINDS[o.dev.d.kind].counter.min, state: L(`${LANG}.Security.${o.dev.d.on ? "SwitchOff" : "SwitchOn"}`) }) , icon: icons[c], on: c === "turn" && o.dev.d.turned })).map((b) => (b.key.startsWith("sec:turn:") ? { ...b, label: L(`${LANG}.Security.Hud.${o.dev.d.turned ? "unturn" : "turn"}`) } : b))
       });
     }
     return out;
@@ -799,6 +805,7 @@ export const Security = {
     }
     if (what === "view") return this.view(id);
     if (what === "toggle") return Socket.request("secToggle", ids);
+    if (what === "turn") return Socket.request("secTurn", ids);
     if (what === "pass") return this.cutPass(doc, id);
     if (what === "counter") {
       const r = await CPR.skillCheck(doc.actor, "Electronics/Security Tech", { event, stat: "tech" });
@@ -817,7 +824,13 @@ export const Security = {
     const doc = sc?.tokens?.get(data.token);
     const user = game.users?.get?.(userId) ?? game.user;
     const ok = !!doc?.actor && (user?.isGM || doc.testUserPermission?.(user, "OWNER") || doc.isOwner);
-    return { sc, doc: ok ? doc : null, dev: data.tile ? this.device(sc, data.tile) : null };
+    const dev = data.tile ? this.device(sc, data.tile) : null;
+    if (ok) return { sc, doc, dev };
+    // From somewhere else (a Deep Dive, a card): the character itself, with no token on that scene.
+    const actor = !doc && data.actor ? game.actors?.get?.(String(data.actor).split(".").pop()) : null;
+    const asker = game.users?.get?.(userId) ?? null;
+    const theirs = !!actor && !!asker && (asker.isGM || actor.testUserPermission?.(asker, "OWNER"));
+    return { sc, doc: theirs ? { id: null, name: actor.name, actor, remote: true } : null, dev };
   },
 
   /** GM's client: a Perception search. Hidden devices in reach, with nothing in the way, whose DV it beats are found. */
@@ -914,7 +927,7 @@ export const Security = {
     return this.everywhere().filter((dev) => runBy(dev.d, archUuid, floor)).map((dev) => ({
       scene: dev.doc.parent?.id ?? "", sceneName: dev.doc.parent?.name ?? "", tile: dev.id, name: dev.name, kind: dev.d.kind,
       kindLabel: L(`${LANG}.Security.Kind.${dev.d.kind}`), img: `${ART}/${dev.d.kind}.svg`, working: working(dev.d), on: dev.d.on,
-      held: !!actor && dev.d.controllers.includes(actor.id), camera: dev.d.kind === "camera"
+      held: !!actor && dev.d.controllers.includes(actor.id), camera: hasEyes(dev.d), turned: dev.d.turned, canTurn: dev.d.kind !== "camera"
     }));
   },
 
@@ -971,11 +984,28 @@ export const Security = {
       body: `<p>${L(`${LANG}.Security.Card.${cut.length ? "DivedShard" : "DivedText"}`)}</p><p>${taken.map((dev) => `<b>${esc(dev.name)}</b> (${L(`${LANG}.Security.Kind.${dev.d.kind}`)}${dev.doc.parent?.name ? `, ${esc(dev.doc.parent.name)}` : ""})`).join(", ")}</p>`,
       buttons: [
         { action: "sec-pass", label: L(`${LANG}.Security.Hud.pass`), icon: "fa-solid fa-id-card-clip", data: { scene: first.doc.parent?.id ?? "", tile: first.id, owner: true } },
-        ...taken.filter((dev) => dev.d.kind === "camera" && working(dev.d)).slice(0, 4).map((dev) => ({ action: "sec-view", label: L(`${LANG}.Security.Hud.viewNamed`, { device: dev.name }), icon: "fa-solid fa-eye", data: { scene: dev.doc.parent?.id ?? "", tile: dev.id, owner: true } }))
+        ...this.deviceButtons(taken)
       ],
       whisper: Cards.owners(actor)
     });
     return taken;
+  },
+
+  /**
+   * What a card offers for devices just taken: look through the cameras and turrets, reprogram the
+   * turrets, blades and traps, and switch each off. The first few; the rest are on the Action HUD
+   * and the Deep Dive screen.
+   */
+  deviceButtons(devs, max = 4) {
+    const out = [];
+    for (const dev of devs.slice(0, max)) {
+      const data = { scene: dev.doc.parent?.id ?? "", tile: dev.id, owner: true };
+      const names = { device: dev.name };
+      if (hasEyes(dev.d) && working(dev.d)) out.push({ action: "sec-view", label: L(`${LANG}.Security.Hud.viewNamed`, names), icon: "fa-solid fa-eye", data });
+      if (dev.d.kind !== "camera") out.push({ action: "sec-turn", label: L(`${LANG}.Security.Hud.turnNamed`, names), icon: "fa-solid fa-rotate", data });
+      out.push({ action: "sec-toggle", label: L(`${LANG}.Security.Hud.toggleNamed`, names), icon: "fa-solid fa-power-off", data });
+    }
+    return out;
   },
 
   /** The devices a pass tag opens, on a scene. */
@@ -1108,12 +1138,41 @@ export const Security = {
     return { ok: !!item };
   },
 
+  /**
+   * Work a device from anywhere (a card's button, the Deep Dive screen): switch it, or reprogram it.
+   * @param {"toggle"|"turn"} what
+   */
+  async operate(actor, sceneId, tileId, what = "toggle") {
+    if (!actor?.isOwner) return ui.notifications?.warn(L(`${LANG}.Error.NotOwner`));
+    const res = await Socket.request(what === "turn" ? "secTurn" : "secToggle", { scene: sceneId, tile: tileId, token: actor.getActiveTokens?.().find((t) => t.document?.parent?.id === sceneId)?.id ?? null, actor: actor.id });
+    if (!res) ui.notifications?.warn(L(`${LANG}.Security.Error.NotYours`));
+    return res;
+  },
+
+  /**
+   * GM's client: whoever runs a device's node reprograms it (or sets it back). Reprogrammed, a
+   * turret, blade or trap goes for everyone but them and the players' characters.
+   */
+  async _turn(data, userId) {
+    const { doc, dev } = this.who(data, userId);
+    if (!doc || !dev || dev.d.kind === "camera" || !dev.d.controllers.includes(doc.actor.id)) return null;
+    const turned = !dev.d.turned;
+    await this.save(dev.doc, { ...dev.d, turned, lock: "" });
+    this.fx({ kind: "hacked", tile: dev.id, sound: "secHacked" });
+    await Cards.post({ actor: doc.actor, title: L(`${LANG}.Security.Card.${turned ? "Turned" : "Unturned"}`, { name: esc(doc.name ?? ""), device: esc(dev.name) }), kicker: L(`${LANG}.Security.Kind.${dev.d.kind}`), img: `${ART}/${dev.d.kind}.svg`, tone: "cyan", body: `<p>${L(`${LANG}.Security.Card.${turned ? "TurnedText" : "UnturnedText"}`)}</p>`, whisper: this.watchers(dev) });
+    Hooks.callAll(`${MODULE_ID}.fxChanged`);
+    return { turned };
+  },
+
   /** GM's client: whoever holds a pass or the node switches a device on or off. */
   async _toggle(data, userId) {
     const { doc, dev } = this.who(data, userId);
     if (!doc || !dev || !this.cleared(dev.d, doc.actor)) return null;
     await this.save(dev.doc, { ...dev.d, on: !dev.d.on });
     this.fx({ kind: "off", tile: dev.id, sound: dev.d.on ? "secOff" : "secOn" });
+    // Worked from a card or the Deep Dive: say so, to whoever watches it.
+    if (doc.remote) await Cards.post({ actor: doc.actor, title: L(`${LANG}.Security.Card.${dev.d.on ? "SwitchedOff" : "SwitchedOn"}`, { name: esc(doc.name ?? ""), device: esc(dev.name) }), kicker: L(`${LANG}.Security.Kind.${dev.d.kind}`), img: `${ART}/${dev.d.kind}.svg`, tone: "cyan", whisper: this.watchers(dev) });
+    Hooks.callAll(`${MODULE_ID}.fxChanged`);
     return { on: !dev.d.on };
   },
 
@@ -1124,7 +1183,7 @@ export const Security = {
   /** The cameras this player may look through: the GM all of them, a player the ones a character of theirs has a pass to or runs. */
   cameras(scene = canvas?.scene) {
     const mine = (game.actors ?? []).filter((a) => a.isOwner);
-    return this.devices(scene).filter((dev) => dev.d.kind === "camera" && working(dev.d) && (game.user?.isGM || mine.some((a) => this.cleared(dev.d, a))));
+    return this.devices(scene).filter((dev) => hasEyes(dev.d) && working(dev.d) && (game.user?.isGM || mine.some((a) => this.cleared(dev.d, a))));
   },
 
   /** Look through a camera: its field of view lit up as this player's own, the view moved to it, a frame over the screen. */
@@ -1193,7 +1252,7 @@ export const Security = {
   feeds(actor) {
     if (!this.on || !actor) return [];
     return this.everywhere()
-      .filter((dev) => dev.d.kind === "camera" && working(dev.d) && this.cleared(dev.d, actor))
+      .filter((dev) => hasEyes(dev.d) && working(dev.d) && this.cleared(dev.d, actor))
       .map((dev) => ({ scene: dev.doc.parent?.id ?? "", sceneName: dev.doc.parent?.name ?? "", tile: dev.id, name: dev.name }));
   },
 

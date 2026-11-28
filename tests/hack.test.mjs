@@ -564,6 +564,82 @@ test("Jack Out takes the link away; the Action HUD lists the steps; the flow can
   assert.equal(played.length, 0);
 });
 
+test("a quickhack is known by its name too: a Program with no flag, a Cybersuite's built-in one; an empty deck says so", async () => {
+  const bare = { _id: "p1", name: "Cyberpsychosis", type: "program", flags: {} };
+  const q = Rules.quickhackOf(bare);
+  assert.deepEqual([q.key, q.family, q.dv, q.cooldown, q.condition], ["cyberpsychosis", "ultimate", 14, "1 hour", "qhCyberpsychosis"]);
+  assert.equal(Rules.quickhackOf({ name: "Cyberpsychosis", type: "gear", flags: {} }), null, "a Program, not anything by that name");
+  assert.equal(Rules.quickhackNamed("Short Circuit").id, "builtin-shortcircuit");
+  for (const [key, row] of Object.entries(Rules.QUICKHACKS)) assert.ok(Rules.hackKey(key) === key && row.length === 5 && row[1] >= 6, key);
+
+  const actor = makeActor({ name: "Bare", system: { roleInfo: { activeNetRole: "roleNet" } } }, [
+    { _id: "roleNet", name: "Netrunner", type: "role", system: { rank: 6 } },
+    { _id: "spare", name: "Old deck", type: "cyberdeck", system: { equipped: "owned", isInstalled: true, installedItems: { list: [] } } },
+    { _id: "deck1", name: "Cyberdeck", type: "cyberdeck", system: { equipped: "equipped", installedItems: { list: ["p1"] } } },
+    bare
+  ]);
+  const token = makeToken(actor);
+  assert.equal(Hack.rig(actor).deck.id, "deck1", "the deck that's equipped, before one that's only installed");
+  const entry = catalog(actor, { token }).net.find((e) => e.run === "hack:run:p1");
+  assert.ok(entry && entry.off && /Jack In first/.test(entry.sub) && /qh-cyberpsychosis\.svg$/.test(entry.img));
+
+  // Neon At Home says what the Cybersuite has built in.
+  game.modules.set(HOME, { id: HOME, active: true, api: { rig: () => ({ builtIn: [{ name: "Overheat" }, { name: "Cyberpsychosis" }] }) } });
+  try {
+    assert.deepEqual(Hack.rig(actor).hacks.map((h) => h.id), ["p1", "builtin-overheat"], "the slotted one isn't listed twice");
+    const guard = mark("Guard");
+    aim(guard.token);
+    dice.push(7, 4, 9);
+    await Hack.run(actor, ["jackIn"], { token });
+    const out = await Hack.run(actor, ["run", "builtin-overheat"], { token });
+    await settle();
+    assert.equal(out.hit, true);
+    assert.ok(Conditions.has("onFireStrong", guard.actor));
+    assert.ok(Hack.state(actor).cooldowns["builtin-overheat"]);
+  } finally {
+    game.modules.delete(HOME);
+  }
+
+  const empty = makeActor({ name: "Empty" }, [{ _id: "d", name: "Cyberdeck (Poor)", type: "cyberdeck", system: { equipped: "equipped", installedItems: { list: [] } } }]);
+  const none = catalog(empty, { token: makeToken(empty) }).net.find((e) => e.key === "hack:none");
+  assert.ok(none?.off && none.sub === "Cyberdeck (Poor)");
+});
+
+test("what each quickhack does: Scannerz tells only the Netrunner, deck Hardware stops some, a Heat Sink halves Cooldowns, Needs are checked", async () => {
+  assert.equal(Rules.meetsNeed("rebootoptics", []), null, "a Mook with no chrome listed: can't tell");
+  assert.equal(Rules.meetsNeed("rebootoptics", [{ type: "cyberware", name: "Cyberarm", system: { isInstalled: true } }]), false);
+  assert.equal(Rules.meetsNeed("rebootoptics", [{ type: "cyberware", name: "Cybereye", system: { isInstalled: true } }]), true);
+  assert.equal(Rules.meetsNeed("qkrash", []), false);
+  assert.equal(Rules.meetsNeed("overheat", []), null);
+  assert.equal(Rules.shieldAgainst("puppet", [{ type: "itemUpgrade", name: "Override Lock" }]), "Override Lock");
+  assert.equal(Rules.shieldAgainst("overheat", [{ type: "itemUpgrade", name: "Override Lock" }]), null);
+  assert.deepEqual([Rules.cooled(6, true), Rules.cooled(1, true), Rules.cooled("1 hour", true), Rules.cooled("single use", true), Rules.cooled(6, false)], [3, 1, "30 min", "single use", 6]);
+
+  const run = netrunner(6);
+  const guard = mark("Guard", { ice: 0 });
+  guard.actor.items.set("arm", { id: "arm", name: "Cyberarm", type: "cyberware", system: { isInstalled: true } });
+  guard.actor.items.set("lock", { id: "lock", name: "Heat Diffuser", type: "itemUpgrade", system: {} });
+  aim(guard.token);
+  dice.push(7, 4);
+  await Hack.run(run.actor, ["jackIn"], { token: run.token });
+  assert.equal(/netrunning\.svg/.test(chat.at(-1).content) && /modules\/cpr-neon-combat-manager\/assets\/icons\/netrunning/.test(chat.at(-1).content), false, "the card's picture is one that exists");
+  chat.length = 0;
+  dice.push(9);
+  await Hack.run(run.actor, ["run", "qhscannerz"], { token: run.token });
+  await settle();
+  const scan = chat.find((m) => /what's in Guard/i.test(m.content));
+  assert.ok(scan && /Cyberarm/.test(scan.content) && scan.whisper?.length, "whispered: the Netrunner's and the GM's");
+  // Heat Diffuser: Overheat lands and does nothing.
+  game.time.worldTime += 3600;
+  dice.push(9);
+  const out = await Hack.run(run.actor, ["run", "qhoverheat"], { token: run.token });
+  await settle();
+  assert.equal(out.hit, true);
+  assert.equal(out.condition, null);
+  assert.equal(Conditions.has("onFireStrong", guard.actor), false);
+  assert.match(lastCard().content, /Heat Diffuser stops it/);
+});
+
 test("without JB2A the module's own art carries every beat", async () => {
   jb2aDb = [];
   Core.clearCache();
