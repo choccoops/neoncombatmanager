@@ -4,6 +4,8 @@ import { Socket } from "../socket.js";
 import { Compat } from "../compat.js";
 import { CPR } from "../cpr.js";
 import { Cards } from "../combat/cards.js";
+import { Ladder } from "../roller/ladder.js";
+import { Humanity } from "../humanity/humanity.js";
 import { Conditions } from "../conditions/engine.js";
 import { Registry } from "../conditions/registry.js";
 import { L, esc, slug } from "../util.js";
@@ -52,6 +54,20 @@ export const Hack = {
       const doc = await fromUuid(actor);
       return doc ? CPR.damageHP(doc, amount, { reason: "quickhack" }) : 0;
     });
+    // The Awareness Ladder is the GM's to move: Memory Wipe a step down, a failed Ghost Jack In a step up.
+    Socket.on("hackLadder", async ({ dir, wipe }) => {
+      const combat = game.combat?.started ? game.combat : null;
+      if (!combat || !Settings.get("awarenessLadder")) return null;
+      const before = Ladder.level(combat);
+      if (wipe && !Rules.wipeCalms(before)) return { before, after: before };
+      await Ladder.step(combat, dir < 0 ? -1 : 1);
+      return { before, after: Ladder.level(combat) };
+    });
+    // Cyberpsychosis runs out: the 2d6 Humanity Loss it leaves behind.
+    Hooks.on(`${MODULE_ID}.conditionExpired`, (actor, c) => {
+      if (c?.id !== "qhCyberpsychosis" || !Compat.isActiveGM || !this.on) return;
+      Humanity.take(actor, "2d6", { key: `qh-${Date.now()}`, reason: L(`${LANG}.Hack.Card.PsychosisOver`) }).catch((err) => console.warn(`${MODULE_ID} | Cyberpsychosis' Humanity Loss`, err));
+    });
     // A target that leaves the scene takes its links with it.
     Hooks.on("deleteToken", (doc) => {
       if (!Compat.isActiveGM) return;
@@ -94,7 +110,8 @@ export const Hack = {
       const q = Rules.quickhackNamed(name);
       if (q && !hacks.some((h) => h.key === q.key)) hacks.push(q);
     }
-    return { deck, role, rank: Number(role?.system?.rank) || 0, hacks, heatSink: slotted.some((i) => /heat sink/i.test(i.name ?? "")) };
+    const hardware = slotted.filter((i) => i.type === "itemUpgrade").map((i) => i.name ?? "");
+    return { deck, role, rank: Number(role?.system?.rank) || 0, hacks, hardware, heatSink: hardware.some((n) => /heat sink/i.test(n)), overclock: hardware.some((n) => /overclock/i.test(n)) };
   },
 
   /** The names of the quickhacks built in to the Cybersuite holding the deck, from Neon At Home. */
@@ -155,7 +172,9 @@ export const Hack = {
    * modifiers, LUCK and criticals; Cloak for a Ghost) when it's there; else Interface + 1d10.
    * @returns {Promise<number|null>} the total; null when the dialog was closed
    */
-  async interfaceCheck(actor, rig, { title, ability = "backdoor", event = null } = {}) {
+  async interfaceCheck(actor, rig, { title, ability = "backdoor", event = null, mods = [] } = {}) {
+    const extra = mods.filter((m) => Number(m?.value));
+    const bonus = extra.reduce((n, m) => n + Number(m.value), 0);
     let roll = null;
     try {
       if (rig.deck && rig.role && typeof rig.deck.createRoll === "function") {
@@ -164,8 +183,14 @@ export const Hack = {
     } catch (err) {
       console.warn(`${MODULE_ID} | Interface roll`, err);
     }
-    if (!roll || typeof roll.roll !== "function") return rig.rank + (await this.d10());
+    if (!roll || typeof roll.roll !== "function") return rig.rank + bonus + (await this.d10());
     roll.rollTitle = title;
+    // Deck Hardware that helps this roll, as modifiers in Cyberpunk RED's dialog (or added on after).
+    let added = false;
+    if (extra.length && typeof roll.addMod === "function") {
+      roll.addMod(extra.map((m) => ({ value: Number(m.value), source: String(m.source ?? "") })));
+      added = true;
+    }
     const ev = event ?? { type: "click", ctrlKey: false, metaKey: false };
     if (typeof roll.handleRollDialog === "function" && !(await roll.handleRollDialog(ev, actor, rig.deck))) return null;
     await roll.roll();
@@ -174,7 +199,50 @@ export const Hack = {
       const have = CPR.stat(actor, "luck");
       await actor.update({ "system.stats.luck.value": have - Math.min(luck, have) });
     }
-    return Number(roll.resultTotal) || 0;
+    return (Number(roll.resultTotal) || 0) + (added ? 0 : bonus);
+  },
+
+  /** A line for the card: what the deck's Hardware added. */
+  _modLine(mods) {
+    return mods.length ? L(`${LANG}.Hack.Card.Hardware`, { list: mods.map((m) => `${esc(m.source)} +${m.value}`).join(", ") }) : null;
+  },
+
+  /** Damage to the Netrunner themself (Counter-ICE Feedback, an overclocked deck). */
+  async _hurtSelf(actor, amount) {
+    if (!(amount > 0)) return 0;
+    return actor.isOwner ? CPR.damageHP(actor, amount, { reason: "quickhack" }) : Socket.request("hackDamage", { actor: actor.uuid, amount });
+  },
+
+  /** Ask the GM's client to move the Awareness Ladder. */
+  async _ladder(dir, { wipe = false } = {}) {
+    try {
+      return await Socket.request("hackLadder", { dir, wipe });
+    } catch (err) {
+      console.warn(`${MODULE_ID} | the Ladder`, err);
+      return null;
+    }
+  },
+
+  /** Who else stands close enough to the target for a quickhack to jump to: no Self-ICE, not the Netrunner. */
+  nearby(target, me) {
+    const g = canvas?.scene?.grid ?? {};
+    const metres = Number(g.distance) || 2;
+    const reach = Rules.SPREAD_METRES / metres;
+    return (canvas?.tokens?.placeables ?? []).filter((t) => t.actor && t.id !== target.id && t.id !== me?.id
+      && this._squares(target, t) <= reach && !Rules.passwalls(t.actor.items) && !Rules.hasDefender(t.actor.items));
+  },
+
+  /** Pick up to `max` of them (a dialog; tests replace it). */
+  async pickOthers(candidates, max, title) {
+    if (!candidates.length || !max) return [];
+    const content = `<div class="ncm-levels"><p class="hint">${L(`${LANG}.Hack.Spread.Hint`, { n: max })}</p>${candidates.map((t) => `<p><label class="checkbox"><input type="checkbox" name="who" value="${t.id}"> ${esc(t.name)}</label></p>`).join("")}</div>`;
+    const ids = await Compat.DialogV2.prompt({
+      window: { title },
+      content,
+      ok: { label: L(`${LANG}.Hack.Spread.Ok`), callback: (event, button) => [...button.form.querySelectorAll("input[name=who]:checked")].map((i) => i.value) },
+      rejectClose: false
+    });
+    return candidates.filter((t) => (ids ?? []).includes(t.id)).slice(0, max);
   },
 
   /** What a target rolls against a Jack In or a rattled port: WILL + 1d10; a Netrunner against a Ghost, Interface + 1d10. */
@@ -252,7 +320,8 @@ export const Hack = {
       }
     }
 
-    const attack = await this.interfaceCheck(actor, rig, { title: L(`${LANG}.Hack.Roll.${ghost ? "Ghost" : "JackIn"}`), ability: ghost ? "cloak" : "backdoor", event });
+    const jackMods = ghost ? Rules.rollMods("ghost", rig.hardware) : [];
+    const attack = await this.interfaceCheck(actor, rig, { title: L(`${LANG}.Hack.Roll.${ghost ? "Ghost" : "JackIn"}`), ability: ghost ? "cloak" : "backdoor", event, mods: jackMods });
     if (attack === null) return null;
     const defense = await this.resist(victim, { ghost });
     const out = Rules.jackIn({ attack, defense: defense.total, ghost });
@@ -261,19 +330,26 @@ export const Hack = {
     await this._write(actor, { [`${PATH}.links.${tt.id}`]: link });
 
     const key = ghost ? (out.ghosted ? "Ghosted" : "GhostFail") : out.won ? "JackedIn" : "JackedInKnown";
+    // A failed Ghost Jack In: their group climbs a step. Counter-ICE Feedback bites whoever loses the Jack In.
+    const climbed = ghost && !out.ghosted ? await this._ladder(1) : null;
+    const bite = !out.won ? Rules.feedback(victim.items) : null;
+    const bitten = bite ? Number((await new Roll("1d6").evaluate()).total) || 0 : 0;
     await this.card(actor, {
       title: L(`${LANG}.Hack.Card.${key}`, names),
       lines: [
         L(`${LANG}.Hack.Card.${defense.netrunner ? "VsInterface" : "VsWill"}`, { attack, defense: defense.total }),
         L(`${LANG}.Hack.Card.Cost`, { n: ghost ? 2 : 1 }),
         walls ? L(`${LANG}.Hack.Card.Walls`, { n: walls, dv: Rules.breachDv(walls) }) : L(`${LANG}.Hack.Card.NoWalls`),
-        ghost && !out.ghosted ? L(`${LANG}.Hack.Card.LadderStep`) : null
+        this._modLine(jackMods),
+        ghost && !out.ghosted ? (climbed && climbed.after !== climbed.before ? L(`${LANG}.Hack.Card.LadderUp`, { level: L(`${LANG}.Ladder.${climbed.after}`) }) : L(`${LANG}.Hack.Card.LadderStep`)) : null,
+        bite ? L(`${LANG}.Hack.Card.Feedback`, { item: esc(bite), amount: bitten }) : null
       ],
       tone: out.aware ? "red" : "cyan",
       secret: out.ghosted,
       buttons: out.aware ? [this._ejectButton(me, victim)] : []
     });
     HackFx.send("jackIn", { runner: me?.id, target: tt.id, aware: out.aware, ghosted: out.ghosted });
+    if (bitten) await this._hurtSelf(actor, bitten);
     return { ...out, walls };
   },
 
@@ -293,7 +369,7 @@ export const Hack = {
 
   /** A rattled port while Ghosted: the target's roll against the Netrunner's Interface + Cloak. */
   async _rattle(actor, rig, victim, event) {
-    const runner = await this.interfaceCheck(actor, rig, { title: L(`${LANG}.Hack.Roll.StayGhosted`), ability: "cloak", event });
+    const runner = await this.interfaceCheck(actor, rig, { title: L(`${LANG}.Hack.Roll.StayGhosted`), ability: "cloak", event, mods: Rules.rollMods("ghost", rig.hardware) });
     const target = await this.resist(victim, { ghost: true });
     const total = runner ?? rig.rank;
     return { runner: total, target: target.total, holds: Rules.ghostHolds({ runner: total, target: target.total }) };
@@ -319,7 +395,11 @@ export const Hack = {
       const left = l.link.walls - 1;
       await this._write(actor, { [`${PATH}.links.${l.id}.walls`]: left });
       lines.push(L(`${LANG}.Hack.Card.WallsLeft`, { n: left }));
-    } else if (ghosted) {
+    }
+    const bite = !down ? Rules.feedback(l.token.actor.items) : null;
+    const bitten = bite ? Number((await new Roll("1d6").evaluate()).total) || 0 : 0;
+    if (bite) lines.push(L(`${LANG}.Hack.Card.Feedback`, { item: esc(bite), amount: bitten }));
+    if (!down && ghosted) {
       const r = await this._rattle(actor, rig, l.token.actor, event);
       broken = !r.holds;
       lines.push(L(`${LANG}.Hack.Card.Rattle`, { target: r.target, runner: r.runner }), L(`${LANG}.Hack.Card.${broken ? "GhostBroken" : "GhostHolds"}`));
@@ -332,6 +412,7 @@ export const Hack = {
       secret: ghosted && !broken,
       buttons: broken ? [this._ejectButton(me, l.token.actor)] : []
     });
+    if (bitten) await this._hurtSelf(actor, bitten);
     if (broken) {
       await Hack.wait(arrival(this._squares(me, l.token), HackFx.jb2a) + 400);
       await this._reveal(actor, me, l);
@@ -360,11 +441,15 @@ export const Hack = {
 
     const me = this._token(actor, token);
     const victim = l.token.actor;
-    const total = await this.interfaceCheck(actor, rig, { title: q.name, event });
+    const mods = Rules.rollMods(q.key, rig.hardware);
+    const total = await this.interfaceCheck(actor, rig, { title: q.name, event, mods });
     if (total === null) return null;
     const ghosted = !!l.link.ghost;
     const wasAware = !!l.link.aware;
-    const out = Rules.quickhack({ total, dv: q.dv, quiet: q.quiet, ghosted, targetNetrunner: !!this.rig(victim).rank });
+    // A Partition Wall on the target makes quickhacks that need their chrome harder.
+    const wall = Rules.dvBonus(q.key, victim.items);
+    const dv = q.dv + wall;
+    const out = Rules.quickhack({ total, dv, quiet: q.quiet, ghosted, targetNetrunner: !!this.rig(victim).rank });
 
     // The Cooldown runs hit or miss, and that's this target's quickhack for the Turn.
     await this._write(actor, {
@@ -372,22 +457,28 @@ export const Hack = {
       [`${PATH}.links.${l.id}.at`]: now.combat ? { combat: now.combat, round: now.round, turn: now.turn } : null
     });
 
-    const lines = [L(`${LANG}.Hack.Card.VsDv`, { total, dv: q.dv })];
+    const lines = [L(`${LANG}.Hack.Card.VsDv`, { total, dv }), this._modLine(mods), wall ? L(`${LANG}.Hack.Card.Partition`, { n: wall }) : null];
     let broken = out.ghostBroken;
     // Deck Hardware on the target that stops it (Override Lock, Heat Diffuser): it lands, and does nothing.
     const shield = out.hit ? Rules.shieldAgainst(q.key, victim.items) : null;
     const condition = out.hit && q.condition && !shield ? Registry.get(q.condition) : null;
     let damage = 0;
     let crashed = [];
+    let others = [];
+    let burn = 0;
+    let wiped = null;
     const secrets = [];
     if (out.hit) {
       if (shield) lines.push(L(`${LANG}.Hack.Card.Shielded`, { target: names.target, item: esc(shield) }));
       if (condition) lines.push(L(`${LANG}.Hack.Card.Gains`, { target: names.target, condition: esc(condition.name) }));
       if (q.damage) {
-        const rolled = Number((await new Roll(q.damage).evaluate()).total) || 0;
+        const hot = rig.overclock && Rules.OVERCLOCKED.includes(q.key);
+        const formula = hot ? `${q.damage}+1d6` : q.damage;
+        const rolled = Number((await new Roll(formula).evaluate()).total) || 0;
         const defender = Rules.hasDefender(victim.items);
         damage = Rules.soaked(rolled, defender);
-        lines.push(L(`${LANG}.Hack.Card.Damage`, { amount: damage, formula: q.damage }));
+        if (hot) burn = 1;
+        lines.push(L(`${LANG}.Hack.Card.Damage`, { amount: damage, formula }));
         if (defender) lines.push(L(`${LANG}.Hack.Card.Defender`, { n: Rules.DEFENDER_SOAK }));
       }
       if (q.key === "speedwarecrash") {
@@ -399,6 +490,28 @@ export const Hack = {
           lines.push(L(`${LANG}.Hack.Card.Crash`, { amount: rolled, chrome: esc(crashed.map((c) => c.name).join(", ")) }));
         }
       }
+      // An overclocked Overheat: 1d6 as it lands, on top of the fire.
+      if (q.key === "overheat" && rig.overclock && !shield) {
+        const rolled = Number((await new Roll("1d6").evaluate()).total) || 0;
+        damage += rolled;
+        burn = 1;
+        lines.push(L(`${LANG}.Hack.Card.Damage`, { amount: rolled, formula: "1d6" }));
+      }
+      if (burn) lines.push(L(`${LANG}.Hack.Card.Overclock`));
+      // Memory Wipe: a group that's Suspicious or Searching calms a step.
+      if (q.key === "memorywipe") {
+        wiped = await this._ladder(-1, { wipe: true });
+        if (wiped) lines.push(wiped.after !== wiped.before ? L(`${LANG}.Hack.Card.Wiped`, { level: L(`${LANG}.Ladder.${wiped.after}`) }) : L(`${LANG}.Hack.Card.WipeNothing`, { level: L(`${LANG}.Ladder.${wiped.before}`) }));
+      }
+      // Contagion (and anything through a Spreader) jumps to others close to the target.
+      const reach = shield ? 0 : Rules.spread(q.key, rig.hardware);
+      if (reach && (condition || damage > 0)) {
+        others = await this.pickOthers(this.nearby(l.token, me), reach, L(`${LANG}.Hack.Spread.Title`, { hack: q.name }));
+        if (others.length) lines.push(L(`${LANG}.Hack.Card.Spread`, { list: others.map((t) => esc(t.name)).join(", ") }));
+      }
+      const trace = Rules.traceBack(victim.items);
+      if (trace && (out.aware || broken)) lines.push(L(`${LANG}.Hack.Card.TraceBack`, { item: esc(trace), target: names.target }));
+      if (q.key === "cyberpsychosis" && condition) lines.push(L(`${LANG}.Hack.Card.PsychosisAfter`));
       if (q.key === "scannerz") secrets.push(...this._scan(victim));
       if (q.key === "poisonpointers") {
         const theirs = this.rig(victim);
@@ -441,6 +554,15 @@ export const Hack = {
       await Hack.wait(arrival(this._squares(me, l.token), HackFx.jb2a));
       if (condition) await Conditions.add(condition.id, victim);
       if (crashed.length) await Conditions.remove(crashed.map((c) => c.id), victim);
+      for (const t of others) {
+        if (condition) await Conditions.add(condition.id, t.actor);
+        // One roll for everyone it reaches.
+        if (damage > 0) {
+          if (t.actor.isOwner) await CPR.damageHP(t.actor, damage, { reason: "quickhack" });
+          else await Socket.request("hackDamage", { actor: t.actor.uuid, amount: damage });
+        }
+      }
+      if (burn) await this._hurtSelf(actor, burn);
       if (damage > 0) {
         if (victim.isOwner) await CPR.damageHP(victim, damage, { reason: "quickhack" });
         else await Socket.request("hackDamage", { actor: victim.uuid, amount: damage });
@@ -450,7 +572,7 @@ export const Hack = {
         await this._reveal(actor, me, l);
       }
     }
-    return { ...out, broken, damage, condition: condition?.id ?? null };
+    return { ...out, broken, damage, condition: condition?.id ?? null, others: others.map((t) => t.id), dv };
   },
 
   /** Scannerz: what's in them. Installed chrome, Self-ICE, a deck. */
@@ -492,7 +614,9 @@ export const Hack = {
     const check = await CPR.skillCheck(target, "Concentration", { event, stat: "will" });
     if (!check) return null;
     const mineTotal = Number(check.total ?? check.resultTotal) || 0;
-    const theirs = this.rig(runner.actor).rank + (await this.d10());
+    const theirRig = this.rig(runner.actor);
+    const hold = Rules.rollMods("eject", theirRig.hardware);
+    const theirs = theirRig.rank + hold.reduce((n, m) => n + m.value, 0) + (await this.d10());
     const { ejected } = Rules.eject({ target: mineTotal, runner: theirs });
     const names = { name: esc(runner.name), target: esc(target.name) };
     if (ejected) {
@@ -504,7 +628,7 @@ export const Hack = {
     }
     await this.card(target, {
       title: L(`${LANG}.Hack.Card.${ejected ? "Ejected" : "EjectFail"}`, names),
-      lines: [L(`${LANG}.Hack.Card.VsEject`, { target: mineTotal, runner: theirs }), ejected ? L(`${LANG}.Hack.Card.Lockout`) : null],
+      lines: [L(`${LANG}.Hack.Card.VsEject`, { target: mineTotal, runner: theirs }), this._modLine(hold), ejected ? L(`${LANG}.Hack.Card.Lockout`) : null],
       tone: ejected ? "cyan" : "pink"
     });
     return { ejected };

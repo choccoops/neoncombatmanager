@@ -640,6 +640,82 @@ test("what each quickhack does: Scannerz tells only the Netrunner, deck Hardware
   assert.match(lastCard().content, /Heat Diffuser stops it/);
 });
 
+test("the rest by itself: Memory Wipe calms the Ladder, Contagion jumps, Hardware adds to rolls, Cyberpsychosis ends in Humanity Loss", async () => {
+  assert.deepEqual(Rules.rollMods("limbseize", ["Rocklin Limb Exploit", "Raven Heat Sink"]), [{ value: 2, source: "Rocklin Limb Exploit" }]);
+  assert.deepEqual(Rules.rollMods("overheat", ["Rocklin Limb Exploit", "Kiroshi Backdoor"]), []);
+  assert.equal(Rules.rollMods("ghost", ["Zetatech Ghost Protocol"])[0].value, 2);
+  assert.equal(Rules.rollMods("eject", ["QKRASH Net"])[0].value, 2);
+  assert.deepEqual([Rules.dvBonus("limbseize", [{ type: "itemUpgrade", name: "Partition Wall" }]), Rules.dvBonus("overheat", [{ type: "itemUpgrade", name: "Partition Wall" }]), Rules.dvBonus("limbseize", [])], [2, 0, 0]);
+  assert.deepEqual([Rules.spread("contagion", []), Rules.spread("overheat", ["Spreader"]), Rules.spread("overheat", [])], [2, 1, 0]);
+  assert.deepEqual(["unaware", "suspicious", "searching", "alert"].map(Rules.wipeCalms), [false, true, true, false]);
+
+  const extra = [qh("Contagion", "Combat", 10, 10, false), qh("Memory Wipe", "Covert", 10, 10, true), qh("Limb Seize", "Control", 10, 10, true, "Cyberarm"), qh("Cyberpsychosis", "Ultimate", 14, "1 hour", false)];
+  const hw = [{ _id: "hw1", name: "Rocklin Limb Exploit", type: "itemUpgrade" }, { _id: "hw2", name: "Militech Overclock", type: "itemUpgrade" }];
+  const actor = makeActor({ name: "Lattice", system: { roleInfo: { activeNetRole: "roleNet" } } }, [
+    { _id: "roleNet", name: "Netrunner", type: "role", system: { rank: 6 } },
+    { _id: "deck1", name: "Cyberdeck", type: "cyberdeck", system: { equipped: "equipped", installedItems: { list: [...extra, ...hw].map((h) => h._id) } } },
+    ...extra, ...hw
+  ]);
+  const token = makeToken(actor);
+  const guard = mark("Guard", { squares: 3 });
+  const near = mark("Near", { squares: 4 });
+  const iced = mark("Iced", { ice: 1, squares: 4 });
+  const far = mark("Far", { squares: 9 });
+  assert.deepEqual(Hack.nearby(guard.token, token).map((t) => t.name), ["Near"], "within 4m of the target, no Self-ICE, not the Netrunner");
+  aim(guard.token);
+  dice.push(7, 4);
+  await Hack.run(actor, ["jackIn"], { token });
+
+  // Limb Seize: 6 + 3, +2 from the Rocklin = 11 beats DV10.
+  dice.push(3);
+  let out = await Hack.run(actor, ["run", "qhlimbseize"], { token });
+  await settle();
+  assert.equal(out.hit, true);
+  assert.match(lastCard().content, /Rocklin Limb Exploit \+2/);
+
+  // Contagion, overclocked: 1d6 + 1d6, the same to whoever's picked; the heat costs the Netrunner 1.
+  const picker = Hack.pickOthers;
+  Hack.pickOthers = async (candidates, max) => candidates.slice(0, max);
+  try {
+    game.time.worldTime += 600;
+    const hp = () => [guard, near, iced, far, { actor }].map((x) => x.actor.system.derivedStats.hp.value);
+    const before = hp();
+    dice.push(9, 3, 2);
+    out = await Hack.run(actor, ["run", "qhcontagion"], { token });
+    await settle();
+    assert.deepEqual([out.damage, out.others], [5, [near.token.id]]);
+    assert.deepEqual(hp().map((v, i) => before[i] - v), [5, 5, 0, 0, 1]);
+    assert.match(lastCard().content, /It jumps to: Near/);
+  } finally {
+    Hack.pickOthers = picker;
+  }
+
+  // Memory Wipe: Searching drops to Suspicious; at Alert it does nothing.
+  const { Ladder } = await import("../scripts/roller/ladder.js");
+  await Settings.set("awarenessLadder", true);
+  game.combat = makeCombat([actor, guard.actor]);
+  await Ladder.set(game.combat, "searching");
+  dice.push(9);
+  await Hack.run(actor, ["run", "qhmemorywipe"], { token });
+  await settle();
+  assert.equal(Ladder.level(game.combat), "suspicious");
+  assert.equal((await Hack._ladder(-1, { wipe: true })).after, "unaware");
+  await Ladder.set(game.combat, "alert");
+  assert.equal((await Hack._ladder(-1, { wipe: true })).after, "alert");
+  game.combat = null;
+
+  // Cyberpsychosis running out (not taken off by hand): 2d6 Humanity Loss.
+  const hum = () => guard.actor.system.derivedStats.humanity.value;
+  const had = hum();
+  dice.push(4, 3);
+  Hooks.callAll(`${M}.conditionExpired`, guard.actor, { id: "qhCyberpsychosis" });
+  await settle();
+  assert.equal(had - hum(), 7);
+  Hooks.callAll(`${M}.conditionExpired`, guard.actor, { id: "qhSlow" });
+  await settle();
+  assert.equal(had - hum(), 7);
+});
+
 test("without JB2A the module's own art carries every beat", async () => {
   jb2aDb = [];
   Core.clearCache();

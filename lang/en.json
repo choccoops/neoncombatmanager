@@ -2373,6 +2373,11 @@
         "JackInFirst": "Jack In first",
         "None": "No quickhacks in the deck"
       },
+      "Spread": {
+        "Title": "{hack}: who else?",
+        "Hint": "Close to the target, with no Self-ICE. Pick up to {n}, or none.",
+        "Ok": "Upload"
+      },
       "Error": {
         "NoDeck": "{name} isn't running a cyberdeck.",
         "NoTarget": "Target the one token whose Neuroport you're jacking in to.",
@@ -2423,6 +2428,17 @@
         "Defender": "Self-ICE: Defender took {n} off (its uses this hour aren't counted here).",
         "ByHand": "Its effect is the GM's to apply.",
         "Shielded": "{target}'s {item} stops it: no effect.",
+        "Hardware": "Deck Hardware: {list}.",
+        "Partition": "Their Partition Wall: +{n} DV.",
+        "Feedback": "Their {item} bites back: {amount} to the Netrunner's HP.",
+        "LadderUp": "A failed Ghost Jack In: their group climbs to {level}.",
+        "Overclock": "Militech Overclock: +1d6, and 1 to the Netrunner's HP from the heat.",
+        "Wiped": "The last minute blurs: their group drops to {level}.",
+        "WipeNothing": "Their group is {level}: a Memory Wipe changes nothing there.",
+        "Spread": "It jumps to: {list}.",
+        "TraceBack": "{target}'s {item}: they know where the Netrunner is, and can Jack In back without line of sight for 3 Rounds.",
+        "PsychosisAfter": "When it ends (3 Rounds), they take 2d6 Humanity Loss, rolled then.",
+        "PsychosisOver": "Cyberpsychosis has run its course: 2d6 Humanity Loss. At EMP 0 they don't stop.",
         "Crash": "Their speedware was running ({chrome}): it stops, and the crash is {amount} to HP.",
         "Poisoned": "A Program on their deck is destroyed: {program} (the GM removes it).",
         "NothingToPoison": "No Program found on their deck to destroy.",

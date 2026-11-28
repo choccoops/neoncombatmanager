@@ -123,6 +123,52 @@ export function shieldAgainst(key, items = []) {
   return [...items].find((i) => i?.type === "itemUpgrade" && want.test(i.name ?? ""))?.name ?? null;
 }
 
+/** Deck Hardware that adds to a roll: what it helps, by quickhack key or by step ("ghost", "eject"). */
+const HARDWARE_MODS = [
+  { re: /kiroshi backdoor/i, on: ["rebootoptics", "popupgeddon"], value: 2 },
+  { re: /rocklin limb exploit/i, on: ["cripplemovement", "limbseize", "framelock"], value: 2 },
+  { re: /ghost protocol/i, on: ["ghost"], value: 2 },
+  { re: /qkrash net/i, on: ["eject"], value: 2 }
+];
+
+/**
+ * What the Netrunner's deck Hardware adds to a roll.
+ * @param {string} what - a quickhack's key, "ghost" (a Ghost Jack In, staying Ghosted) or "eject" (holding on when they kick)
+ * @param {string[]} hardware - the names of what's slotted
+ * @returns {{ value: number, source: string }[]}
+ */
+export function rollMods(what, hardware = []) {
+  const out = [];
+  for (const h of HARDWARE_MODS) {
+    const name = hardware.find((n) => h.re.test(n ?? ""));
+    if (name && h.on.includes(what)) out.push({ value: h.value, source: name });
+  }
+  return out;
+}
+
+const hasHardware = (items, re) => [...items].find((i) => i?.type === "itemUpgrade" && re.test(i.name ?? ""))?.name ?? null;
+
+/** A Partition Wall on the target: quickhacks that need a piece of their chrome are +2 DV. */
+export const dvBonus = (key, items = []) => (NEEDS[key] && hasHardware(items, /partition wall/i) ? 2 : 0);
+
+/** Counter-ICE Feedback on the target: a failed Jack In or Breach costs the Netrunner 1d6. Its name, or null. */
+export const feedback = (items = []) => hasHardware(items, /counter.?ice feedback/i);
+
+/** Trace-Back on the target: a quickhack that hits tells them where the Netrunner is. Its name, or null. */
+export const traceBack = (items = []) => hasHardware(items, /trace.?back/i);
+
+/** A Militech Overclock adds 1d6 to these (Overheat: on the Turn it lands), and costs the Netrunner 1 HP each time. */
+export const OVERCLOCKED = ["overheat", "synapseburnout", "contagion"];
+
+/** Who else a quickhack can reach from its target: Contagion two more, a Spreader one more. 0: no one. */
+export const spread = (key, hardware = []) => (key === "contagion" ? 2 : hardware.some((n) => /^spreader/i.test(n ?? "")) ? 1 : 0);
+
+/** How far from the target the others can stand, in metres. */
+export const SPREAD_METRES = 4;
+
+/** Memory Wipe calms a group that's Suspicious or Searching by one step; anything else it leaves. */
+export const wipeCalms = (level) => level === "suspicious" || level === "searching";
+
 /** A Raven Heat Sink halves a Cooldown (round down, at least 1 Round; an hour becomes 30 minutes). */
 export function cooled(cooldown, heatSink = false) {
   if (!heatSink) return cooldown;

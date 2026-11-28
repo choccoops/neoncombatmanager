@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.61.0
+
+- **The quickhacks that were still done by hand.**
+  - **Memory Wipe** drops the Awareness Ladder a step when their group is Suspicious or Searching,
+    and says so when it changes nothing. A failed Ghost Jack In now climbs the Ladder itself.
+  - **Cyberpsychosis** rolls its 2d6 Humanity Loss when its three Rounds run out (not when the
+    condition is taken off by hand).
+  - **Contagion** asks who else it reaches: up to two tokens within 4m of the target with no
+    Self-ICE. One roll, the same to each.
+- **Deck Hardware counts.**
+  - On your rolls: Kiroshi Backdoor, Rocklin Limb Exploit, Zetatech Ghost Protocol and QKRASH Net
+    add their +2 where they apply, shown in the roll dialog and on the card.
+  - Militech Overclock adds 1d6 to Overheat (as it lands), Synapse Burnout and Contagion, and
+    takes 1 HP from the Netrunner each time. A Spreader lets any quickhack that hits reach one
+    more token near the target.
+  - On the target: Partition Wall is +2 DV against quickhacks that need their chrome, Counter-ICE
+    Feedback is 1d6 to whoever loses a Jack In or fails a Breach, and Trace-Back is called out on the card.
+- Not automated: a Spreader's once-a-Turn limit, Drive Link (vehicles), and a Cybersuite's own perk.
+
 ## 1.60.0
 
 - **Quickhack cards have their picture back.** The Jack In, Jack Out and quickhack cards pointed at
