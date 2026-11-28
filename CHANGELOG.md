@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.63.0
+
+- **Drones are their own kind of target.** A token whose name (or folder) says "drone" counts as a
+  machine: a Kang Tao Circuit Breaker gets its +2 against it, and Short Circuit does 3d6 straight
+  to it in place of the condition. A security device's token counts as a machine too.
+- **A Zetatech Byteforce rerolls its lowest damage die** on its built-in quickhacks (Short Circuit,
+  Overheat), and keeps the new roll. The card shows both.
+- **Needs are checked before the roll.** A quickhack whose Need the target plainly lacks fails
+  with no roll and no Cooldown; the GM is warned and can run it anyway. For a vehicle that means
+  air or sea (read off its seats' Skills), a Communications Center or onboard weapons (read off
+  its upgrades and description), and someone at the wheel for Neuro-Spike. When it can't be told,
+  the quickhack runs and the card still names the Need.
+- **A Manual System Reboot rolls the right Skill**: Air, Sea or Land Vehicle Tech by what the vehicle is.
+- Not in this: what a chase does with a hacked vehicle. There's no Chase Grid to move it on yet.
+
 ## 1.62.0
 
 - **Vehicles can be hacked** (2070 Core Rules ch.10, Hacking Vehicles). A vehicle is a token on

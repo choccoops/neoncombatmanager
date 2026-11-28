@@ -225,9 +225,27 @@ export const Hack = {
     return out;
   },
 
-  /** What an Interface roll is against, for a Cybersuite's perk. */
+  /** What an Interface roll is against, for a Cybersuite's perk: a vehicle, a drone, a security device's body, or a person. */
   _targetKind(actor) {
-    return isVehicle(actor) ? "vehicle" : "person";
+    if (isVehicle(actor)) return "vehicle";
+    if (actor?.flags?.[MODULE_ID]?.securityDevice) return "device";
+    return Rules.isDrone(actor) ? "drone" : "person";
+  },
+
+  /** A vehicle as the Needs of a vehicle quickhack see it. */
+  _vehicle(actor) {
+    const items = [...(actor?.items ?? [])];
+    return {
+      kind: Rules.vehicleKind(actor?.flags?.[VAS]?.positions ?? []),
+      text: [...items.filter((i) => i.type === "itemUpgrade" || i.type === "cyberware" || i.type === "gear").map((i) => i.name ?? ""), String(actor?.system?.information?.description ?? "").replace(/<[^>]+>/g, " ")].join(" ").trim(),
+      weapons: items.filter((i) => i.type === "weapon").length,
+      driver: !!this.driver(actor)
+    };
+  },
+
+  /** Damage dice, each its own roll; a Byteforce's built-in quickhacks roll the lowest again. */
+  async _damage(formula, { reroll = false } = {}) {
+    return Rules.rollDice(formula, async (sides) => Number((await new Roll(`1d${sides}`).evaluate()).total) || 0, { rerollLowest: reroll });
   },
 
   /** A line for the card: what the deck's Hardware added. */
@@ -359,7 +377,7 @@ export const Hack = {
     const vehicle = isVehicle(victim);
     const driver = vehicle ? this.driver(victim) : victim;
     const suite = Rules.suiteOf(actor.items);
-    const jackMods = [...(ghost ? Rules.rollMods("ghost", rig.hardware) : []), ...Rules.suiteMods(suite, { step: "jackIn", target: vehicle ? "vehicle" : "person" })];
+    const jackMods = [...(ghost ? Rules.rollMods("ghost", rig.hardware) : []), ...Rules.suiteMods(suite, { step: "jackIn", target: this._targetKind(victim) })];
     let attack = null;
     let defense = { total: null, netrunner: false, watchdog: 0 };
     let out = { won: true, aware: false, ghosted: !!ghost };
@@ -432,7 +450,7 @@ export const Hack = {
     const vehicle = !!l.link.vehicle;
     const ice = vehicle ? Rules.vehicleIce(l.token.actor.items) : null;
     const dv = Rules.breachDv(l.link.total ?? l.link.walls) + (ice?.breachDv ?? 0);
-    const mods = [...(vehicle ? Rules.driveLink(rig.hardware) : []), ...Rules.suiteMods(Rules.suiteOf(actor.items), { step: "breach", target: vehicle ? "vehicle" : "person" })];
+    const mods = [...(vehicle ? Rules.driveLink(rig.hardware) : []), ...Rules.suiteMods(Rules.suiteOf(actor.items), { step: "breach", target: this._targetKind(l.token.actor) })];
     const total = await this.interfaceCheck(actor, rig, { title: L(`${LANG}.Hack.Roll.Breach`), event, mods });
     if (total === null) return null;
     const { down } = Rules.breach({ total, dv });
@@ -511,6 +529,14 @@ export const Hack = {
 
     const me = this._token(actor, token);
     const victim = l.token.actor;
+    // What it Needs and the target plainly lacks: it fails before it starts, with no Cooldown. The GM can run it anyway.
+    const has = q.needs ? (vehicle ? Rules.vehicleNeed(q.key, this._vehicle(victim)) : Rules.meetsNeed(q.key, victim.items)) : null;
+    if (has === false) {
+      ui.notifications?.warn(L(`${LANG}.Hack.Error.NeedsMissing`, { ...names, needs: esc(q.needs) }));
+      if (!game.user?.isGM) return null;
+    }
+    const drone = !vehicle && Rules.isDrone(victim);
+    const reroll = Rules.suiteOf(actor.items)?.key === "byteforce" && Rules.BYTEFORCE_BUILT_IN.includes(q.key);
     // Who finds out: the target, or whoever's driving it.
     const mind = vehicle ? this.driver(victim) : victim;
     const suite = Rules.suiteOf(actor.items);
@@ -519,7 +545,7 @@ export const Hack = {
     const mods = [
       ...Rules.rollMods(q.key, rig.hardware),
       ...(vehicle ? Rules.driveLink(rig.hardware) : []),
-      ...Rules.suiteMods(suite, { step: "quickhack", target: vehicle ? "vehicle" : "person", netrunner: !!mind && !!this.rig(mind).rank, first: !l.link.hacked, unseen: ghosted && !wasAware })
+      ...Rules.suiteMods(suite, { step: "quickhack", target: this._targetKind(victim), netrunner: !!mind && !!this.rig(mind).rank, first: !l.link.hacked, unseen: ghosted && !wasAware })
     ];
     const total = await this.interfaceCheck(actor, rig, { title: q.name, event, mods });
     if (total === null) return null;
@@ -539,7 +565,10 @@ export const Hack = {
     let broken = out.ghostBroken;
     // Deck Hardware on the target that stops it (Override Lock, Heat Diffuser): it lands, and does nothing.
     const shield = out.hit ? Rules.shieldAgainst(q.key, victim.items) : null;
-    const condition = out.hit && q.condition && !shield ? Registry.get(q.condition) : null;
+    // Short Circuit on a drone is damage, not a condition.
+    const fried = drone && q.key === "shortcircuit";
+    const condition = out.hit && q.condition && !shield && !fried ? Registry.get(q.condition) : null;
+    const rerollLine = (r) => (r.rerolled ? L(`${LANG}.Hack.Card.Reroll`, r.rerolled) : null);
     let damage = 0;
     let crashed = [];
     let others = [];
@@ -574,7 +603,7 @@ export const Hack = {
       if (q.damage) {
         const hot = rig.overclock && Rules.OVERCLOCKED.includes(q.key);
         const formula = hot ? `${q.damage}+1d6` : q.damage;
-        const rolled = Number((await new Roll(formula).evaluate()).total) || 0;
+        const rolled = (await this._damage(formula)).total;
         const defender = Rules.hasDefender(victim.items);
         damage = Rules.soaked(rolled, defender);
         if (hot) burn = 1;
@@ -592,10 +621,15 @@ export const Hack = {
       }
       // An overclocked Overheat: 1d6 as it lands, on top of the fire.
       if (q.key === "overheat" && rig.overclock && !shield) {
-        const rolled = Number((await new Roll("1d6").evaluate()).total) || 0;
-        damage += rolled;
+        const r = await this._damage("1d6", { reroll });
+        damage += r.total;
         burn = 1;
-        lines.push(L(`${LANG}.Hack.Card.Damage`, { amount: rolled, formula: "1d6" }));
+        lines.push(L(`${LANG}.Hack.Card.Damage`, { amount: r.total, formula: "1d6" }), rerollLine(r));
+      }
+      if (fried && !shield) {
+        const r = await this._damage(Rules.DRONE_SHORT, { reroll });
+        damage += r.total;
+        lines.push(L(`${LANG}.Hack.Card.DroneShort`, { amount: r.total, formula: Rules.DRONE_SHORT }), rerollLine(r));
       }
       if (burn && rig.overclock && Rules.OVERCLOCKED.includes(q.key)) lines.push(L(`${LANG}.Hack.Card.Overclock`));
       // Neuro-Spike: the linked driver resists, or it's 3d6 to them.
@@ -635,7 +669,6 @@ export const Hack = {
       } else if (ghosted) lines.push(L(`${LANG}.Hack.Card.${out.ghostBroken ? "GhostBroken" : "QuietGlitch"}`));
     }
     if (q.needs) {
-      const has = Rules.meetsNeed(q.key, victim.items);
       lines.push(L(`${LANG}.Hack.Card.${has === false ? "NeedsMissing" : "Needs"}`, { needs: esc(q.needs), target: names.target }));
     }
     const cd = Rules.cooled(q.cooldown, rig.heatSink);
@@ -753,7 +786,8 @@ export const Hack = {
     if (!actor?.isOwner) return this._fail("NotYours");
     const tok = canvas?.tokens?.get?.(vehicleTokenId) ?? null;
     if (!tok?.actor || !isVehicle(tok.actor)) return this._fail("NoVehicle");
-    const skill = Rules.REBOOT.skills.find((s) => CPR.skill(actor, s)) ?? Rules.REBOOT.skills[0];
+    // The Skill for what it is (an AV: Air Vehicle Tech); when nothing says, whichever of the three they have.
+    const skill = Rules.rebootSkill(Rules.vehicleKind(tok.actor.flags?.[VAS]?.positions ?? [])) ?? Rules.REBOOT.skills.find((s) => CPR.skill(actor, s)) ?? Rules.REBOOT.skills[0];
     const check = await CPR.skillCheck(actor, skill, { event, stat: "tech" });
     if (!check) return null;
     const total = Number(check.total ?? check.resultTotal) || 0;
