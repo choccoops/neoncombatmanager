@@ -1,0 +1,282 @@
+/**
+ * Hot Pursuit: the Chase Grid (2070 Core Rules ch.11), pure (tests import it).
+ *
+ * A chase is a line of squares. A vehicle's square is a whole number; a higher one is further
+ * forward (toward the front of the chase). The gap between two vehicles, in squares, is the range
+ * band for anything between them.
+ *
+ * A chase is { id, round, vehicles: { <token id>: vehicle }, obstacle, ended }, and a vehicle is
+ * { square, out, pos, pit, close, help }:
+ *   out   - why it's no longer in the chase ("lost", "crash", "stopped"), or null
+ *   pos   - this Round's Positioning: { intent: "up"|"keep"|"slow", total } or null
+ *   pit   - PIT Maneuvered this Round: it positions one speed category lower
+ *   close - Pulled in Close this Round
+ *   help  - a passenger's Complementary +1 waiting: { position, maneuver }
+ */
+
+/** Range bands by gap in squares (index 0: 1 square apart), in m/yds. */
+export const BANDS = [[0, 6], [7, 12], [13, 25], [26, 50], [51, 100], [101, 200], [201, 400], [401, 800]];
+
+/** More squares apart than this and they've lost each other. */
+export const MAX_GAP = BANDS.length;
+
+/** Combat speeds a vehicle positions at, fastest first, and the DV to move up a square. */
+export const SPEEDS = [60, 40, 20, 15, 10, 8];
+export const POSITION_DV = { 60: 13, 40: 15, 20: 17, 15: 21, 10: 24, 8: 29 };
+
+/**
+ * Chase Maneuvers: the DV, whether it needs a target 1 square away (or in the same square), and
+ * what it needs on the vehicle.
+ */
+export const MANEUVERS = {
+  close: { dv: 13 },
+  nos: { dv: 13, needs: "nos" },
+  pit: { dv: 15, adjacent: true },
+  ahead: { dv: 17, adjacent: true },
+  ram: { dv: 17, adjacent: true }
+};
+
+/** What an obstacle asks of every driver: an ordinary Maneuver, or a hard one. */
+export const OBSTACLE_DVS = [13, 17];
+
+/** Ramming: what both sides take. */
+export const RAM_DAMAGE = "6d6";
+
+/** REF + control Skill under this and keeping it on the road is all the driver can do: no Action. */
+export const HANDS_FULL = 9;
+
+/** The Skill that drives it, by what it is; a bicycle is ridden with Athletics. */
+export const CONTROL_SKILLS = { land: "Drive Land Vehicle", air: "Pilot Air Vehicle", sea: "Pilot Sea Vehicle", bike: "Athletics" };
+
+/** The quickhack conditions that bite in a chase (scripts/conditions/data.js). */
+export const HACKS = ["vhEmergencyBrake", "vhJammedIgnition", "vhSteeringLock", "vhThrottleSurge", "vhEngineKill", "vhEngineFire", "vhHydraulicLeak"];
+
+/**
+ * What a vehicle is, read off its seats' Skills (MMuton's vehicle sheet) or said outright:
+ * "bike" (Athletics and no Drive Skill), "air", "sea", else "land".
+ */
+export function kindOf(positions = [], said = null) {
+  const text = [...(positions ?? [])].map((p) => String(p?.skills ?? "")).join(" ").toLowerCase();
+  if (/pilot air|air vehicle/.test(text)) return "air";
+  if (/pilot sea|sea vehicle/.test(text)) return "sea";
+  if (/athletics/.test(text) && !/drive land/.test(text)) return "bike";
+  if (said === "air" || said === "sea") return said;
+  return "land";
+}
+
+/** Squares between two vehicles. */
+export const gap = (a, b) => Math.abs((Number(a?.square ?? a) || 0) - (Number(b?.square ?? b) || 0));
+
+/** Close enough for a PIT, to Pull Ahead or to ram: 1 square apart, or sharing one. */
+export const adjacent = (a, b) => gap(a, b) <= 1;
+
+/**
+ * The range band for a gap: { squares, min, max }, or null past 8 squares. Sharing a square is
+ * the nearest band.
+ */
+export function band(squares) {
+  const n = Math.max(1, Math.round(Number(squares) || 0));
+  const b = BANDS[n - 1];
+  return b ? { squares: n, min: b[0], max: b[1] } : null;
+}
+
+/** The speed category a MOVE positions at (its index in SPEEDS): the fastest it reaches. Under 8 it's the last. */
+export function category(move) {
+  const m = Number(move) || 0;
+  const i = SPEEDS.findIndex((s) => m >= s);
+  return i < 0 ? SPEEDS.length - 1 : i;
+}
+
+/**
+ * How a vehicle positions this Round: { speed, dv, crash }. Below half its SDP it positions one
+ * category lower, and a PIT takes it down one more; pushed below the last, it spins out and
+ * crashes (speed and dv are null).
+ */
+export function positioning({ move = 0, damaged = false, pit = false } = {}) {
+  const i = category(move) + (damaged ? 1 : 0) + (pit ? 1 : 0);
+  if (i >= SPEEDS.length) return { speed: null, dv: null, crash: true };
+  return { speed: SPEEDS[i], dv: POSITION_DV[SPEEDS[i]], crash: false };
+}
+
+/** Below half its SDP? */
+export const isDamaged = (hp, max) => Number(max) > 0 && Number(hp) < Number(max) / 2;
+
+/**
+ * What the quickhacks on a vehicle leave its driver:
+ * { up, keep, slow (what Positioning may choose), drift (squares it moves by itself at the end of
+ *   the Round), forced (nothing to choose: it only drifts), noManeuver, mod (to driving Checks) }.
+ * - Emergency Brake: a hard stop; it drops back 1 and doesn't position.
+ * - Engine Kill: it coasts, back 1 a Round.
+ * - Jammed Ignition: it can't move forward.
+ * - Throttle Surge: it must try to move forward, and can't keep pace or slow.
+ * - Steering Lock: any Maneuver fails.
+ * - Engine Fire: -2 to driving. Hydraulic Leak: -2 for what flies or floats.
+ */
+export function limits(conditions = [], { kind = "land" } = {}) {
+  const has = (id) => [...conditions].includes(id);
+  const stopped = has("vhEmergencyBrake") || has("vhEngineKill");
+  const stalled = stopped || has("vhJammedIgnition");
+  const surge = has("vhThrottleSurge") && !stalled;
+  return {
+    up: !stalled,
+    keep: !stopped && !surge,
+    slow: !stopped && !surge,
+    drift: stopped ? -1 : 0,
+    forced: stopped,
+    noManeuver: has("vhSteeringLock"),
+    mod: (has("vhEngineFire") ? -2 : 0) + (has("vhHydraulicLeak") && (kind === "air" || kind === "sea") ? -2 : 0)
+  };
+}
+
+/** May a Positioning choice be made under those limits? */
+export const allowed = (intent, lim) => ["up", "keep", "slow"].includes(intent) && !lim.forced && !!lim[intent];
+
+/** Vehicles still in the chase, as [id, vehicle]. */
+export const active = (chase) => Object.entries(chase?.vehicles ?? {}).filter(([, v]) => v && !v.out);
+
+/**
+ * Who the Round is still waiting on: ids of vehicles in the chase with someone at the wheel that
+ * have a choice to make and haven't.
+ * @param {object} info - { <id>: { driver: boolean, limits } }
+ */
+export function waiting(chase, info = {}) {
+  return active(chase).filter(([id, v]) => !v.pos && info[id]?.driver && !(info[id]?.limits ?? limits()).forced).map(([id]) => id);
+}
+
+/**
+ * Can a Maneuver be tried? null when it can, else why not: "unknown", "locked" (it still fails,
+ * but there's nothing to roll), "stalled" (NOS with no engine), "needs", "target", "far".
+ * @param {object} ctx - { limits, me, target (vehicles), nos (the upgrade is fitted: true, false, or null when it can't be told) }
+ */
+export function maneuverBlock(key, { limits: lim = limits(), me = null, target = null, nos = null } = {}) {
+  const m = MANEUVERS[key];
+  if (!m) return "unknown";
+  if (m.needs === "nos" && nos === false) return "needs";
+  if (key === "nos" && !lim.up) return "stalled";
+  if (m.adjacent) {
+    if (!target || target === me || target.out) return "target";
+    if (!adjacent(me, target)) return "far";
+  }
+  return null;
+}
+
+/**
+ * A Maneuver that beat its DV, applied: the chase after it.
+ * - close: at the near edge of its range band until the end of the Round.
+ * - nos: forward 1 square at once.
+ * - pit: the target positions one speed category lower this Round.
+ * - ahead: 1 square ahead of the target.
+ * - ram: nothing moves (both take damage; the caller rolls it).
+ */
+export function applyManeuver(chase, key, id, targetId = null) {
+  const next = structuredClone(chase);
+  const me = next.vehicles?.[id];
+  const target = targetId ? next.vehicles?.[targetId] : null;
+  if (!me) return next;
+  if (key === "close") me.close = true;
+  if (key === "nos") me.square += 1;
+  if (key === "pit" && target) target.pit = true;
+  if (key === "ahead" && target) me.square = target.square + 1;
+  return next;
+}
+
+/** Move a vehicle by hand (the GM, or a Maneuver that failed: back 1 square). */
+export function shift(chase, id, by) {
+  const next = structuredClone(chase);
+  if (next.vehicles?.[id]) next.vehicles[id].square += Math.trunc(Number(by) || 0);
+  return next;
+}
+
+/**
+ * Vehicles that have lost everyone: more than 8 squares from every other vehicle still in the
+ * chase. Ids, the furthest out first.
+ */
+export function lost(chase) {
+  const list = active(chase);
+  if (list.length < 2) return [];
+  return list.filter(([id, v]) => list.every(([o, w]) => o === id || gap(v, w) > MAX_GAP)).map(([id]) => id);
+}
+
+/**
+ * The end of a Round: every vehicle positions at once.
+ * @param {object} chase
+ * @param {object} info - { <id>: { move, damaged, limits } } as the vehicles stand now
+ * @returns {{ chase: object, moves: object[], ended: boolean }} moves: one per vehicle that was in
+ *   the chase: { id, from, to, intent, total, dv, speed, why }, why being "up", "failed", "keep",
+ *   "slow", "drift", "crash" or "lost".
+ */
+export function resolveRound(chase, info = {}) {
+  const next = structuredClone(chase);
+  const moves = [];
+  for (const [id, v] of active(next)) {
+    const i = info[id] ?? {};
+    const lim = i.limits ?? limits();
+    const p = positioning({ move: i.move, damaged: i.damaged, pit: v.pit });
+    const from = v.square;
+    const move = { id, from, to: from, intent: v.pos?.intent ?? null, total: null, dv: p.dv, speed: p.speed, why: "keep" };
+    if (p.crash) {
+      v.out = "crash";
+      move.why = "crash";
+    } else if (lim.drift) {
+      v.square += lim.drift;
+      move.why = "drift";
+    } else if (v.pos?.intent === "up" && lim.up) {
+      move.total = Number(v.pos.total) || 0;
+      const ok = move.total > p.dv;
+      if (ok) v.square += 1;
+      move.why = ok ? "up" : "failed";
+    } else if (v.pos?.intent === "slow" && lim.slow) {
+      v.square -= 1;
+      move.why = "slow";
+    }
+    move.to = v.square;
+    moves.push(move);
+  }
+  // Past 8 squares from everyone: gone. One at a time, since losing one can strand another.
+  for (let gone = lost(next); gone.length; gone = lost(next)) {
+    for (const id of gone) {
+      next.vehicles[id].out = "lost";
+      const m = moves.find((x) => x.id === id);
+      if (m) m.why = "lost";
+    }
+  }
+  for (const v of Object.values(next.vehicles ?? {})) {
+    v.pos = null;
+    v.pit = false;
+    v.close = false;
+  }
+  next.obstacle = null;
+  next.round = (Number(next.round) || 0) + 1;
+  next.ended = isOver(next);
+  return { chase: next, moves, ended: next.ended };
+}
+
+/** It's over when fewer than two vehicles are still in it. */
+export const isOver = (chase) => active(chase).length < 2;
+
+/** A new chase with those vehicles: [{ id, square }]. */
+export function create(id, vehicles = []) {
+  return {
+    id,
+    round: 1,
+    ended: false,
+    obstacle: null,
+    vehicles: Object.fromEntries(vehicles.map((v) => [v.id, blank(v.square)]))
+  };
+}
+
+/** A vehicle joining a chase. */
+export const blank = (square = 0) => ({ square: Math.trunc(Number(square) || 0), out: null, pos: null, pit: false, close: false, help: { position: 0, maneuver: 0 } });
+
+/**
+ * The grid as drawn: every square from the last vehicle to the first (a square of slack either
+ * end), the front of the chase first, each with the ids in it.
+ */
+export function squares(chase) {
+  const list = active(chase);
+  if (!list.length) return [];
+  const at = list.map(([, v]) => v.square);
+  const out = [];
+  for (let s = Math.max(...at) + 1; s >= Math.min(...at) - 1; s--) out.push({ square: s, ids: list.filter(([, v]) => v.square === s).map(([id]) => id) });
+  return out;
+}

@@ -1467,3 +1467,44 @@ li.effect .effect-item .ncm-effect-note { margin-top: 2px; font-size: 0.85em; li
 /* Security: the device form can be taller than the screen */
 .ncm-security-form { max-height: 70vh; overflow-y: auto; padding-right: 6px; }
 .ncm-security-form fieldset label.checkbox { margin-bottom: 4px; }
+
+/* ---------- Chase Grid (Hot Pursuit) ---------- */
+.ncm-chase .ncm-chase-wrap { display: grid; gap: 8px; }
+.ncm-chase .ncm-chase-empty { margin: 0; font-family: var(--ncm-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ncm-dim); }
+.ncm-chase .ncm-chase-hint, .ncm-chase .ncm-chase-dir { margin: 0; font-size: 11px; color: var(--ncm-dim); }
+.ncm-chase .ncm-chase-candidates { margin: 0; padding-left: 18px; font-size: 12px; }
+.ncm-chase .ncm-chase-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.ncm-chase .ncm-chase-head b { font-family: var(--ncm-display); font-weight: 400; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ncm-cyan); }
+.ncm-chase .ncm-chase-head b.is-over { color: var(--ncm-pink); }
+.ncm-chase .ncm-chase-head b.is-pending, .ncm-chase .ncm-chase-head b.is-obstacle { color: var(--ncm-yellow); }
+.ncm-chase .ncm-chase-grid { margin: 0; padding: 0 0 4px; list-style: none; display: flex; gap: 3px; overflow-x: auto; }
+.ncm-chase .ncm-chase-square { flex: 1 0 44px; min-height: 48px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; padding: 3px; border: 1px solid var(--ncm-cyan); background: rgba(5, 217, 232, 0.08); }
+.ncm-chase .ncm-chase-square.is-empty { border-color: var(--ncm-line); border-style: dashed; background: rgba(255, 255, 255, 0.02); }
+.ncm-chase .ncm-chase-square img { width: 36px; height: 36px; border: 0; object-fit: contain; }
+.ncm-chase .ncm-chase-rows { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.ncm-chase .ncm-chase-row { display: flex; align-items: flex-start; gap: 8px; padding: 6px; border: 1px solid var(--ncm-line); border-left: 3px solid var(--ncm-cyan); background: rgba(255, 255, 255, 0.03); }
+.ncm-chase .ncm-chase-row.is-waiting { border-left-color: var(--ncm-yellow); }
+.ncm-chase .ncm-chase-row.is-out { border-left-color: var(--ncm-line-2); opacity: 0.6; }
+.ncm-chase .ncm-chase-row > img { flex: 0 0 40px; width: 40px; height: 40px; border: 0; object-fit: contain; }
+.ncm-chase .ncm-chase-body { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.ncm-chase .ncm-chase-name { display: grid; }
+.ncm-chase .ncm-chase-name b { font-family: var(--ncm-display); font-weight: 400; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #fff; }
+.ncm-chase .ncm-chase-name small { font-size: 10px; color: var(--ncm-dim); }
+.ncm-chase .ncm-chase-chips { display: flex; flex-wrap: wrap; gap: 3px; }
+.ncm-chase .ncm-chase-chips:empty { display: none; }
+.ncm-chase .chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; font-size: 10px; border: 1px solid var(--ncm-line-2); color: var(--ncm-dim); }
+.ncm-chase .chip img { width: 14px; height: 14px; border: 0; }
+.ncm-chase .chip.is-on { border-color: var(--ncm-green); color: var(--ncm-green); }
+.ncm-chase .chip.is-warn { border-color: var(--ncm-yellow); color: var(--ncm-yellow); }
+.ncm-chase .chip.is-bad, .ncm-chase .chip.is-hack { border-color: var(--ncm-pink); color: var(--ncm-pink); }
+.ncm-chase .ncm-chase-gaps { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 11px; color: var(--ncm-dim); }
+.ncm-chase .ncm-chase-gaps li.is-adjacent { color: var(--ncm-yellow); }
+.ncm-chase .ncm-chase-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.ncm-chase .ncm-chase-acts > span { flex: 0 0 100%; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ncm-dim); }
+.ncm-chase .ncm-chase-acts button { width: auto; padding: 2px 8px; font-size: 11px; line-height: 1.6; }
+.ncm-chase .ncm-chase-acts button.is-alert { border-color: var(--ncm-yellow); color: var(--ncm-yellow); }
+.ncm-chase .ncm-chase-acts button small { color: var(--ncm-dim); }
+.ncm-chase .ncm-chase-set { display: grid; grid-template-columns: 24px 24px; gap: 2px; }
+.ncm-chase .ncm-chase-set button { width: 24px; height: 24px; padding: 0; line-height: 1; font-size: 10px; }
+.ncm-chase .ncm-chase-gm { display: flex; flex-wrap: wrap; gap: 4px; }
+.ncm-chase .ncm-chase-gm button { flex: 1 1 auto; width: auto; font-size: 11px; }

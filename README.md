@@ -614,6 +614,23 @@ Quickhacks are the Programs Neon At Home's compendium ships, slotted in the deck
   shouldn't have started), vehicles, a Cybersuite's built-in quickhacks, Pathfinder bonuses, and
   how many times an hour Self-ICE: Defender has soaked.
 
+### Chases
+
+A chase between vehicles runs on a **Chase Grid** (2070 Core Rules ch.11, Hot Pursuit): a line of
+squares, each one a range band. The GM selects the vehicle tokens and starts it from the token
+controls (the car), with `/chase`, or with `api.chase.start()`. The window opens for everyone.
+
+- **Everyone aboard is in the fight.** Whoever sits in the vehicles' seats (MMuton's vehicle
+  sheet) joins the Initiative order and rolls, whether or not they have a token on the scene.
+- **The driver** gets *Positioning* (Move up, Keep pace, Slow down) and *Chase Maneuver* (Pull in
+  Close, NOS, PIT Maneuver, Pull Ahead, Ramming, and the GM's obstacles) in the Action HUD's Turn
+  group and on their vehicle's row. **Passengers** get *Help the driver*.
+- **When the Round turns**, every vehicle positions at once. Past 8 squares from everyone, a
+  vehicle is gone; with fewer than two left, the chase is over.
+- **Vehicle quickhacks** change what the driver can choose: Emergency Brake and Engine Kill drop
+  the vehicle back, Jammed Ignition keeps it from moving up, Throttle Surge makes it try, Steering
+  Lock fails its Maneuvers.
+
 Automated Animations isn't involved: it plays on a weapon's attack roll, and a quickhack isn't one,
 so the module draws every beat itself with Sequencer, timed from JB2A's clips (all of them in the
 free pack; Patreon adds colours). Without JB2A the module's own art plays; without Sequencer the
