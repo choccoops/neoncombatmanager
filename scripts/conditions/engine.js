@@ -459,6 +459,8 @@ export const Conditions = {
       const ended = done.map((e) => Registry.ofEffect(e));
       await actor.deleteEmbeddedDocuments("ActiveEffect", done.map((e) => e.id));
       for (const c of ended) if (c?.secondary) await Cards.secondary(actor, c);
+      // Ran its time (not taken off by hand): what follows it is someone else's to do.
+      for (const c of ended) if (c) Hooks.callAll(`${MODULE_ID}.conditionExpired`, actor, c);
     }
   },
 
