@@ -446,12 +446,23 @@ test("a miss runs the Cooldown and leaves nothing; damage goes straight to HP, l
   assert.equal(miss.hit, false);
   assert.equal(Conditions.has("onFireStrong", guard.actor), false);
   assert.ok(Hack.state(run.actor).cooldowns.qhoverheat);
-  dice.push(8, 4, 4, 4); // 14 against DV10; 3d6 = 12, less 4
+  dice.push(8); // 14 against DV10
+  const hp = guard.actor.system.derivedStats.hp.value;
   const hit = await Hack.quickhack(run.actor, "qhsynapseburnout");
   await settle();
-  assert.equal(hit.damage, 8);
-  assert.equal(guard.actor.system.derivedStats.hp.value, 32);
-  assert.match(chat.find((m) => /Synapse Burnout/.test(m.content)).content, /Self-ICE: Defender took 4 off/);
+  // The damage isn't rolled for them: the card carries the roll, and nothing is applied until it's rolled and applied.
+  assert.deepEqual([hit.damage, hit.soak], ["3d6", 4]);
+  assert.equal(guard.actor.system.derivedStats.hp.value, hp);
+  const card = chat.find((m) => /Synapse Burnout/.test(m.content) && /hack-damage/.test(m.content)).content;
+  assert.match(card, /Self-ICE: Defender takes 4 off/);
+  assert.match(card, /data-formula="3d6"/);
+  assert.match(card, new RegExp(`data-targets="${guard.token.id}"`));
+  dice.push(4, 4, 4); // 3d6 = 12, less 4
+  const rolled = await Hack.rollDamage(run.actor, { title: "Synapse Burnout", formula: hit.damage, targets: guard.token.id, soak: hit.soak });
+  assert.deepEqual([rolled.total, rolled.faces], [8, [4, 4, 4]]);
+  assert.match(chat.at(-2).content, /3d6.*= <b>8<\/b>/s, "the dice are in chat");
+  assert.match(chat.at(-1).content, /applyDamage/, "and a card to apply them from");
+  assert.equal(guard.actor.system.derivedStats.hp.value, hp, "still nothing applied by itself");
 });
 
 test("a Ghost run stays between the GM and the Netrunner until it breaks", async () => {
@@ -680,11 +691,12 @@ test("the rest by itself: Memory Wipe calms the Ladder, Contagion jumps, Hardwar
     game.time.worldTime += 600;
     const hp = () => [guard, near, iced, far, { actor }].map((x) => x.actor.system.derivedStats.hp.value);
     const before = hp();
-    dice.push(9, 3, 2);
+    dice.push(9);
     out = await Hack.run(actor, ["run", "qhcontagion"], { token });
     await settle();
-    assert.deepEqual([out.damage, out.others], [5, [near.token.id]]);
-    assert.deepEqual(hp().map((v, i) => before[i] - v), [5, 5, 0, 0, 1]);
+    assert.deepEqual([out.damage, out.others], ["2d6", [near.token.id]]);
+    assert.deepEqual(hp().map((v, i) => before[i] - v), [0, 0, 0, 0, 1], "only the deck's heat lands by itself");
+    assert.match(lastCard().content, new RegExp(`data-targets="${guard.token.id},${near.token.id}"`), "one roll for everyone it reached");
     assert.match(lastCard().content, /It jumps to: Near/);
   } finally {
     Hack.pickOthers = picker;
@@ -838,12 +850,15 @@ test("loose ends: what a vehicle is and has, drones, the Byteforce's reroll, a N
   await Hack.run(actor, ["jackIn"], { token });
   const hp = drone.actor.system.derivedStats.hp.value;
   // Interface 6 + 9 = 15 against DV8 (no fry); 3d6 = 4, 1, 6, and the 1 again as a 5: 15.
-  dice.push(9, 4, 1, 6, 5);
+  dice.push(9);
   const out = await Hack.run(actor, ["run", "qhshortcircuit"], { token });
   await settle();
-  assert.deepEqual([out.hit, out.condition, out.damage], [true, null, 15]);
-  assert.equal(hp - drone.actor.system.derivedStats.hp.value, 15);
-  assert.match(lastCard().content, /lowest die again: 1 becomes 5/);
+  assert.deepEqual([out.hit, out.condition, out.damage], [true, null, "3d6"]);
+  assert.equal(hp - drone.actor.system.derivedStats.hp.value, 0);
+  assert.match(lastCard().content, /data-reroll="1"/);
+  dice.push(4, 1, 6, 5);
+  const rolled = await Hack.rollDamage(actor, { title: "Short Circuit", formula: out.damage, targets: drone.token.id, reroll: true });
+  assert.deepEqual([rolled.total, rolled.rerolled], [15, { was: 1, now: 5 }]);
 
   // A player's Limb Seize on someone whose listed chrome has no cyberarm: stopped, no roll, no Cooldown.
   const guard = mark("Guard");

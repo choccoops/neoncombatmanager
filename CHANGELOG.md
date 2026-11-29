@@ -1,5 +1,63 @@
 # Changelog
 
+## 1.66.0
+
+- **Quickhacking shows its rolls, and the damage is yours to roll.** The cards used to state the
+  outcome ("Interface 15 against DV10") with nothing rolled in chat, and damage was rolled and taken
+  off HP for you.
+  - **Every Interface Check posts Cyberpunk RED's own roll card** (Firewall, Jack In, Ghost Jack
+    In, Breach, a quickhack, Stay Ghosted, taking a Control Node's device): the die, the
+    modifiers, criticals and LUCK, as a roll from the sheet shows. The outcome card follows it. A
+    Ghost's rolls are whispered to the GM and the Netrunner's players, like its cards.
+  - **The other side's rolls are in chat too**: the target's WILL (or Interface) against a Jack
+    In, a Counterhack Protocol, Gridlock ICE, the Netrunner holding on against an Eject. Each shows
+    its die and what was added.
+  - **Damage comes from a Roll damage button** on the quickhack's card. It posts Cyberpunk RED's
+    damage card with the dice and its own Apply buttons, one for each token the hack reached
+    (Contagion and a Spreader are one roll for everyone), straight to HP. Self-ICE: Defender is a
+    -4 modifier on the roll, an overclocked deck's extra die and a speedware crash are in the dice,
+    and a Byteforce's lowest die is rolled again on the card. Nothing is taken off HP until someone
+    applies it. Neuro-Spike's 3d6 works the same way after the driver's Resist roll.
+  - Still applied for you: damage to the Netrunner from their own gear (Counter-ICE Feedback,
+    Vehicle ICE, a hot Byteforce, an overclocked deck), since nobody at the table rolls it.
+- **A chase map: a Night City highway that never ends.** The macro *Neon Combat: Chase Highway (new
+  scene)* (or `api.chaseMap.create()`) makes a scene of an elevated six-lane highway at night, 128 by
+  36 m, whose road slides past under the tokens with theripper93's **Tile Scroll**, so the vehicles
+  hold their places while the city runs by. The picture's ends meet, so it loops for as long as the
+  chase lasts. *Chase Highway: road speed* (or `api.chaseMap.speed("stopped" | "cruising" | "chase" |
+  "flatOut")`) changes how fast it runs. Vehicles drive toward the right of the map. Without Tile
+  Scroll it is the same map standing still.
+- **Chases are played on the scene; the Chase Grid window is gone.** In play the window was too busy
+  and crowded with several vehicles. The vehicles' own tokens are the chase now (2070 Core Rules
+  ch.11, Hot Pursuit).
+  - **Starting.** Put the vehicles on the road, pursuers behind (to the left), five map squares
+    back for every range band of head start; select them and start from the token controls (the
+    car), `/chase` or `api.chase.start()`. Each starts in the square its place along the road says.
+  - **The tokens keep the distances.** Every chase square between two vehicles is a band of five
+    map squares. When the chase moves, the tokens slide; the last vehicle always stands at the back
+    of the map, so the pack never drives off it (on the chase map the road runs past instead). The
+    GM drags a vehicle along the road to move it a square; up and down the road is free, so lanes
+    are yours. Strung out further than the map is long, the bands draw narrower.
+  - **Whose Turn it is.** The vehicle of whoever's Turn it is gets a yellow frame and a tag with
+    their name and seat ("Lattice · Passenger Seat"), and the range bands are marked along the road
+    from that vehicle (0–6 m, 7–12 m, ...). The Initiative carousel shows each rider's vehicle and
+    seat under their name. Under every vehicle: what it chose this Round, out of control, PIT,
+    pulled in close, NOS tanks left, an obstacle still to pass.
+  - **Actions by seat**, on the Action HUD's Turn group. The wheel: *Positioning* and *Chase
+    Maneuver*. A seat with a gun mounted on it (MMuton's vehicle sheet): that gun's Attack,
+    Autofire, Suppressive Fire and Damage, rolled with the rider's own Skill. Any other seat: *Help
+    the driver*. Everyone: *Change seats* (a Move Action, to a seat with room) and *Leap to another
+    vehicle*. A rider with no token of their own gets all this from their character; the GM (or an
+    owner) selecting a vehicle's token gets the HUD of whoever's Turn it is aboard it, else its
+    driver's.
+  - **The GM's menu** replaces the window's buttons (the car in the token controls, `/chase`, or
+    *Chase (GM)* on the HUD): start, add the selected vehicles, an obstacle at DV13 or DV17,
+    position now, take the selected vehicles out (stopped or crashed), refill their NOS, end.
+  - The rules underneath are the ones 1.64.0 and 1.65.0 brought (everyone aboard in Initiative,
+    Positioning at the end of the Round, Maneuvers, Losing Control, NOS tanks, leaps, vehicle
+    quickhacks biting). `api.chase.open()` is gone; `api.chase.menu()`, `turn()`, `fire()` and
+    `changeSeat()` are new.
+
 ## 1.65.0
 
 - **Chase Grid: what was left to the table** (2070 Core Rules ch.11).

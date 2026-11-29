@@ -616,26 +616,42 @@ Quickhacks are the Programs Neon At Home's compendium ships, slotted in the deck
 
 ### Chases
 
-A chase between vehicles runs on a **Chase Grid** (2070 Core Rules ch.11, Hot Pursuit): a line of
-squares, each one a range band. The GM selects the vehicle tokens and starts it from the token
-controls (the car), with `/chase`, or with `api.chase.start()`. The window opens for everyone.
+A chase between vehicles (2070 Core Rules ch.11, Hot Pursuit) is played on the scene, with the
+vehicles' own tokens. Put them on the road, pursuers behind (to the left), five map squares back
+for every range band of head start; select them and start from the token controls (the car), with
+`/chase`, or with `api.chase.start()`.
 
 - **Everyone aboard is in the fight.** Whoever sits in the vehicles' seats (MMuton's vehicle
   sheet) joins the Initiative order and rolls, whether or not they have a token on the scene.
-- **The driver** gets *Positioning* (Move up, Keep pace, Slow down) and *Chase Maneuver* (Pull in
-  Close, NOS, PIT Maneuver, Pull Ahead, Ramming, and the GM's obstacles) in the Action HUD's Turn
-  group and on their vehicle's row. **Passengers** get *Help the driver*.
+- **The tokens keep the distances**: a band of five map squares for every chase square. They slide
+  when the chase moves, and the last vehicle always stands at the back of the map. The GM drags a
+  vehicle along the road to move it a square; lanes are free.
+- **On someone's Turn** their vehicle is framed and tagged with their name and seat, the range
+  bands are marked along the road from it, and the carousel shows their vehicle and seat.
+- **Actions by seat** (Action HUD, Turn group): the wheel gets *Positioning* and *Chase Maneuver*
+  (Pull in Close, NOS, PIT Maneuver, Pull Ahead, Ramming, the GM's obstacles); a seat with a
+  mounted gun fires it with the rider's own Skill; other seats *Help the driver*; anyone can
+  *Change seats* or *Leap to another vehicle* within their MOVE. Selecting a vehicle's token gives
+  the HUD of whoever's Turn it is aboard it.
 - **When the Round turns**, every vehicle positions at once. Past 8 squares from everyone, a
   vehicle is gone; with fewer than two left, the chase is over.
 - **Vehicle quickhacks** change what the driver can choose: Emergency Brake and Engine Kill drop
-  the vehicle back, Jammed Ignition keeps it from moving up, Throttle Surge makes it try, Steering
+  the vehicle back, Jammed Ignition keeps it from moving up, Throttle Surge makes it, Steering
   Lock fails its Maneuvers, Kill Headlights is -2 in low light, and under a System Override the
   Netrunner drives with REF + Interface.
 - **A failed Maneuver** costs the driver control for the Round (the GM moves the vehicle from the
-  card: back a square, into something, or out of the chase); a near miss at an obstacle only costs
-  a square. Ramming damage is applied, less each vehicle's SP.
-- **NOS tanks** are counted from the vehicle's upgrades, once a day each. **Anyone aboard** can
-  *Leap to another vehicle* that's within their MOVE.
+  card: back a square, into something, or out of the chase). **NOS tanks** are counted from the
+  vehicle's upgrades, once a day each.
+- **The GM's menu** (the car in the token controls, `/chase`): add vehicles, an obstacle, position
+  now, take a vehicle out, refill NOS, end the chase.
+
+### The chase map
+
+*Neon Combat: Chase Highway (new scene)* (GM; `api.chaseMap.create()`) makes a scene of an elevated
+Night City highway whose road runs past under the tokens, using theripper93's
+[Tile Scroll](https://github.com/theripper93/tile-scroll) (optional: without it the road stands
+still). Vehicles face the right of the map. *Chase Highway: road speed* (`api.chaseMap.speed(...)`)
+sets how fast it runs: stopped, cruising, chase or flat out.
 
 Automated Animations isn't involved: it plays on a weapon's attack roll, and a quickhack isn't one,
 so the module draws every beat itself with Sequencer, timed from JB2A's clips (all of them in the

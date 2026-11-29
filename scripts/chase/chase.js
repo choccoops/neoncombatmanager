@@ -11,6 +11,7 @@ import { Sources } from "../environment/sources.js";
 import { isVehicle, VAS } from "../cover/data.js";
 import { L, esc, slug, debounce } from "../util.js";
 import * as Rules from "./rules.js";
+import { ChaseScene } from "./scene.js";
 
 /** Combat flag (under the module scope): the chase (scripts/chase/rules.js). */
 export const CHASE_FLAG = "chase";
@@ -20,28 +21,24 @@ const HUB = "cpr-neon-hub";
 export const NOS_FLAG = "nos";
 
 /**
- * Hot Pursuit (2070 Core Rules ch.11): a chase between vehicle tokens on an abstract Chase Grid.
+ * Hot Pursuit (2070 Core Rules ch.11): a chase between vehicle tokens, played on the scene.
  *
- * - The GM starts it with the vehicles selected. Everyone aboard them (MMuton's vehicle sheet)
- *   joins the Initiative order and rolls, so passengers get their Turns too.
- * - Whoever's at the wheel positions (move up, keep pace, slow down) and takes Chase Maneuvers
- *   from the Action HUD or the Chase Grid window; passengers can help with a Complementary +1.
- * - When the Round turns, every vehicle positions at once: the grid moves, a vehicle more than 8
+ * - The GM puts the vehicles on the road, selects them and starts (the token controls, or /chase).
+ *   Their tokens are the chase: a band of map squares ahead for every chase square (scene.js).
+ *   Everyone aboard them (MMuton's vehicle sheet) joins the Initiative order and rolls.
+ * - On someone's Turn their vehicle is marked with their name and seat, and the Action HUD gives
+ *   them what their seat allows: the wheel positions and takes Chase Maneuvers, a seat with a
+ *   mounted gun fires it, anyone else helps the driver, changes seats or leaps to another vehicle.
+ * - When the Round turns, every vehicle positions at once: the tokens slide, a vehicle more than 8
  *   squares from everyone is gone, and the chase ends when fewer than two are left in it.
  * - The vehicle quickhacks (scripts/hack) bite: Emergency Brake and Engine Kill drop it back,
  *   Jammed Ignition keeps it from moving up, Throttle Surge makes it, Steering Lock fails Maneuvers,
  *   Kill Headlights is -2 in low light, and under a System Override the Netrunner drives.
- * - A Maneuver that fails costs a square or the driver's control of it; NOS tanks are counted;
- *   anyone aboard can leap to a vehicle their MOVE reaches.
  *
  * The chase lives on the combat (flags[MODULE].chase), written by the active GM; every client
  * draws from it. A driver's client rolls, and asks the GM to write what the roll decided.
  */
 export const Chase = {
-  /** combat id -> chase id this client has opened the window for. */
-  _shown: new Map(),
-  app: null,
-
   get on() {
     return !!Settings.get("chaseGrid");
   },
@@ -49,24 +46,22 @@ export const Chase = {
   init() {
     Socket.on("chaseAct", (data, userId) => this._act(data, userId));
     Hooks.on("getSceneControlButtons", (controls) => Compat.addSceneTools(controls, [
-      { name: "ncm-chase", title: `${LANG}.Chase.Title`, icon: "fa-solid fa-car-side", order: 113, visible: this.on, onClick: () => this.open() }
+      { name: "ncm-chase", title: `${LANG}.Chase.Title`, icon: "fa-solid fa-car-side", order: 113, visible: this.on, onClick: () => this.menu() }
     ]));
-    // "/chase" opens the window.
+    // "/chase" is the GM's menu.
     Hooks.on("chatMessage", (log, message) => {
       if (!this.on || !/^\/chase\s*$/i.test(String(message ?? ""))) return true;
-      this.open();
+      this.menu();
       return false;
     });
+    ChaseScene.init(this);
     Hooks.on("updateCombat", (combat, changed) => {
       const keys = Object.keys(foundry.utils.flattenObject(changed ?? {}));
       if (keys.some((k) => k.includes(`flags.${MODULE_ID}.${CHASE_FLAG}`) || k.includes(`flags.${MODULE_ID}.-=${CHASE_FLAG}`))) this._onChase(combat);
       if ("round" in (changed ?? {})) this._onRound(combat).catch((err) => console.error(`${MODULE_ID} | chase`, err));
       if ("round" in (changed ?? {}) || "turn" in (changed ?? {})) this.refresh();
     });
-    Hooks.on("deleteCombat", (combat) => {
-      this._shown.delete(combat.id);
-      this.refresh();
-    });
+    Hooks.on("deleteCombat", () => this.refresh());
     // Someone gets in or out, a vehicle takes damage, a quickhack lands or wears off.
     const muster = debounce(() => this.muster().catch((err) => console.error(`${MODULE_ID} | chase`, err)), 200);
     Hooks.on("updateActor", (actor, changed) => {
@@ -79,10 +74,7 @@ export const Chase = {
   },
 
   ready() {
-    for (const combat of game.combats ?? []) {
-      const c = this.of(combat);
-      if (c) this._shown.set(combat.id, c.id);
-    }
+    this.refresh();
   },
 
   /* ---------------------------------------- */
@@ -210,6 +202,16 @@ export const Chase = {
     return vehicle.update({ [`flags.${VAS}.positions`]: seats });
   },
 
+  /** Who a seat's uuid names. */
+  _who(uuid) {
+    try {
+      const doc = fromUuidSync(uuid);
+      return doc?.actor ?? doc;
+    } catch {
+      return null;
+    }
+  },
+
   /** Is a NOS fitted: true, false, or null when the vehicle lists nothing. */
   _nos(actor) {
     const text = Hack._vehicle(actor).text;
@@ -247,7 +249,8 @@ export const Chase = {
 
   async _write(combat, chase) {
     await combat.setFlag(MODULE_ID, CHASE_FLAG, chase);
-    // A client that wrote it draws it too (the update hook fires for everyone on a live world).
+    // The tokens stand where the chase says; a client that wrote it draws it too.
+    await ChaseScene.layout(combat);
     this._onChase(combat);
     return chase;
   },
@@ -261,7 +264,8 @@ export const Chase = {
 
   /**
    * GM: start a chase between vehicle tokens (default: the selected ones, else every vehicle on
-   * the scene), each in a square of its own choosing ({ <token id>: square }; default: all level).
+   * the scene). Each starts in the square its place along the road says (the one furthest back is
+   * square 0, every five map squares ahead another), or the one given ({ <token id>: square }).
    * Everyone aboard joins the Initiative order and rolls.
    */
   async start(tokens = null, { squares = {}, combat = game.combat } = {}) {
@@ -270,7 +274,8 @@ export const Chase = {
     if (list.length < 2) return this._fail("TwoVehicles");
     combat ??= await this._combat();
     if (!combat) return this._fail("NoCombat");
-    const chase = Rules.create(foundry.utils.randomID(), list.map((t) => ({ id: t.id, square: squares[t.id] ?? 0 })));
+    const placed = ChaseScene.squaresFor(list);
+    const chase = Rules.create(foundry.utils.randomID(), list.map((t) => ({ id: t.id, square: squares[t.id] ?? placed[t.id] ?? 0 })));
     chase.at = Number(combat.round) || 0;
     await this._write(combat, chase);
     await this.card(null, {
@@ -316,7 +321,7 @@ export const Chase = {
     return roll;
   },
 
-  /** GM: end the chase and take the grid away. */
+  /** GM: end the chase. The vehicles stay where they are. */
   async end(combat = game.combat) {
     if (!game.user?.isGM || !this.of(combat)) return null;
     if (combat.unsetFlag) await combat.unsetFlag(MODULE_ID, CHASE_FLAG);
@@ -448,6 +453,19 @@ export const Chase = {
       await this._seat(from.actor, who, false);
       await this._seat(to.actor, who, true);
       await this.muster(combat);
+      this.refresh();
+      return true;
+    }
+    if (op === "seat") {
+      const from = this.info(id, now);
+      const who = from.occupants.find((a) => a.uuid === uuid);
+      const seats = foundry.utils.deepClone(from.actor?.flags?.[VAS]?.positions ?? []);
+      const to = seats.find((p) => p.id === target);
+      if (!who || !to || (to.occupants ?? []).length >= (Number(to.maxOccupants) || 1)) return false;
+      const own = this.seatOf(from.actor, who);
+      for (const p of seats) if (p.id === own?.id) p.occupants = (p.occupants ?? []).filter((u) => !(own.occupants ?? []).includes(u) || this._who(u) !== who);
+      to.occupants = [...(to.occupants ?? []), who.uuid];
+      await from.actor.update({ [`flags.${VAS}.positions`]: seats });
       this.refresh();
       return true;
     }
@@ -740,7 +758,26 @@ export const Chase = {
         buttons: leaps.map((l) => ({ key: `chase:leap:${l.from.id}:${l.to.id}`, label: L(`${LANG}.Chase.Hud.LeapTo`, { target: l.to.name, distance: l.distance }), icon: "fa-solid fa-person-running" }))
       });
     }
-    if (out.length) out.push({ key: "chase:open", run: "chase:open", label: L(`${LANG}.Chase.Title`), icon: "fa-solid fa-car-side" });
+    for (const info of this._rides(actor, chase).filter((i) => i.actor !== actor)) {
+      // A gun mounted on their seat is theirs to fire, with their own Skill.
+      for (const gun of this.guns(info, actor)) {
+        const modes = gun.system?.fireModes ?? {};
+        const b = (mode, label, icon) => ({ key: `chase:fire:${info.id}:${gun.id}:${mode}`, label: L(`${LANG}.Hud.${label}`), icon });
+        out.push({
+          key: `chase:gun:${gun.id}`, label: gun.name, sub: L(`${LANG}.Chase.Hud.Mounted`, { vehicle: info.name }), img: gun.img,
+          buttons: [b("attack", "Attack", "fa-solid fa-crosshairs"), ...(Number(modes.autoFire) > 0 ? [b("autofire", "Autofire", "fa-solid fa-burst")] : []), ...(modes.suppressiveFire ? [b("suppressive", "Suppressive", "fa-solid fa-wind")] : []), b("damage", "Damage", "fa-solid fa-droplet")]
+        });
+      }
+      // A Move Action: another seat.
+      const seats = this.freeSeats(info, actor);
+      if (seats.length) {
+        out.push({
+          key: "chase:seat", label: L(`${LANG}.Chase.Hud.Seat`), sub: this.seatOf(info.actor, actor)?.name ?? "", icon: "fa-solid fa-chair",
+          buttons: seats.map((p) => ({ key: `chase:seat:${info.id}:${p.id}`, label: L(`${LANG}.Chase.Hud.SeatTo`, { seat: p.name ?? "" }), icon: "fa-solid fa-arrow-right-arrow-left" }))
+        });
+      }
+    }
+    if (game.user?.isGM && this._rides(actor, chase).length) out.push({ key: "chase:menu", run: "chase:menu", label: L(`${LANG}.Chase.Hud.Menu`), icon: "fa-solid fa-car-side" });
     return out;
   },
 
@@ -748,8 +785,12 @@ export const Chase = {
   run(actor, [what, id, arg, target], ctx = {}) {
     if (!this.on) return null;
     switch (what) {
-      case "open":
-        return this.open();
+      case "menu":
+        return this.menu();
+      case "fire":
+        return this.fire(actor, id, arg, target || "attack", ctx);
+      case "seat":
+        return this.changeSeat(actor, id, arg, ctx);
       case "pos":
         return this.position(id, arg, ctx);
       case "man":
@@ -787,63 +828,173 @@ export const Chase = {
     return true;
   },
 
-  /** A chase started (or ended) on a combat: show it to this client. */
-  _onChase(combat) {
-    const chase = this.of(combat);
-    if (chase && this.on && combat === game.combat && this._shown.get(combat.id) !== chase.id) {
-      this._shown.set(combat.id, chase.id);
-      this.open().catch((err) => console.error(`${MODULE_ID} | chase`, err));
-    }
-    if (!chase) this._shown.delete(combat.id);
+  /** A chase started, moved or ended on a combat. */
+  _onChase() {
     this.refresh();
   },
 
   refresh() {
-    if (this.app?.rendered) this.app.render();
+    ChaseScene.redraw();
   },
 
-  /** Open the Chase Grid window. */
-  async open() {
-    if (typeof document === "undefined" || !globalThis.foundry?.applications?.api?.ApplicationV2) return null;
-    const { ChaseApp } = await import("./chase-app.js");
-    return ChaseApp.open();
+  /* ---------------------------------------- */
+  /*  Whose Turn, and where they sit          */
+  /* ---------------------------------------- */
+
+  /** The seat someone has in a vehicle (MMuton's vehicle sheet), or null. Seats name their occupants by uuid. */
+  seatOf(vehicle, person) {
+    for (const p of vehicle?.flags?.[VAS]?.positions ?? []) {
+      for (const uuid of p.occupants ?? []) {
+        let doc = null;
+        try {
+          doc = fromUuidSync(uuid);
+        } catch {
+          doc = null;
+        }
+        if ((doc?.actor ?? doc) === person) return p;
+      }
+    }
+    return null;
   },
 
-  /** Everything the window draws. */
-  context(combat = game.combat) {
+  /**
+   * Whose Turn it is, when they're aboard a vehicle in the chase: { actor, info (their vehicle),
+   * seat, role ("drive", "gun", "ride"), label ("Lattice · Passenger Seat") }, or null.
+   */
+  turn(combat = game.combat) {
+    const chase = this.on ? this.of(combat) : null;
+    const actor = combat?.combatant?.actor ?? null;
+    if (!chase || chase.ended || !combat?.started || !actor) return null;
+    const info = this._rides(actor, chase)[0];
+    if (!info) return null;
+    const seat = info.actor === actor ? null : this.seatOf(info.actor, actor);
+    const role = Rules.seatRole(seat, { driving: info.actor === actor || info.driver === actor });
+    return { actor, info, seat, role, label: seat?.name ? `${actor.name} · ${seat.name}` : actor.name };
+  },
+
+  /**
+   * Who a user acts for when they pick a vehicle's token in a chase: whoever's Turn it is, if
+   * they're aboard and the user's; else the user's driver; else the first of theirs aboard.
+   */
+  rider(token, combat = game.combat) {
+    const chase = this.on ? this.of(combat) : null;
+    if (!token || !chase?.vehicles?.[token.id] || chase.ended) return null;
+    const info = this.info(token.id, chase);
+    const mine = info.occupants.filter((a) => a.isOwner);
+    const now = combat?.combatant?.actor ?? null;
+    return mine.find((a) => a === now) ?? (info.driver?.isOwner ? info.driver : null) ?? mine[0] ?? null;
+  },
+
+  /** The token of the vehicle someone rides in the chase (they have none of their own while aboard). */
+  rideToken(actor, combat = game.combat) {
+    const chase = this.on ? this.of(combat) : null;
+    if (!chase || chase.ended || !actor) return null;
+    return this._rides(actor, chase).find((i) => i.actor !== actor)?.token ?? null;
+  },
+
+  /** For the Initiative carousel: the vehicle and seat someone aboard is in ("MaiMai · Passenger Seat"), or null. */
+  rideLabel(actor, combat = game.combat) {
+    const chase = this.on ? this.of(combat) : null;
+    if (!chase || chase.ended || !actor) return null;
+    const info = this._rides(actor, chase).find((i) => i.actor !== actor);
+    if (!info) return null;
+    const seat = this.seatOf(info.actor, actor);
+    return seat?.name ? `${info.name} · ${seat.name}` : info.name;
+  },
+
+  /** The guns mounted on someone's seat: theirs to fire. */
+  guns(info, actor) {
+    const seat = info?.actor ? this.seatOf(info.actor, actor) : null;
+    if (!seat) return [];
+    return [...(info.actor.items ?? [])].filter((i) => i.type === "weapon" && i.flags?.[VAS]?.mountedPosition === seat.id);
+  },
+
+  /** Fire a gun mounted on your seat, with your own Skill (as the vehicle sheet does): mode "attack", "autofire", "suppressive" or "damage". */
+  async fire(actor, id, itemId, mode = "attack", { event = null, combat = game.combat } = {}) {
+    if (!actor?.isOwner) return this._fail("NotYours");
     const chase = this.of(combat);
-    const gm = !!game.user?.isGM;
-    if (!chase) return { chase: null, gm, candidates: gm ? this.candidates().map((t) => ({ id: t.id, name: t.name })) : [] };
-    const infos = Object.fromEntries(Object.keys(chase.vehicles).map((id) => [id, this.info(id, chase)]));
-    const live = Rules.active(chase).sort((a, b) => b[1].square - a[1].square);
-    const rows = Object.keys(chase.vehicles).sort((a, b) => (chase.vehicles[a].out ? 1 : 0) - (chase.vehicles[b].out ? 1 : 0) || chase.vehicles[b].square - chase.vehicles[a].square).map((id) => {
-      const i = infos[id];
-      const mine = !i.v.out && !!i.driver && this.mayDrive(i);
-      const o = mine ? this.options(i, chase) : { position: [], maneuvers: [] };
-      const aboard = i.override ? [] : i.occupants.filter((a) => a !== i.driver && a.isOwner);
-      const leapers = i.v.out || chase.ended ? [] : i.occupants.filter((a) => a.isOwner).flatMap((a) => this.leaps(a, chase).filter((l) => l.from.id === id).map((l) => ({ uuid: a.uuid, to: l.to.id, label: L(`${LANG}.Chase.Hud.LeapsTo`, { name: a.name, target: l.to.name, distance: l.distance }) })));
-      return {
-        id, name: i.name, img: i.img, out: i.v.out, outText: i.v.out ? L(`${LANG}.Chase.Out.${i.v.out}`) : "",
-        driver: i.override ? L(`${LANG}.Chase.Overridden`, { name: i.driver?.name ?? L(`${LANG}.Chase.NoRunner`) }) : (i.driver?.name ?? L(`${LANG}.Chase.NoDriver`)), hasDriver: !!i.driver,
-        wild: !!i.v.wild && !i.v.out, leapers,
-        nos: i.tanks ? L(`${LANG}.Chase.Chip.nos`, { left: i.tanksLeft, tanks: i.tanks }) : "", refill: gm && !!i.tanks && i.tanksLeft < i.tanks,
-        skill: i.skill, speed: i.positioning.speed, dv: i.positioning.dv, crash: i.positioning.crash, damaged: i.damaged, pit: !!i.v.pit, close: !!i.v.close,
-        handsFull: !!i.driver && this.base(i) < Rules.HANDS_FULL,
-        help: (i.v.help?.position ? [L(`${LANG}.Chase.HelpChip.position`)] : []).concat(i.v.help?.maneuver ? [L(`${LANG}.Chase.HelpChip.maneuver`)] : []),
-        hacks: i.conds.map((c) => ({ name: Registry.get(c)?.name ?? c, img: Registry.get(c)?.img ?? "", hint: Registry.get(c)?.hint ?? "" })),
-        chosen: i.v.pos ? L(`${LANG}.Chase.Hud.${i.v.pos.intent}`) : i.limits.forced && !i.v.out ? L(`${LANG}.Chase.Hud.Forced`) : "",
-        waiting: !!chase.pending && !i.v.pos && !i.v.wild && !i.limits.forced && !!i.driver && !i.v.out,
-        gaps: i.v.out ? [] : live.filter(([o2]) => o2 !== id).map(([o2, w]) => ({ name: infos[o2].name, text: this.gapText(Rules.gap(i.v, w)), ahead: w.square > i.v.square, adjacent: Rules.adjacent(i.v, w) })),
-        position: o.position, maneuvers: o.maneuvers,
-        helpers: !i.v.out && i.driver && !chase.ended ? aboard.map((a) => ({ uuid: a.uuid, name: a.name })) : []
-      };
+    const info = chase?.vehicles?.[id] ? this.info(id, chase) : null;
+    const item = info ? this.guns(info, actor).find((i) => i.id === itemId) : null;
+    if (!item || typeof item.createRoll !== "function") return this._fail("NotYourGun");
+    const { Run } = await import("../hud/run.js");
+    const kind = ["attack", "autofire", "suppressive", "damage"].includes(mode) ? mode : "attack";
+    return Run.roll(actor, item, () => (kind === "damage" ? item.createRoll("damage", actor, { damageType: "attack" }) : item.createRoll(kind, actor)), { event, token: info.token });
+  },
+
+  /** The seats someone could move to in their vehicle: not their own, and with room. */
+  freeSeats(info, actor) {
+    const own = info?.actor ? this.seatOf(info.actor, actor) : null;
+    if (!own) return [];
+    return (info.actor.flags?.[VAS]?.positions ?? []).filter((p) => p.id !== own.id && (p.occupants ?? []).length < (Number(p.maxOccupants) || 1));
+  },
+
+  /** Change seats (a Move Action). Leaving the wheel leaves no one driving until someone slides in. */
+  async changeSeat(actor, id, seatId, { combat = game.combat } = {}) {
+    if (!actor?.isOwner) return this._fail("NotYours");
+    const chase = this.of(combat);
+    const info = chase?.vehicles?.[id] ? this.info(id, chase) : null;
+    const to = info ? this.freeSeats(info, actor).find((p) => p.id === seatId) : null;
+    if (!to) return this._fail("SeatFull");
+    const wasDriving = info.seat === actor;
+    await Socket.request("chaseAct", { combat: combat.id, op: "seat", id, target: seatId, actor: actor.uuid });
+    await this.card(actor, {
+      title: L(`${LANG}.Chase.Card.Seat`, { name: esc(actor.name), seat: esc(to.name ?? ""), vehicle: esc(info.name) }),
+      lines: [L(`${LANG}.Chase.Card.SeatText`), wasDriving ? L(`${LANG}.Chase.Card.LeapWheel`, { from: esc(info.name) }) : null],
+      img: info.img
     });
-    return {
-      chase, gm, rows,
-      round: chase.round, ended: !!chase.ended, pending: !!chase.pending,
-      obstacle: chase.obstacle ? { dv: chase.obstacle.dv } : null,
-      obstacleDvs: Rules.OBSTACLE_DVS,
-      squares: Rules.squares(chase).map((s) => ({ ...s, vehicles: s.ids.map((id) => ({ id, name: infos[id].name, img: infos[id].img })) }))
-    };
+    return true;
+  },
+
+  /* ---------------------------------------- */
+  /*  The GM's menu                           */
+  /* ---------------------------------------- */
+
+  /** GM: start, add to, throw an obstacle into or end the chase; take the selected vehicles out or put them back. */
+  async menu(combat = game.combat) {
+    if (!game.user?.isGM) return this._fail("GmOnly");
+    const chase = this.of(combat);
+    const running = !!chase && !chase.ended;
+    const picked = [...(globalThis.canvas?.tokens?.controlled ?? [])].filter((t) => t?.actor && isVehicle(t.actor));
+    const inIt = picked.filter((t) => chase?.vehicles?.[t.id]);
+    const B = (action, icon, data) => ({ action, label: L(`${LANG}.Chase.Menu.${action}`, data), icon });
+    const buttons = [];
+    if (!running) buttons.push(B("start", "fa-solid fa-flag-checkered"));
+    else {
+      if (picked.some((t) => !chase.vehicles[t.id] || chase.vehicles[t.id].out)) buttons.push(B("add", "fa-solid fa-plus"));
+      for (const dv of Rules.OBSTACLE_DVS) buttons.push({ ...B("obstacle", "fa-solid fa-triangle-exclamation", { dv }), action: `obstacle:${dv}` });
+      buttons.push(B("endRound", "fa-solid fa-forward-step"));
+      if (inIt.some((t) => !chase.vehicles[t.id].out)) buttons.push(B("stopped", "fa-solid fa-hand"), B("crash", "fa-solid fa-car-burst"));
+      if (inIt.length) buttons.push(B("refill", "fa-solid fa-fire-flame-simple"));
+    }
+    if (chase) buttons.push(B("end", "fa-solid fa-xmark"));
+    const pick = await Compat.DialogV2.wait({
+      window: { title: L(`${LANG}.Chase.Title`) },
+      content: `<p>${L(`${LANG}.Chase.Menu.${running ? "Running" : "Idle"}`, { n: picked.length })}</p>`,
+      buttons,
+      rejectClose: false
+    });
+    if (!pick) return null;
+    const [what, arg] = String(pick).split(":");
+    switch (what) {
+      case "start":
+        return this.start(picked.length ? picked : null, { combat });
+      case "add":
+        return this.add(picked, combat);
+      case "obstacle":
+        return this.obstacle(Number(arg), combat);
+      case "endRound":
+        return this.endRound(combat, { force: true });
+      case "stopped":
+      case "crash":
+        for (const t of inIt) await this.setOut(t.id, what, combat);
+        return true;
+      case "refill":
+        for (const t of inIt) await this.refill(t.id, combat);
+        return true;
+      case "end":
+        return this.end(combat);
+      default:
+        return null;
+    }
   }
 };

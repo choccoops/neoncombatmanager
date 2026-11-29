@@ -500,3 +500,20 @@ export function hackedThisTurn(link, { combat = null, round = 0, turn = 0 } = {}
 
 /** Damage after Self-ICE: Defender. */
 export const soaked = (amount, defender) => Math.max(0, (Number(amount) || 0) - (defender ? DEFENDER_SOAK : 0));
+
+/**
+ * Several lots of dice as one roll: ["3d6", "1d6"] is "4d6". They're all the same die here (d6);
+ * a different one keeps the first lot's.
+ * @returns {string|null}
+ */
+export function sumDice(parts = []) {
+  let count = 0;
+  let sides = 0;
+  for (const p of parts) {
+    for (const m of String(p ?? "").matchAll(/(\d+)d(\d+)/g)) {
+      if (!sides) sides = Number(m[2]);
+      if (Number(m[2]) === sides) count += Number(m[1]);
+    }
+  }
+  return count ? `${count}d${sides}` : null;
+}

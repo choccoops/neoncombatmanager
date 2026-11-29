@@ -121,7 +121,7 @@ const DEFS = [
   ["fxTactile", "world", Boolean, true, { onChange: () => Hooks.callAll(`${MODULE_ID}.fxChanged`) }],
   // Quickhacking (2070 ch.10): the flow on the Action HUD, its animations, and who sees a Ghost's
   ["hackFlow", "world", Boolean, true, { onChange: () => Hooks.callAll(`${MODULE_ID}.refreshUI`) }],
-  // Hot Pursuit (2070 ch.11): the Chase Grid, and everyone aboard joining the Initiative order
+  // Hot Pursuit (2070 ch.11): chases played on the scene, and everyone aboard joining the Initiative order
   ["chaseGrid", "world", Boolean, true, { onChange: () => Hooks.callAll(`${MODULE_ID}.refreshUI`) }],
   ["chaseInitiative", "world", Boolean, true, {}],
   ["hackFx", "world", Boolean, true, { onChange: () => Hooks.callAll(`${MODULE_ID}.fxChanged`) }],

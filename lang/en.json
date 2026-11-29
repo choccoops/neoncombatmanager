@@ -1150,14 +1150,6 @@
         "name": "Quickhacking on the Action HUD",
         "hint": "The Netrunning group gets Jack In, Ghost Jack In, Breach, the quickhacks slotted in the deck and Jack Out; someone being hacked gets Eject. Each rolls by the 2070 rules (Core Rules ch.10) and posts a card. Range, line of sight, NET Actions and a quickhack's Needs stay with the table."
       },
-      "chaseGrid": {
-        "name": "Chase Grid (Hot Pursuit)",
-        "hint": "A chase between vehicle tokens on an abstract line of squares (2070 Core Rules ch.11): the GM starts it from the token controls or with /chase, drivers get Positioning and Chase Maneuvers on the Action HUD, and the vehicle quickhacks bite. Leaps between vehicles, damage from ramming and Losing Control stay with the table."
-      },
-      "chaseInitiative": {
-        "name": "A chase puts everyone aboard into Initiative",
-        "hint": "When a chase starts, and when someone gets in during one, everyone sitting in its vehicles (MMuton's vehicle sheet) joins the Initiative order and rolls, with or without a token on the scene. In a chase the drivers roll like everyone else."
-      },
       "actionHud": {
         "name": "Action HUD",
         "hint": "A bar of the controlled token's actions: Initiative, attacks, skills, role abilities and more, laid out your way (the sliders button customizes it)."
@@ -1598,6 +1590,14 @@
       "securityDivePass": {
         "name": "A Control Node taken in a Deep Dive comes with a pass shard",
         "hint": "When a netrunner takes a Control Node that runs security devices, a pass shard to them goes into their gear, so the devices still let them be after they Jack Out. Off: they hold the devices only while jacked in, and cut passes themselves."
+      },
+      "chaseGrid": {
+        "name": "Chases on the scene (Hot Pursuit)",
+        "hint": "A chase between vehicle tokens, played on the map (2070 Core Rules ch.11): the GM starts it from the token controls or with /chase, the vehicles' tokens keep a band of squares apart for every range band between them, and on each Turn the Action HUD gives whoever's aboard what their seat allows. The vehicle quickhacks bite."
+      },
+      "chaseInitiative": {
+        "name": "A chase puts everyone aboard into Initiative",
+        "hint": "When a chase starts, and when someone gets in during one, everyone sitting in its vehicles (MMuton's vehicle sheet) joins the Initiative order and rolls, with or without a token on the scene. In a chase the drivers roll like everyone else."
       }
     },
     "SceneWeather": {
@@ -2425,186 +2425,197 @@
       "MacroNoRun": "You can't run {name} yet: the GM gives you Limited ownership of it (and Use Script Macros).",
       "Run": "Run"
     },
-      "Chase": {
-        "Title": "Chase Grid",
-        "Kicker": "Hot Pursuit",
-        "None": "No chase is running.",
-        "StartHint": "Select the vehicle tokens that are in it (with none selected, every vehicle on the scene) and start. Everyone aboard joins the Initiative order. Then set each vehicle's square with its arrows.",
-        "Start": "Start the chase",
-        "Round": "Round {round}",
-        "Over": "The chase is over",
-        "Pending": "Positioning: waiting on drivers",
-        "ObstacleNow": "Obstacle: every driver Maneuvers, DV{dv}",
-        "Front": "The front of the chase",
-        "PositionsAt": "positions at {speed} MOVE, DV{dv}",
-        "NoDriver": "No one at the wheel",
-        "Overridden": "{name} (System Override)",
-        "NoRunner": "no Netrunner found",
-        "Gap": "{squares} sq. ({min}–{max} m/yds)",
-        "GapLost": "{squares} sq.: out of range",
-        "Chip": {
-          "waiting": "Hasn't positioned",
-          "damaged": "Damaged",
-          "damagedHint": "Below half its SDP: it positions one speed category lower (2070 Core Rules ch.11).",
-          "pit": "PIT: a category lower",
-          "crash": "Below 8 MOVE: crashes at the end of the Round",
-          "close": "Pulled in close",
-          "wild": "Out of control",
-          "wildHint": "Its driver Lost Control: no Maneuvers and no Positioning this Round. The GM moves it, and anything it hits counts as ramming (2070 Core Rules ch.11).",
-          "nos": "NOS {left}/{tanks}",
-          "handsFull": "Hands full",
-          "handsFullHint": "REF + the control Skill is under 9: the driver can't take an Action (2070 Core Rules ch.11)."
-        },
-        "HelpChip": {
-          "position": "+1 to Positioning",
-          "maneuver": "+1 to a Maneuver"
-        },
-        "Out": {
-          "lost": "Gone: more than 8 squares away",
-          "crash": "Crashed",
-          "stopped": "Stopped"
-        },
-        "Gm": {
-          "Forward": "Forward 1 square",
-          "Back": "Back 1 square",
-          "BackIn": "Back in the chase",
-          "Stopped": "Stops, or gives up: out of the chase",
-          "Crash": "Spins out and crashes: out of the chase",
-          "Refill": "Its NOS tanks are full again",
-          "Obstacle": "Obstacle DV{dv}",
-          "EndRound": "Position now",
-          "EndRoundHint": "End the Round's positioning now. Drivers who haven't chosen keep pace. It happens by itself when the Round turns and every driver has chosen.",
-          "Add": "Add vehicles",
-          "AddHint": "Add the selected vehicle tokens, level with the last one in the chase.",
-          "End": "End the chase"
-        },
-        "Hud": {
-          "Positioning": "Positioning",
-          "Maneuver": "Chase Maneuver",
-          "up": "Move up",
-          "keep": "Keep pace",
-          "slow": "Slow down",
-          "Forced": "Dropping back",
-          "Locked": "Steering Lock",
-          "Wild": "Out of control",
-          "NosSub": "DV{dv}, {left} of {tanks} tanks",
-          "Leap": "Leap to another vehicle",
-          "LeapSub": "Move Action, up to {reach} m/yds",
-          "LeapTo": "{target} ({distance} m/yds)",
-          "LeapsTo": "{name} to {target} ({distance} m/yds)",
-          "At": "{maneuver}: {target}",
-          "Help": "Help the driver",
-          "HelpWith": {
-            "position": "Shout directions (Local Expert)",
-            "maneuver": "Spot what's coming (Perception)"
-          }
-        },
-        "Maneuver": {
-          "close": "Pull in Close",
-          "nos": "NOS",
-          "pit": "PIT Maneuver",
-          "ahead": "Pull Ahead",
-          "ram": "Ramming",
-          "obstacle": "Obstacle"
-        },
-        "Effect": {
-          "close": "{name} sits at the near edge of its range band until the end of the Round: a leap across is measured from there, and melee attacks on the other vehicle are possible.",
-          "nos": "{name} moves forward 1 square at once.",
-          "nosFail": "The NOS still kicks: {name} moves forward 1 square, out of control.",
-          "pit": "{target} positions one speed category lower at the end of this Round. Below 8 MOVE, it crashes.",
-          "ahead": "{name} is 1 square ahead of {target}.",
-          "ram": "{name} rams {target}. Everyone aboard both suffers Whiplash.",
-          "obstacle": "{name} is through."
-        },
-        "Move": {
-          "up": "<b>{name}</b> moves up a square ({total} against DV{dv}, {speed} MOVE).",
-          "failed": "<b>{name}</b> stays put ({total} against DV{dv}, {speed} MOVE).",
-          "keep": "<b>{name}</b> keeps pace.",
-          "slow": "<b>{name}</b> slows down: back a square.",
-          "drift": "<b>{name}</b> drops back a square ({hack}).",
-          "wild": "<b>{name}</b> is out of control: it doesn't position.",
-          "crash": "<b>{name}</b> is pushed below 8 MOVE: it spins out and crashes.",
-          "lost": "<b>{name}</b> is more than 8 squares from everyone: gone."
-        },
-        "Card": {
-          "Started": "A chase is on",
-          "StartedText": "On the Chase Grid: {list}. Each square between two vehicles is a range band (2070 Core Rules ch.11).",
-          "SetGrid": "GM: set each vehicle's square in the Chase Grid window. Drivers position at the end of every Round.",
-          "Ended": "The chase is called off",
-          "EndedText": "The Chase Grid is put away.",
-          "Obstacle": "Something in the road: DV{dv}",
-          "ObstacleText": "Every driver spends this Round's Action on a Maneuver.",
-          "Positioning": "Positioning",
-          "WaitingOn": "The Round is over. Still to choose: {list}.",
-          "Round": "Positioning: Round {round}",
-          "Over": "The chase is over",
-          "OverText": "Fewer than two vehicles are still in it. Whoever's gone is gone into the city.",
-          "ModHack": "quickhacks {n}",
-          "ModOverride": "the Netrunner's Interface +{n}",
-          "ModHelp": "a passenger's help +{n}",
-          "Intent": {
-            "up": "{name} pushes to move up",
-            "keep": "{name} keeps pace",
-            "slow": "{name} slows down"
-          },
-          "VsPositioning": "{skill}: {total} against DV{dv} ({speed} MOVE), as things stand.",
-          "AtRoundEnd": "It's settled with everyone's at the end of the Round.",
-          "Free": "No Check needed. It's settled at the end of the Round.",
-          "VsManeuver": "{skill}: {total} against DV{dv}.",
-          "SteeringLock": "Steering Lock: the wheel won't turn. The Maneuver fails with no roll.",
-          "RamDamage": "{target} takes {theirs} ({formula}): {theirsTaken} SDP past its SP. {name} takes {mine}: {mineTaken} SDP past its SP.",
-          "RamPlow": "{target} takes {theirs} ({formula}): {theirsTaken} SDP past its SP. {name}'s Combat Plow takes it: no damage, no Whiplash.",
-          "DropsBack": "{name} loses ground: back 1 square.",
-          "LoseControl": "{name}'s driver Loses Control: no more Maneuvers and no Positioning this Round. GM: it's yours to move, and anything it hits counts as ramming.",
-          "ManeuverOk": "{name}: {maneuver}",
-          "ManeuverFail": "{name} fails: {maneuver}",
-          "BackButton": "Back 1 square",
-          "HitButton": "Hits something",
-          "SpinButton": "Spins out: out of the chase",
-          "Hit": "{name} hits something",
-          "HitText": "It counts as ramming: {rolled} ({formula}), {taken} SDP past its SP. Everyone aboard suffers Whiplash.",
-          "Leap": "{name} leaps to {target}",
-          "LeapText": "From {from}, {distance} m/yds ({edge}); their MOVE covers {reach}.",
-          "LeapNear": "the near end of the range band: their driver Pulled in Close",
-          "LeapFarEnd": "the far end of the range band",
-          "LeapWheel": "No one is left at {from}'s wheel unless someone slides in.",
-          "Help": {
-            "position": "{name} shouts directions to {vehicle}'s driver",
-            "maneuver": "{name} watches the road for {vehicle}'s driver"
-          },
-          "HelpText": "{skill}: {total}. A Complementary Check: if it's good enough, the driver's next Check of that kind is at +1.",
-          "HelpButton": "Give the +1"
-        },
-        "Error": {
-          "GmOnly": "Only the GM starts a chase.",
-          "TwoVehicles": "A chase needs at least two vehicle tokens (select them, or have them on the scene).",
-          "NoCombat": "A chase runs in an encounter: start one first.",
-          "NotInChase": "That vehicle isn't in a chase.",
-          "NoDriver": "No one is at the wheel of {name}.",
-          "NotDriver": "{name} isn't yours to drive.",
-          "Positioned": "{name} has already positioned this Round.",
-          "Forced": "{name} has no say this Round: it drops back a square.",
-          "CantMoveUp": "{name} can't move forward (a quickhack has its engine).",
-          "MustMoveUp": "{name} is stuck at full throttle: it can only try to move up.",
-          "NoObstacle": "There's no obstacle to get past.",
-          "NotYours": "That character isn't yours.",
-          "NotPassenger": "Only a passenger aboard can help the driver.",
-          "Overridden": "A Netrunner is driving {name}: there's no one to help.",
-          "NotAboard": "Only someone aboard a vehicle in the chase can leap from it.",
-          "LeapFar": "{name} is {distance} m/yds away, and their MOVE covers {reach}.",
-          "LeapLost": "{name} is out of range.",
-          "Block": {
-            "unknown": "No such Maneuver.",
-            "locked": "{name}'s steering is locked.",
-            "stalled": "{name}'s engine won't answer: no NOS.",
-            "needs": "{name} has no NOS fitted.",
-            "empty": "{name}'s NOS tanks are spent for the day.",
-            "wild": "{name} is out of control this Round.",
-            "target": "Pick another vehicle in the chase.",
-            "far": "The target has to be 1 square away."
-          }
-        }
+    "Chase": {
+      "Title": "Chase",
+      "Kicker": "Hot Pursuit",
+      "NoDriver": "No one at the wheel",
+      "Overridden": "{name} (System Override)",
+      "NoRunner": "no Netrunner found",
+      "Gap": "{squares} sq. ({min}–{max} m/yds)",
+      "GapLost": "{squares} sq.: out of range",
+      "Chip": {
+        "waiting": "Hasn't positioned",
+        "damaged": "Damaged",
+        "damagedHint": "Below half its SDP: it positions one speed category lower (2070 Core Rules ch.11).",
+        "pit": "PIT: a category lower",
+        "crash": "Below 8 MOVE: crashes at the end of the Round",
+        "close": "Pulled in close",
+        "wild": "Out of control",
+        "wildHint": "Its driver Lost Control: no Maneuvers and no Positioning this Round. The GM moves it, and anything it hits counts as ramming (2070 Core Rules ch.11).",
+        "nos": "NOS {left}/{tanks}",
+        "handsFull": "Hands full",
+        "handsFullHint": "REF + the control Skill is under 9: the driver can't take an Action (2070 Core Rules ch.11).",
+        "obstacle": "Obstacle: Maneuver, DV{dv}"
       },
+      "Out": {
+        "lost": "Gone: more than 8 squares away",
+        "crash": "Crashed",
+        "stopped": "Stopped"
+      },
+      "Hud": {
+        "Positioning": "Positioning",
+        "Maneuver": "Chase Maneuver",
+        "up": "Move up",
+        "keep": "Keep pace",
+        "slow": "Slow down",
+        "Forced": "Dropping back",
+        "Locked": "Steering Lock",
+        "Wild": "Out of control",
+        "NosSub": "DV{dv}, {left} of {tanks} tanks",
+        "Leap": "Leap to another vehicle",
+        "LeapSub": "Move Action, up to {reach} m/yds",
+        "LeapTo": "{target} ({distance} m/yds)",
+        "At": "{maneuver}: {target}",
+        "Help": "Help the driver",
+        "HelpWith": {
+          "position": "Shout directions (Local Expert)",
+          "maneuver": "Spot what's coming (Perception)"
+        },
+        "Menu": "Chase (GM)",
+        "Mounted": "mounted on {vehicle}",
+        "Seat": "Change seats",
+        "SeatTo": "To: {seat}"
+      },
+      "Maneuver": {
+        "close": "Pull in Close",
+        "nos": "NOS",
+        "pit": "PIT Maneuver",
+        "ahead": "Pull Ahead",
+        "ram": "Ramming",
+        "obstacle": "Obstacle"
+      },
+      "Effect": {
+        "close": "{name} sits at the near edge of its range band until the end of the Round: a leap across is measured from there, and melee attacks on the other vehicle are possible.",
+        "nos": "{name} moves forward 1 square at once.",
+        "nosFail": "The NOS still kicks: {name} moves forward 1 square, out of control.",
+        "pit": "{target} positions one speed category lower at the end of this Round. Below 8 MOVE, it crashes.",
+        "ahead": "{name} is 1 square ahead of {target}.",
+        "ram": "{name} rams {target}. Everyone aboard both suffers Whiplash.",
+        "obstacle": "{name} is through."
+      },
+      "Move": {
+        "up": "<b>{name}</b> moves up a square ({total} against DV{dv}, {speed} MOVE).",
+        "failed": "<b>{name}</b> stays put ({total} against DV{dv}, {speed} MOVE).",
+        "keep": "<b>{name}</b> keeps pace.",
+        "slow": "<b>{name}</b> slows down: back a square.",
+        "drift": "<b>{name}</b> drops back a square ({hack}).",
+        "wild": "<b>{name}</b> is out of control: it doesn't position.",
+        "crash": "<b>{name}</b> is pushed below 8 MOVE: it spins out and crashes.",
+        "lost": "<b>{name}</b> is more than 8 squares from everyone: gone."
+      },
+      "Card": {
+        "Started": "A chase is on",
+        "StartedText": "In the chase: {list}. Every band of squares between two vehicles is a range band (2070 Core Rules ch.11); the bands are marked on the road from the vehicle whose Turn it is.",
+        "SetGrid": "GM: drag a vehicle along the road to move it a square. Drivers position at the end of every Round.",
+        "Ended": "The chase is called off",
+        "EndedText": "The vehicles stay where they are.",
+        "Obstacle": "Something in the road: DV{dv}",
+        "ObstacleText": "Every driver spends this Round's Action on a Maneuver.",
+        "Positioning": "Positioning",
+        "WaitingOn": "The Round is over. Still to choose: {list}.",
+        "Round": "Positioning: Round {round}",
+        "Over": "The chase is over",
+        "OverText": "Fewer than two vehicles are still in it. Whoever's gone is gone into the city.",
+        "ModHack": "quickhacks {n}",
+        "ModOverride": "the Netrunner's Interface +{n}",
+        "ModHelp": "a passenger's help +{n}",
+        "Intent": {
+          "up": "{name} pushes to move up",
+          "keep": "{name} keeps pace",
+          "slow": "{name} slows down"
+        },
+        "VsPositioning": "{skill}: {total} against DV{dv} ({speed} MOVE), as things stand.",
+        "AtRoundEnd": "It's settled with everyone's at the end of the Round.",
+        "Free": "No Check needed. It's settled at the end of the Round.",
+        "VsManeuver": "{skill}: {total} against DV{dv}.",
+        "SteeringLock": "Steering Lock: the wheel won't turn. The Maneuver fails with no roll.",
+        "RamDamage": "{target} takes {theirs} ({formula}): {theirsTaken} SDP past its SP. {name} takes {mine}: {mineTaken} SDP past its SP.",
+        "RamPlow": "{target} takes {theirs} ({formula}): {theirsTaken} SDP past its SP. {name}'s Combat Plow takes it: no damage, no Whiplash.",
+        "DropsBack": "{name} loses ground: back 1 square.",
+        "LoseControl": "{name}'s driver Loses Control: no more Maneuvers and no Positioning this Round. GM: it's yours to move, and anything it hits counts as ramming.",
+        "ManeuverOk": "{name}: {maneuver}",
+        "ManeuverFail": "{name} fails: {maneuver}",
+        "BackButton": "Back 1 square",
+        "HitButton": "Hits something",
+        "SpinButton": "Spins out: out of the chase",
+        "Hit": "{name} hits something",
+        "HitText": "It counts as ramming: {rolled} ({formula}), {taken} SDP past its SP. Everyone aboard suffers Whiplash.",
+        "Leap": "{name} leaps to {target}",
+        "LeapText": "From {from}, {distance} m/yds ({edge}); their MOVE covers {reach}.",
+        "LeapNear": "the near end of the range band: their driver Pulled in Close",
+        "LeapFarEnd": "the far end of the range band",
+        "LeapWheel": "No one is left at {from}'s wheel unless someone slides in.",
+        "Help": {
+          "position": "{name} shouts directions to {vehicle}'s driver",
+          "maneuver": "{name} watches the road for {vehicle}'s driver"
+        },
+        "HelpText": "{skill}: {total}. A Complementary Check: if it's good enough, the driver's next Check of that kind is at +1.",
+        "HelpButton": "Give the +1",
+        "Seat": "{name} moves to {vehicle}'s {seat}",
+        "SeatText": "A Move Action."
+      },
+      "Error": {
+        "GmOnly": "Only the GM starts a chase.",
+        "TwoVehicles": "A chase needs at least two vehicle tokens (select them, or have them on the scene).",
+        "NoCombat": "A chase runs in an encounter: start one first.",
+        "NotInChase": "That vehicle isn't in a chase.",
+        "NoDriver": "No one is at the wheel of {name}.",
+        "NotDriver": "{name} isn't yours to drive.",
+        "Positioned": "{name} has already positioned this Round.",
+        "Forced": "{name} has no say this Round: it drops back a square.",
+        "CantMoveUp": "{name} can't move forward (a quickhack has its engine).",
+        "MustMoveUp": "{name} is stuck at full throttle: it can only try to move up.",
+        "NoObstacle": "There's no obstacle to get past.",
+        "NotYours": "That character isn't yours.",
+        "NotPassenger": "Only a passenger aboard can help the driver.",
+        "Overridden": "A Netrunner is driving {name}: there's no one to help.",
+        "NotAboard": "Only someone aboard a vehicle in the chase can leap from it.",
+        "LeapFar": "{name} is {distance} m/yds away, and their MOVE covers {reach}.",
+        "LeapLost": "{name} is out of range.",
+        "Block": {
+          "unknown": "No such Maneuver.",
+          "locked": "{name}'s steering is locked.",
+          "stalled": "{name}'s engine won't answer: no NOS.",
+          "needs": "{name} has no NOS fitted.",
+          "empty": "{name}'s NOS tanks are spent for the day.",
+          "wild": "{name} is out of control this Round.",
+          "target": "Pick another vehicle in the chase.",
+          "far": "The target has to be 1 square away."
+        },
+        "NotYourGun": "That gun isn't mounted on your seat.",
+        "SeatFull": "That seat is taken."
+      },
+      "Scene": {
+        "Here": "▼",
+        "Band": "{min}–{max} m",
+        "Gone": "out of range"
+      },
+      "Menu": {
+        "Idle": "No chase is running. Put the vehicles on the road, the pursuers behind (to the left), five squares back for every range band of head start. Select them ({n} selected; with none, every vehicle on the scene) and start.",
+        "Running": "The chase is on. Drag a vehicle along the road to move it a square; up and down is free. {n} vehicle tokens selected.",
+        "start": "Start the chase",
+        "add": "Add the selected vehicles",
+        "obstacle": "Obstacle DV{dv}",
+        "endRound": "Position now",
+        "stopped": "Selected: stopped, out of the chase",
+        "crash": "Selected: crashed, out of the chase",
+        "refill": "Selected: NOS tanks full",
+        "end": "End the chase"
+      }
+    },
+    "ChaseMap": {
+      "Made": "{name} is in the Scenes sidebar. The road runs past by itself; set its speed with the Chase Highway: road speed macro.",
+      "NoScroll": "The chase scene is made, but the Tile Scroll module isn't active, so the road stands still. Switch Tile Scroll on and reload.",
+      "NotChase": "This scene has no chase road on it.",
+      "Speed": {
+        "Title": "Road speed",
+        "Hint": "How fast does the road run past the vehicles?",
+        "stopped": "Stopped",
+        "cruising": "Cruising",
+        "chase": "Chase",
+        "flatOut": "Flat out"
+      }
+    },
     "Hack": {
       "Kicker": "Quickhacking",
       "Rounds": "{n} Rounds",
@@ -2613,7 +2624,14 @@
         "JackIn": "Jack In",
         "Ghost": "Ghost Jack In",
         "Breach": "Breach",
-        "StayGhosted": "Stay Ghosted"
+        "StayGhosted": "Stay Ghosted",
+        "ResistWill": "WILL against the Jack In",
+        "ResistInterface": "Interface against the Ghost",
+        "Counterhack": "Counterhack Protocol",
+        "CounterhackHold": "Interface against the Counterhack",
+        "Gridlock": "Interface against Gridlock ICE",
+        "HoldOn": "Interface against being thrown out",
+        "Damage": "{hack}: damage"
       },
       "Hud": {
         "JackIn": "Jack In",
@@ -2686,14 +2704,18 @@
         "Hit": "{name} runs {hack} on {target}",
         "Miss": "{hack} doesn't take on {target}",
         "Gains": "{target}: {condition}.",
-        "Damage": "{amount} straight to HP ({formula}; no armor).",
-        "Defender": "Self-ICE: Defender took {n} off (its uses this hour aren't counted here).",
+        "Damage": "Damage: {formula}, straight to HP (no armor). Roll it from the button; the damage card applies it.",
+        "DamageButton": "Roll damage ({formula})",
+        "DefenderMod": "Self-ICE: Defender",
+        "RerollDue": "The Byteforce rolls its lowest damage die again.",
+        "SpikeName": "Neuro-Spike",
+        "Defender": "Self-ICE: Defender takes {n} off the damage roll (its uses this hour aren't counted here).",
         "ByHand": "Its effect is the GM's to apply.",
         "Shielded": "{target}'s {item} stops it: no effect.",
         "Hardware": "Bonuses: {list}.",
         "Parked": "Parked, with no one at the wheel: no roll, and no one to notice.",
         "Reroll": "The Byteforce rolls its lowest die again: {was} becomes {now}.",
-        "DroneShort": "A drone: {amount} straight to it ({formula}).",
+        "DroneShort": "A drone: it shorts for {formula} instead.",
         "Driver": "At the wheel: {name}.",
         "Watchdog": "Their Polska Watchdog: +{n}.",
         "Fried": "The {suite} runs hot on a near miss: {amount} to the Netrunner's HP.",
@@ -2725,7 +2747,7 @@
         "TraceBack": "{target}'s {item}: they know where the Netrunner is, and can Jack In back without line of sight for 3 Rounds.",
         "PsychosisAfter": "When it ends (3 Rounds), they take 2d6 Humanity Loss, rolled then.",
         "PsychosisOver": "Cyberpsychosis has run its course: 2d6 Humanity Loss. At EMP 0 they don't stop.",
-        "Crash": "Their speedware was running ({chrome}): it stops, and the crash is {amount} to HP.",
+        "Crash": "Their speedware was running ({chrome}): it stops, and the crash adds 1d6.",
         "Poisoned": "A Program on their deck is destroyed: {program} (the GM removes it).",
         "NothingToPoison": "No Program found on their deck to destroy.",
         "NeedsMissing": "Needs: {needs}. None found on {target}: without it the quickhack fails (GM's call).",

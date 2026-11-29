@@ -1,5 +1,6 @@
 /**
- * Hot Pursuit: the Chase Grid (2070 Core Rules ch.11), pure (tests import it).
+ * Hot Pursuit: chases (2070 Core Rules ch.11), pure (tests import it). The chase is played on the
+ * scene: the vehicles' tokens stand a band of map squares apart for every chase square between them.
  *
  * A chase is a line of squares. A vehicle's square is a whole number; a higher one is further
  * forward (toward the front of the chase). The gap between two vehicles, in squares, is the range
@@ -354,15 +355,62 @@ export function create(id, vehicles = []) {
 /** A vehicle joining a chase. */
 export const blank = (square = 0) => ({ square: Math.trunc(Number(square) || 0), out: null, pos: null, pit: false, close: false, wild: false, nos: false, help: { position: 0, maneuver: 0 } });
 
+/* ---------------------------------------- */
+/*  The chase on the scene                  */
+/* ---------------------------------------- */
+
+/** Map squares a chase square takes up along the road, and the room kept clear at the back of the map. */
+export const BAND = 5;
+export const MARGIN = 2;
+
 /**
- * The grid as drawn: every square from the last vehicle to the first (a square of slack either
- * end), the front of the chase first, each with the ids in it.
+ * How wide a band can be drawn so the whole chase fits the map: BAND, or less when the vehicles
+ * are strung out further than the map is long (never under 1).
+ * @param {object} o - { span: chase squares from the last vehicle to the first, width: the map's width in squares, room: squares the biggest token takes }
  */
-export function squares(chase) {
-  const list = active(chase);
-  if (!list.length) return [];
-  const at = list.map(([, v]) => v.square);
-  const out = [];
-  for (let s = Math.max(...at) + 1; s >= Math.min(...at) - 1; s--) out.push({ square: s, ids: list.filter(([, v]) => v.square === s).map(([id]) => id) });
-  return out;
+export function bandWidth({ span = 0, width = 0, room = 2, band = BAND, margin = MARGIN } = {}) {
+  if (!(span > 0) || !(width > 0)) return band;
+  return Math.max(1, Math.min(band, Math.floor((width - margin * 2 - room) / span)));
+}
+
+/**
+ * Where each vehicle still in the chase stands along the road: its column on the map, in squares
+ * from the left edge. The last vehicle stands at the margin, and the road runs toward the right,
+ * so the pack stays on the map however far the chase goes.
+ * @returns {{ band: number, back: number, cols: Record<string, number> }}
+ */
+export function columns(chase, { width = 0, room = 2, band = BAND, margin = MARGIN } = {}) {
+  const live = active(chase);
+  if (!live.length) return { band, back: 0, cols: {} };
+  const at = live.map(([, v]) => v.square);
+  const back = Math.min(...at);
+  const w = bandWidth({ span: Math.max(...at) - back, width, room, band, margin });
+  return { band: w, back, cols: Object.fromEntries(live.map(([id, v]) => [id, margin + (v.square - back) * w])) };
+}
+
+/** The chase square a column on the map stands for, by the layout the chase has now. */
+export function squareAt(col, chase, opts = {}) {
+  const { band, back } = columns(chase, opts);
+  return back + Math.round(((Number(col) || 0) - (opts.margin ?? MARGIN)) / band);
+}
+
+/**
+ * The squares a chase starts with, read off where the GM put the tokens: the one furthest back
+ * is square 0, and every BAND map squares ahead of it is a chase square.
+ * @param {Record<string, number>} cols - { <token id>: its column on the map }
+ */
+export function squaresFrom(cols = {}, band = BAND) {
+  const ids = Object.keys(cols);
+  if (!ids.length) return {};
+  const back = Math.min(...ids.map((id) => Number(cols[id]) || 0));
+  return Object.fromEntries(ids.map((id) => [id, Math.round(((Number(cols[id]) || 0) - back) / band)]));
+}
+
+/**
+ * What a seat lets its occupant do in a chase (MMuton's vehicle sheet): "drive" (the first seat
+ * with someone in it), "gun" (a seat that controls mounted weapons) or "ride".
+ */
+export function seatRole(position, { driving = false } = {}) {
+  if (driving) return "drive";
+  return position?.canControlWeapons ? "gun" : "ride";
 }

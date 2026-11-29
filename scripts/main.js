@@ -46,6 +46,8 @@ import { Hold } from "./combat/hold.js";
 import { Blood } from "./blood/blood.js";
 import { Awareness } from "./awareness/awareness.js";
 import { Hub } from "./hub/hub.js";
+import { Chase } from "./chase/chase.js";
+import { ChaseMap, SPEEDS } from "./maps/chase-map.js";
 import { Roller } from "./roller/roller.js";
 import { EncounterMode } from "./combat/mode.js";
 import { NeonFX } from "./neonfx/neonfx.js";
@@ -53,7 +55,6 @@ import { Landing } from "./neonfx/landing.js";
 import { Arsenal } from "./arsenal/arsenal.js";
 import { Hack } from "./hack/hack.js";
 import { Alert } from "./stealth/alert.js";
-import { Chase } from "./chase/chase.js";
 import { HackFx } from "./hack/fx.js";
 import { Cover } from "./cover/cover.js";
 import { AA } from "./arsenal/aa.js";
@@ -170,10 +171,16 @@ const api = {
     /** GM: bring the enemies' Awareness conditions in step with the Ladder. */
     sync: (combat = game.combat) => Alert.syncConditions(combat)
   },
-  /** Hot Pursuit (2070 ch.11): a chase between vehicle tokens on the Chase Grid. */
+  /** Hot Pursuit (2070 ch.11): a chase between vehicle tokens, played on the scene. */
   chase: {
-    /** Open the Chase Grid window. */
-    open: () => Chase.open(),
+    /** GM: the chase menu (start, add, obstacle, position now, take out, end). */
+    menu: () => Chase.menu(),
+    /** Whose Turn it is when they're aboard a vehicle in the chase: { actor, info, seat, role, label }, or null. */
+    turn: (combat) => Chase.turn(combat),
+    /** Fire a gun mounted on your seat: mode "attack", "autofire", "suppressive" or "damage". */
+    fire: (actor, tokenId, itemId, mode, options) => Chase.fire(actor, tokenId, itemId, mode, options),
+    /** Change seats in your vehicle (a Move Action). */
+    changeSeat: (actor, tokenId, seatId, options) => Chase.changeSeat(actor, tokenId, seatId, options),
     /** The chase on a combat (default: the one being viewed): { id, round, vehicles: { <token id>: { square, out, pos, pit, close, wild, nos, help } }, obstacle, ended }, or null. */
     state: (combat = game.combat) => Chase.of(combat),
     /** GM: start one between vehicle tokens (default: the selected ones, else every vehicle on the scene); options.squares: { <token id>: square }. */
@@ -332,6 +339,16 @@ const api = {
     blocked: (actor) => Phone.blocked(actor),
     /** Play the "No signal" screen (players see it on entering a dead zone). */
     noSignal: () => NoSignal.play()
+  },
+  /** The chase map: an endless stretch of highway, run past the tokens by Tile Scroll. */
+  chaseMap: {
+    /** GM: create the scene. options: { name, speed }. */
+    create: (options) => ChaseMap.create(options),
+    /** GM: how fast the road runs on a chase scene: a number, or "stopped", "cruising", "chase", "flatOut". */
+    speed: (speed, scene) => ChaseMap.speed(speed, scene),
+    /** GM: ask for the speed in a dialog. */
+    pickSpeed: (scene) => ChaseMap.pickSpeed(scene),
+    speeds: SPEEDS
   },
   /** The City & NCART hub: Night City 2070. */
   hub: {
@@ -497,7 +514,6 @@ Hooks.once("init", () => {
     `${TEMPLATE_PATH}/settings-menu.hbs`,
     `${TEMPLATE_PATH}/stakes.hbs`,
     `${TEMPLATE_PATH}/awareness.hbs`,
-    `${TEMPLATE_PATH}/chase.hbs`,
     `${TEMPLATE_PATH}/hub.hbs`,
     `${TEMPLATE_PATH}/hub-panel.hbs`,
     `${TEMPLATE_PATH}/hub-route.hbs`,

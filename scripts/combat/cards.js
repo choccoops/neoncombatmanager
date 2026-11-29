@@ -86,8 +86,8 @@ export const Cards = {
    * Damage from a hazard: applied now ("auto") or offered to the GM with an Apply button ("card").
    * @param {object} hit - { amount, roll, armor, reason, condition }
    */
-  async damage(actor, { amount, roll = null, armor = false, reason = "", condition = null }) {
-    const mode = Settings.get("hazardDamage");
+  async damage(actor, { amount, roll = null, armor = false, reason = "", condition = null, button = false }) {
+    const mode = button ? "card" : Settings.get("hazardDamage");
     if (mode === "off" || !amount) return null;
     const c = condition ? Registry.get(condition) : null;
     const rolled = roll ? ` <span class="ncm-roll">(${esc(roll.formula)} = ${roll.total})</span>` : "";

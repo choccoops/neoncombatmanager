@@ -162,10 +162,30 @@ test("Chase Maneuvers: DVs, who they need, what they do", () => {
   assert.equal(Rules.shift(chase, "c", -2).vehicles.c.square, 2);
 });
 
-test("the grid as drawn: the front first, a square of slack either end", () => {
+test("the chase on the map: a band of squares for every chase square, and it always fits", () => {
   const chase = Rules.create("c1", [{ id: "a", square: 0 }, { id: "b", square: 2 }, { id: "c", square: 2 }]);
-  assert.deepEqual(Rules.squares(chase).map((s) => [s.square, s.ids]), [[3, []], [2, ["b", "c"]], [1, []], [0, ["a"]], [-1, []]]);
-  assert.deepEqual(Rules.squares(Rules.create("c2", [])), []);
+  // The last vehicle stands at the margin; five map squares ahead for each chase square.
+  assert.deepEqual(Rules.columns(chase, { width: 64 }), { band: 5, back: 0, cols: { a: 2, b: 12, c: 12 } });
+  // Everyone moved up: the pack is still at the back of the map (the road is what moves).
+  const on = structuredClone(chase);
+  for (const v of Object.values(on.vehicles)) v.square += 7;
+  assert.deepEqual(Rules.columns(on, { width: 64 }).cols, { a: 2, b: 12, c: 12 });
+  // Strung out further than the map is long: the bands draw narrower, never under a square.
+  const far = Rules.create("c2", [{ id: "a", square: 0 }, { id: "b", square: 8 }]);
+  assert.deepEqual(Rules.columns(far, { width: 30, room: 2 }), { band: 3, back: 0, cols: { a: 2, b: 26 } });
+  assert.equal(Rules.bandWidth({ span: 8, width: 6 }), 1);
+  // A vehicle out of the chase isn't placed.
+  on.vehicles.b.out = "crash";
+  assert.deepEqual(Object.keys(Rules.columns(on, { width: 64 }).cols), ["a", "c"]);
+  assert.deepEqual(Rules.columns(Rules.create("c3", [])).cols, {});
+  // Reading it back: where the GM dragged a token, and where they stood when it started.
+  assert.equal(Rules.squareAt(12, chase, { width: 64 }), 2);
+  assert.equal(Rules.squareAt(8, chase, { width: 64 }), 1);
+  assert.equal(Rules.squareAt(-4, chase, { width: 64 }), -1, "behind the last one");
+  assert.deepEqual(Rules.squaresFrom({ a: 10, b: 26, c: 3 }), { a: 1, b: 5, c: 0 });
+  assert.deepEqual(Rules.squaresFrom({}), {});
+  // What a seat lets you do.
+  assert.deepEqual([Rules.seatRole({ canControlWeapons: true }, { driving: true }), Rules.seatRole({ canControlWeapons: true }), Rules.seatRole({}), Rules.seatRole(null)], ["drive", "gun", "ride", "ride"]);
 });
 
 /* ---------------------------------------- */
@@ -244,6 +264,7 @@ const { Registry } = await import("../scripts/conditions/registry.js");
 const { Conditions } = await import("../scripts/conditions/engine.js");
 const { CPR } = await import("../scripts/cpr.js");
 const { Chase } = await import("../scripts/chase/chase.js");
+const { ChaseScene } = await import("../scripts/chase/scene.js");
 const { Cards } = await import("../scripts/combat/cards.js");
 const { catalog } = await import("../scripts/hud/catalog.js");
 const { Run } = await import("../scripts/hud/run.js");
@@ -400,7 +421,7 @@ test("the Round waits for drivers who haven't chosen; the GM can stop waiting", 
   assert.equal(Chase.of(combat).pending, true);
   assert.equal(Chase.of(combat).round, 1);
   assert.match(lastCard().content, /Still to choose: MaiMai/);
-  assert.equal(Chase.context(combat).rows.find((r) => r.id === car.token.id).waiting, true);
+  assert.ok(ChaseScene.status(Chase.info(car.token.id), Chase.of(combat)).includes("Hasn't positioned"), "said under its token");
   // the last choice in settles it
   await Chase.position(car.token.id, "slow");
   await settle();
@@ -490,7 +511,7 @@ test("Chase Maneuvers: NOS, PIT, Pull Ahead, Ramming, Pull in Close", async () =
   assert.equal(await Chase.maneuver(car.token.id, "nos"), null);
   assert.match(notes.at(-1)[1], /spent for the day/);
   assert.ok(!Chase.options(Chase.info(car.token.id), Chase.of(combat)).maneuvers.some((m) => m.key === "nos"));
-  assert.match(Chase.context(combat).rows.find((r) => r.id === car.token.id).nos, /NOS 0\/1/);
+  assert.ok(ChaseScene.status(Chase.info(car.token.id), Chase.of(combat)).includes("NOS 0/1"));
   // a day on, it has refilled itself; or the GM says it's full
   game.time.worldTime += 86400;
   assert.equal(Chase.info(car.token.id).tanksLeft, 1);
@@ -633,7 +654,7 @@ test("the Action HUD: the wheel positions and Maneuvers, the other seat helps", 
   const { doc, lattice, bike, car, combat } = await pursuit();
   await Chase.shift(car.token.id, 2, combat);
   const mine = catalog(doc, { combat }).turn.filter((e) => e.key.startsWith("chase:"));
-  assert.deepEqual(mine.map((e) => e.key), ["chase:position", "chase:maneuver", "chase:leap", "chase:open"]);
+  assert.deepEqual(mine.map((e) => e.key), ["chase:position", "chase:maneuver", "chase:leap", "chase:menu"]);
   assert.match(mine[1].buttons[1].label, /NOS \(DV13, 1 of 1 tanks\)/);
   assert.deepEqual(mine[0].buttons.map((b) => b.key), ["up", "keep", "slow"].map((k) => `chase:pos:${car.token.id}:${k}`));
   assert.equal(mine[0].sub, "DV17");
@@ -671,7 +692,7 @@ test("leaps between vehicles: within MOVE, off the far end or the near one", asy
   totals.push(14);
   await Chase.maneuver(car.token.id, "close");
   assert.deepEqual(Chase.leaps(lattice, Chase.of(combat)).map((l) => [l.to.name, l.distance]), [["Kusanagi", 7]]);
-  assert.deepEqual(Chase.context(combat).rows.find((r) => r.id === car.token.id).leapers.map((l) => l.label), ["Doc Mags to Kusanagi (7 m/yds)", "Lattice to Kusanagi (7 m/yds)"]);
+  assert.deepEqual(Chase.leaps(Chase.info(car.token.id).driver, Chase.of(combat)).map((l) => l.distance), [7], "the driver could go too");
   await Run.action(lattice, `chase:leap:${car.token.id}:${bike.token.id}`);
   assert.match(lastCard().content, /Lattice leaps to Kusanagi/);
   assert.match(lastCard().content, /7 m\/yds \(the near end of the range band/);
@@ -703,7 +724,7 @@ test("System Override: the Netrunner drives, Interface in place of the control S
   makeToken(runner);
   const info = Chase.info(car.token.id);
   assert.deepEqual([info.driver, info.seat, info.skill, info.override.rank], [runner, doc, "Interface", 6]);
-  assert.match(Chase.context(combat).rows.find((r) => r.id === car.token.id).driver, /Sp1der \(System Override\)/);
+  assert.deepEqual([Chase.info(car.token.id).driver.name, !!Chase.info(car.token.id).override], ["Sp1der", true]);
   // the wheel is the Netrunner's on the HUD, not Doc's, and no one aboard helps
   assert.ok(catalog(runner, { combat }).turn.some((e) => e.key === "chase:position"));
   assert.ok(!catalog(doc, { combat }).turn.some((e) => e.key === "chase:position" || e.key === "chase:help"));
@@ -759,28 +780,156 @@ test("a player drives only what's theirs, and the GM's cards' buttons are the GM
   assert.equal(await Chase.end(combat), null);
   assert.equal(await Chase.click({}, { dataset: { ncmAction: "chase-back", vehicle: car.token.id } }), null);
   assert.equal(square(combat, car.token), 0);
-  assert.equal(Chase.context(combat).rows.find((r) => r.id === bike.token.id).position.length, 0);
+  assert.equal(Chase.mayDrive(Chase.info(bike.token.id)), false);
 });
 
-test("the window's context, its template and the card button's route", async () => {
+test("on the scene: the tokens stand where the chase says, and the GM drags one to move it", async () => {
   const { bike, car, combat } = await pursuit();
-  await Conditions.add("vhSteeringLock", bike.actor);
-  car.actor.system.derivedStats.hp.value = 20;
-  const ctx = Chase.context(combat);
-  assert.deepEqual(ctx.squares.map((s) => s.vehicles.map((v) => v.name)), [[], ["Kusanagi"], [], [], ["MaiMai"], []]);
-  const row = ctx.rows.find((r) => r.id === car.token.id);
-  assert.deepEqual([row.driver, row.speed, row.dv, row.damaged], ["Doc Mags", 15, 21, true]);
-  assert.deepEqual(row.gaps.map((g) => [g.name, g.text, g.ahead]), [["Kusanagi", "3 sq. (13–25 m/yds)", true]]);
-  assert.deepEqual(ctx.rows.find((r) => r.id === bike.token.id).hacks.map((h) => h.name), ["Steering Lock (hack)"]);
-  assert.deepEqual(row.helpers.map((h) => h.name), ["Lattice"]);
-  const html = await foundry.applications.handlebars.renderTemplate(`modules/${M}/templates/chase.hbs`, ctx);
-  assert.match(html, /data-vehicle="vt\d+"/);
-  assert.match(html, /data-action="position" data-intent="up"/);
-  assert.match(html, /Steering Lock \(hack\)/);
-  assert.match(await foundry.applications.handlebars.renderTemplate(`modules/${M}/templates/chase.hbs`, Chase.context(null)), /No chase is running/);
+  // A map 64 squares long, 100 px a square; the tokens anywhere on it.
+  const moved = [];
+  canvas.dimensions = { size: 100, sceneWidth: 6400, sceneHeight: 1800, sceneX: 0, sceneY: 0 };
+  canvas.scene.updateEmbeddedDocuments = async (type, updates, options) => {
+    moved.push({ updates, options });
+    for (const u of updates) Object.assign(tokens.find((t) => t.id === u._id).document, { x: u.x });
+  };
+  Object.assign(bike.token.document, { id: bike.token.id, x: 3000, y: 400, width: 1 });
+  Object.assign(car.token.document, { id: car.token.id, x: 900, y: 900, width: 2 });
+  assert.equal(await ChaseScene.layout(combat), 2);
+  // The car is last: at the margin. The bike is 3 squares ahead: 15 map squares on.
+  assert.deepEqual([car.token.document.x, bike.token.document.x], [200, 1700]);
+  assert.equal(moved[0].options.ncmChase, true);
+  assert.equal(car.token.document.y, 900, "its lane is left alone");
+  assert.equal(await ChaseScene.layout(combat), 0, "already there");
 
-  // a card's button goes through the cards' dispatcher
-  await Conditions.remove(["vhSteeringLock"], bike.actor);
+  // The chase moves: the tokens follow.
+  await Chase.shift(car.token.id, 2, combat);
+  assert.deepEqual([car.token.document.x, bike.token.document.x], [200, 700]);
+
+  // The GM drags the bike four map squares further on: that's about a chase square, and it snaps to it.
+  bike.token.document.x = 1150;
+  await ChaseScene.onTokenMoved(bike.token.document, { x: 1150 }, {});
+  assert.equal(square(combat, bike.token), 4);
+  assert.equal(bike.token.document.x, 1200);
+  // Our own slide isn't read back as a drag, and a move up or down the road is free.
+  assert.equal(await ChaseScene.onTokenMoved(bike.token.document, { x: 2000 }, { ncmChase: true }), null);
+  assert.equal(await ChaseScene.onTokenMoved(bike.token.document, { y: 100 }, {}), null);
+  asGM(false);
+  assert.equal(await ChaseScene.onTokenMoved(bike.token.document, { x: 2000 }, {}), null, "a player's drag doesn't move the chase");
+  asGM(true);
+
+  // A chase started with no squares given reads them off the road.
+  Object.assign(bike.token.document, { x: 2700 });
+  Object.assign(car.token.document, { x: 200 });
+  assert.deepEqual(ChaseScene.squaresFor([bike.token, car.token]), { [bike.token.id]: 5, [car.token.id]: 0 });
+  delete canvas.dimensions;
+  delete canvas.scene.updateEmbeddedDocuments;
+});
+
+test("whose Turn it is: their vehicle, their seat, and what the seat gives them", async () => {
+  const { doc, lattice, claw, bike, car, combat } = await pursuit();
+  const seats = car.actor.flags[VAS].positions;
+  Object.assign(seats[0], { name: "Driver's Seat", canControlWeapons: true, maxOccupants: 1 });
+  Object.assign(seats[1], { name: "Passenger Seat", canControlWeapons: false, maxOccupants: 1 });
+  seats.push({ id: "s2", order: 2, name: "Gunner", canControlWeapons: true, maxOccupants: 1, skills: "Heavy Weapons", occupants: [] });
+  const fired = [];
+  car.actor.items.set("mg", { id: "mg", name: "Onboard Machine Gun", type: "weapon", img: "mg.svg", flags: { [VAS]: { mountedPosition: "s2" } }, system: { fireModes: { autoFire: 4, suppressiveFire: true } }, createRoll: (kind, who) => (fired.push([kind, who.name]), null) });
+
+  // The Turn tag: the combatant, and where they sit.
+  const turnOf = (actor) => {
+    const cb = [...combat.combatants.values()].find((c) => (c.actor ?? game.actors.get(c.actorId)) === actor);
+    cb.actor ??= actor;
+    combat.turn = combat.turns.indexOf(cb);
+    return Chase.turn(combat);
+  };
+  combat.round = Math.max(1, combat.round);
+  assert.deepEqual([turnOf(doc).label, turnOf(doc).role, turnOf(doc).info.id], ["Doc Mags · Driver's Seat", "drive", car.token.id]);
+  assert.deepEqual([turnOf(lattice).label, turnOf(lattice).role], ["Lattice · Passenger Seat", "ride"]);
+  assert.equal(turnOf(claw).info.id, bike.token.id);
+
+  // Picking the vehicle's token gives the HUD of whoever's Turn it is aboard it; otherwise the driver's.
+  turnOf(lattice);
+  assert.equal(Chase.rider(car.token, combat), lattice);
+  turnOf(claw);
+  assert.equal(Chase.rider(car.token, combat), doc);
+  assert.equal(Chase.rider({ id: "nobody" }, combat), null);
+  assert.equal(Chase.rideToken(lattice, combat), car.token);
+  assert.equal(Chase.rideToken(car.actor, combat), null, "a vehicle rides nothing");
+
+  // A passenger: help the driver, and the free Gunner seat to move to. No gun yet.
+  const keys = (actor) => catalog(actor, { combat }).turn.filter((e) => e.key.startsWith("chase:")).map((e) => e.key);
+  assert.deepEqual(keys(lattice), ["chase:help", "chase:seat", "chase:menu"]);
+  assert.deepEqual(catalog(lattice, { combat }).turn.find((e) => e.key === "chase:seat").buttons.map((b) => [b.key, b.label]), [[`chase:seat:${car.token.id}:s2`, "To: Gunner"]]);
+  await Run.action(lattice, `chase:seat:${car.token.id}:s2`);
+  assert.match(lastCard().content, /Lattice moves to MaiMai's Gunner/);
+  assert.equal(Chase.seatOf(car.actor, lattice).id, "s2");
+  assert.equal(turnOf(lattice).role, "gun");
+
+  // In the Gunner's seat: the mounted gun, fired with her own Skill.
+  const gun = catalog(lattice, { combat }).turn.find((e) => e.key === "chase:gun:mg");
+  assert.deepEqual([gun.label, gun.sub], ["Onboard Machine Gun", "mounted on MaiMai"]);
+  assert.deepEqual(gun.buttons.map((b) => b.key.split(":").pop()), ["attack", "autofire", "suppressive", "damage"]);
+  await Run.action(lattice, `chase:fire:${car.token.id}:mg:autofire`);
+  await Run.action(lattice, `chase:fire:${car.token.id}:mg:damage`);
+  assert.deepEqual(fired, [["autofire", "Lattice"], ["damage", "Lattice"]]);
+  // It isn't the driver's to fire, and a full seat can't be taken.
+  assert.equal(await Chase.fire(doc, car.token.id, "mg"), null);
+  assert.equal(await Chase.changeSeat(doc, car.token.id, "s2"), null);
+  assert.ok(!keys(doc).includes("chase:gun:mg"));
+
+  // The driver slides over: no one's at the wheel.
+  await Chase.changeSeat(doc, car.token.id, "s1");
+  assert.equal(Chase.seatOf(car.actor, doc).id, "s1");
+  assert.match(lastCard().content, /No one is left at MaiMai's wheel/);
+});
+
+test("drawn on the map: range bands from whoever's Turn it is, each vehicle's Round, the Turn tag", async () => {
+  const { lattice, bike, car, combat } = await pursuit();
+  car.actor.flags[VAS].positions[1].name = "Passenger Seat";
+  const made = [];
+  class Node {
+    constructor(...a) { this.args = a; this.children = []; this.anchor = { set() {} }; this.position = { set: (x, y) => Object.assign(this, { x, y }) }; made.push(this); }
+    addChild(c) { this.children.push(c); return c; }
+    destroy() { this.gone = true; }
+    lineStyle() { return this; }
+    moveTo() { return this; }
+    lineTo() { return this; }
+    drawRoundedRect(...r) { this.rect = r; return this; }
+  }
+  globalThis.PIXI = { Container: Node, Graphics: Node, Text: Node };
+  canvas.ready = true;
+  canvas.interface = new Node();
+  canvas.dimensions = { size: 100, sceneWidth: 6400, sceneHeight: 1800, sceneX: 0, sceneY: 0 };
+  Object.assign(bike.token, { w: 100, h: 100 });
+  Object.assign(car.token, { w: 200, h: 200 });
+  Object.assign(bike.token.document, { id: bike.token.id, x: 1700, y: 400 });
+  Object.assign(car.token.document, { id: car.token.id, x: 200, y: 900 });
+  const cb = [...combat.combatants.values()].find((c) => (c.actor ?? game.actors.get(c.actorId)) === lattice);
+  cb.actor ??= lattice;
+  combat.turn = combat.turns.indexOf(cb);
+  combat.round = Math.max(1, combat.round);
+  made.length = 0;
+  ChaseScene.draw();
+  const texts = made.filter((n) => typeof n.args[0] === "string").map((n) => n.args[0]);
+  assert.ok(texts.includes("▶ Lattice · Passenger Seat"), "the Turn tag, over her vehicle");
+  assert.ok(texts.includes("13–25 m"), "the bike's band, measured from the car");
+  assert.ok(texts.includes("▼"), "the car's own band");
+  assert.ok(texts.some((t) => /NOS 1\/1/.test(t)), "the car's tanks under it");
+  assert.ok(made.some((n) => n.rect && n.rect[0] === 194), "a frame round the vehicle whose Turn it is");
+  assert.equal(Chase.rideLabel(lattice, combat), "MaiMai · Passenger Seat");
+  assert.equal(Chase.rideLabel(car.actor, combat), null);
+  // No chase: the drawing is taken away.
+  const layer = canvas.interface.ncmChase;
+  await Chase.end(combat);
+  ChaseScene.draw();
+  assert.ok(layer.gone && !canvas.interface.ncmChase);
+  delete globalThis.PIXI;
+  delete canvas.interface;
+  delete canvas.dimensions;
+  canvas.ready = false;
+});
+
+test("a card's button goes through the cards' dispatcher", async () => {
+  const { car, combat } = await pursuit();
   totals.push(3);
   await Chase.maneuver(car.token.id, "close");
   await Cards._click(lastCard(), { dataset: { ncmAction: "chase-back", vehicle: car.token.id, actor: Chase.info(car.token.id).driver.uuid } }, null);

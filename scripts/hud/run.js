@@ -130,7 +130,7 @@ export const Run = {
         return Hack.run(actor, rest, { event, token });
       }
       case "chase":
-        // Hot Pursuit: Positioning, a Chase Maneuver, a passenger's help, the Chase Grid window.
+        // Hot Pursuit: Positioning, a Chase Maneuver, a mounted gun, a passenger's help, another seat, a leap.
         return (await import("../chase/chase.js")).Chase.run(actor, rest, { event });
       case "stat":
         return this.roll(actor, null, () => actor.createRoll("stat", id), { event, token });
