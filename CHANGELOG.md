@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.69.0
+
+- **Four more theater of the mind maps** in the *Neon Combat Manager: Maps* compendium: **Night
+  Market, Rooftop, Nightclub** and **NCART Station**. That makes twelve backdrops, each a
+  full-screen picture with no grid.
+
 ## 1.68.0
 
 - **Theater of the mind maps.** The *Neon Combat Manager: Maps* compendium gets eight backdrops for

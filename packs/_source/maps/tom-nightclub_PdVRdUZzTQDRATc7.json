@@ -1,0 +1,46 @@
+{
+  "_id": "PdVRdUZzTQDRATc7",
+  "_key": "!scenes!PdVRdUZzTQDRATc7",
+  "name": "Nightclub",
+  "width": 1920,
+  "height": 1080,
+  "padding": 0,
+  "backgroundColor": "#07070b",
+  "background": {
+    "src": "modules/cpr-neon-combat-manager/assets/maps/tom/nightclub.webp"
+  },
+  "grid": {
+    "type": 0,
+    "size": 100,
+    "distance": 2,
+    "units": "m"
+  },
+  "tokenVision": false,
+  "fog": {
+    "exploration": false
+  },
+  "environment": {
+    "globalLight": {
+      "enabled": true
+    },
+    "darknessLevel": 0
+  },
+  "initial": {
+    "x": 960,
+    "y": 540,
+    "scale": 0.6
+  },
+  "thumb": "modules/cpr-neon-combat-manager/assets/maps/tom/nightclub-thumb.webp",
+  "navigation": false,
+  "folder": "jbheKJmdKWQf8sPo",
+  "sort": 1300,
+  "ownership": {
+    "default": 0
+  },
+  "flags": {
+    "cpr-neon-combat-manager": {
+      "map": "tom-nightclub",
+      "backdrop": true
+    }
+  }
+}
