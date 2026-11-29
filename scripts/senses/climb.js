@@ -461,7 +461,7 @@ export const Climb = {
       return { damage: 0 };
     }
     const roll = await Conditions.roll(plan.dice, actor);
-    body += `<p>${L(`${LANG}.Climb.Fall.Hurt`, { name, height: total, unit })}</p><p>${L(`${LANG}.Climb.Fall.Damage`, { dice: plan.dice, total: roll.total })}</p>`;
+    body += `<p>${L(`${LANG}.Climb.Fall.Hurt`, { name, height: total, unit })}</p><p>${L(`${LANG}.Climb.Fall.Damage`, { dice: Conditions.shown(plan.dice, roll), total: roll.total })}</p>`;
     const ids = { scene: doc.parent?.id, token: doc.id };
     // Death From Above: theirs to roll first; the damage waits on it.
     const under = target ? doc.parent?.tokens?.get(target) : null;

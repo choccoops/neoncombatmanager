@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.66.1
+
+- **Trap, turret and fall damage shows its dice.** The damage is still rolled and applied for you,
+  and the card now lists every die: "3d6 (4, 2, 5) = 11", where it said "3d6 = 11". The same goes
+  for a trap that slows, a turret's poison, damage at the start or end of a Turn (burning,
+  bleeding) and weather exposure.
+- **In a chase, an attack between two vehicles is at the range band's distance.** A chase square is
+  drawn as five map squares whatever its range, so the DV shown for a shot from one vehicle at
+  another went by how far apart the tokens stood (10 m a band), not by the band (13–25 m at three
+  squares, 401–800 m at eight). Neon Arsenal's DV now reads the band: its far end, or its near end
+  when either driver has Pulled in Close. Cyberpunk RED's own ruler still measures the map, so go
+  by the DV on the attack card and the bands marked on the road.
+
 ## 1.66.0
 
 - **Quickhacking shows its rolls, and the damage is yours to roll.** The cards used to state the

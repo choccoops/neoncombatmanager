@@ -179,9 +179,16 @@ globalThis.Roll = class Roll {
     this.formula = formula;
   }
   _do() {
+    this.dice = [];
     this.total = this.formula.replace(/(\d+)d(\d+)/g, (m, n, d) => {
       let sum = 0;
-      for (let i = 0; i < Number(n); i++) sum += dice.length ? dice.shift() : Math.ceil(Number(d) / 2);
+      const results = [];
+      for (let i = 0; i < Number(n); i++) {
+        const face = dice.length ? dice.shift() : Math.ceil(Number(d) / 2);
+        results.push({ result: face, active: true });
+        sum += face;
+      }
+      this.dice.push({ faces: Number(d), results });
       return String(sum);
     }).split(/(?=[+-])/).reduce((a, b) => a + Number(b), 0);
     return this;
