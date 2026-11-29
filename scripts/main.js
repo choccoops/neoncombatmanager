@@ -46,6 +46,7 @@ import { Hold } from "./combat/hold.js";
 import { Blood } from "./blood/blood.js";
 import { Awareness } from "./awareness/awareness.js";
 import { Hub } from "./hub/hub.js";
+import { ChaseMap, SPEEDS } from "./maps/chase-map.js";
 import { Roller } from "./roller/roller.js";
 import { EncounterMode } from "./combat/mode.js";
 import { NeonFX } from "./neonfx/neonfx.js";
@@ -294,6 +295,16 @@ const api = {
     blocked: (actor) => Phone.blocked(actor),
     /** Play the "No signal" screen (players see it on entering a dead zone). */
     noSignal: () => NoSignal.play()
+  },
+  /** The chase map: an endless stretch of highway, run past the tokens by Tile Scroll. */
+  chaseMap: {
+    /** GM: create the scene. options: { name, speed }. */
+    create: (options) => ChaseMap.create(options),
+    /** GM: how fast the road runs on a chase scene: a number, or "stopped", "cruising", "chase", "flatOut". */
+    speed: (speed, scene) => ChaseMap.speed(speed, scene),
+    /** GM: ask for the speed in a dialog. */
+    pickSpeed: (scene) => ChaseMap.pickSpeed(scene),
+    speeds: SPEEDS
   },
   /** The City & NCART hub: Night City 2070. */
   hub: {

@@ -2417,6 +2417,19 @@
       "MacroNoRun": "You can't run {name} yet: the GM gives you Limited ownership of it (and Use Script Macros).",
       "Run": "Run"
     },
+    "ChaseMap": {
+      "Made": "{name} is in the Scenes sidebar. The road runs past by itself; set its speed with the Chase Highway: road speed macro.",
+      "NoScroll": "The chase scene is made, but the Tile Scroll module isn't active, so the road stands still. Switch Tile Scroll on and reload.",
+      "NotChase": "This scene has no chase road on it.",
+      "Speed": {
+        "Title": "Road speed",
+        "Hint": "How fast does the road run past the vehicles?",
+        "stopped": "Stopped",
+        "cruising": "Cruising",
+        "chase": "Chase",
+        "flatOut": "Flat out"
+      }
+    },
     "Hack": {
       "Kicker": "Quickhacking",
       "Rounds": "{n} Rounds",

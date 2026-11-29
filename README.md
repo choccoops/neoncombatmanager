@@ -614,6 +614,14 @@ Quickhacks are the Programs Neon At Home's compendium ships, slotted in the deck
   shouldn't have started), vehicles, a Cybersuite's built-in quickhacks, Pathfinder bonuses, and
   how many times an hour Self-ICE: Defender has soaked.
 
+### The chase map
+
+*Neon Combat: Chase Highway (new scene)* (GM; `api.chaseMap.create()`) makes a scene of an elevated
+Night City highway whose road runs past under the tokens, using theripper93's
+[Tile Scroll](https://github.com/theripper93/tile-scroll) (optional: without it the road stands
+still). Vehicles face the right of the map. *Chase Highway: road speed* (`api.chaseMap.speed(...)`)
+sets how fast it runs: stopped, cruising, chase or flat out.
+
 Automated Animations isn't involved: it plays on a weapon's attack roll, and a quickhack isn't one,
 so the module draws every beat itself with Sequencer, timed from JB2A's clips (all of them in the
 free pack; Patreon adds colours). Without JB2A the module's own art plays; without Sequencer the

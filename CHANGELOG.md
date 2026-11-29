@@ -20,6 +20,13 @@
     applies it. Neuro-Spike's 3d6 works the same way after the driver's Resist roll.
   - Still applied for you: damage to the Netrunner from their own gear (Counter-ICE Feedback,
     Vehicle ICE, a hot Byteforce, an overclocked deck), since nobody at the table rolls it.
+- **A chase map: a Night City highway that never ends.** The macro *Neon Combat: Chase Highway (new
+  scene)* (or `api.chaseMap.create()`) makes a scene of an elevated six-lane highway at night, 128 by
+  36 m, whose road slides past under the tokens with theripper93's **Tile Scroll**, so the vehicles
+  hold their places while the city runs by. The picture's ends meet, so it loops for as long as the
+  chase lasts. *Chase Highway: road speed* (or `api.chaseMap.speed("stopped" | "cruising" | "chase" |
+  "flatOut")`) changes how fast it runs. Vehicles drive toward the right of the map. Without Tile
+  Scroll it is the same map standing still.
 - **The Chase Grid is removed.** In play the window was too busy and crowded with several vehicles.
   Its settings, Action HUD entries, `/chase`, the scene control and `api.chase` are gone. Chases go
   back to the table for now; they return played on the scene itself, with actions by seat.
