@@ -6,11 +6,13 @@
  * band for anything between them.
  *
  * A chase is { id, round, vehicles: { <token id>: vehicle }, obstacle, ended }, and a vehicle is
- * { square, out, pos, pit, close, help }:
+ * { square, out, pos, pit, close, wild, nos, help }:
  *   out   - why it's no longer in the chase ("lost", "crash", "stopped"), or null
  *   pos   - this Round's Positioning: { intent: "up"|"keep"|"slow", total } or null
  *   pit   - PIT Maneuvered this Round: it positions one speed category lower
  *   close - Pulled in Close this Round
+ *   wild  - its driver Lost Control this Round: no Maneuvers, and it doesn't position
+ *   nos   - it fired its NOS this Round (a Combat Plow rams harder)
  *   help  - a passenger's Complementary +1 waiting: { position, maneuver }
  */
 
@@ -39,8 +41,18 @@ export const MANEUVERS = {
 /** What an obstacle asks of every driver: an ordinary Maneuver, or a hard one. */
 export const OBSTACLE_DVS = [13, 17];
 
-/** Ramming: what both sides take. */
+/** Ramming: what both sides take, and what a Combat Plow adds when the NOS fired this Round. */
 export const RAM_DAMAGE = "6d6";
+export const PLOW_NOS = "2d6";
+
+/** Miss an obstacle's DV by this much and it isn't a square lost: the driver Loses Control. */
+export const OBSTACLE_SPIN = 5;
+
+/** A Move Action covers MOVE x this, in m/yds: how far a leap reaches. */
+export const LEAP_PER_MOVE = 2;
+
+/** NOS tanks refill themselves a day (in seconds) after the first was fired. */
+export const NOS_REFILL = 86400;
 
 /** REF + control Skill under this and keeping it on the road is all the driver can do: no Action. */
 export const HANDS_FULL = 9;
@@ -49,7 +61,7 @@ export const HANDS_FULL = 9;
 export const CONTROL_SKILLS = { land: "Drive Land Vehicle", air: "Pilot Air Vehicle", sea: "Pilot Sea Vehicle", bike: "Athletics" };
 
 /** The quickhack conditions that bite in a chase (scripts/conditions/data.js). */
-export const HACKS = ["vhEmergencyBrake", "vhJammedIgnition", "vhSteeringLock", "vhThrottleSurge", "vhEngineKill", "vhEngineFire", "vhHydraulicLeak"];
+export const HACKS = ["vhEmergencyBrake", "vhJammedIgnition", "vhSteeringLock", "vhThrottleSurge", "vhEngineKill", "vhEngineFire", "vhHydraulicLeak", "vhKillHeadlights", "vhSystemOverride"];
 
 /**
  * What a vehicle is, read off its seats' Skills (MMuton's vehicle sheet) or said outright:
@@ -111,8 +123,9 @@ export const isDamaged = (hp, max) => Number(max) > 0 && Number(hp) < Number(max
  * - Throttle Surge: it must try to move forward, and can't keep pace or slow.
  * - Steering Lock: any Maneuver fails.
  * - Engine Fire: -2 to driving. Hydraulic Leak: -2 for what flies or floats.
+ * - Kill Headlights: -2 to driving where the light is low (`lowLight`).
  */
-export function limits(conditions = [], { kind = "land" } = {}) {
+export function limits(conditions = [], { kind = "land", lowLight = false } = {}) {
   const has = (id) => [...conditions].includes(id);
   const stopped = has("vhEmergencyBrake") || has("vhEngineKill");
   const stalled = stopped || has("vhJammedIgnition");
@@ -124,7 +137,7 @@ export function limits(conditions = [], { kind = "land" } = {}) {
     drift: stopped ? -1 : 0,
     forced: stopped,
     noManeuver: has("vhSteeringLock"),
-    mod: (has("vhEngineFire") ? -2 : 0) + (has("vhHydraulicLeak") && (kind === "air" || kind === "sea") ? -2 : 0)
+    mod: (has("vhEngineFire") ? -2 : 0) + (has("vhHydraulicLeak") && (kind === "air" || kind === "sea") ? -2 : 0) + (has("vhKillHeadlights") && lowLight ? -2 : 0)
   };
 }
 
@@ -140,18 +153,22 @@ export const active = (chase) => Object.entries(chase?.vehicles ?? {}).filter(([
  * @param {object} info - { <id>: { driver: boolean, limits } }
  */
 export function waiting(chase, info = {}) {
-  return active(chase).filter(([id, v]) => !v.pos && info[id]?.driver && !(info[id]?.limits ?? limits()).forced).map(([id]) => id);
+  return active(chase).filter(([id, v]) => !v.pos && !v.wild && info[id]?.driver && !(info[id]?.limits ?? limits()).forced).map(([id]) => id);
 }
 
 /**
- * Can a Maneuver be tried? null when it can, else why not: "unknown", "locked" (it still fails,
- * but there's nothing to roll), "stalled" (NOS with no engine), "needs", "target", "far".
- * @param {object} ctx - { limits, me, target (vehicles), nos (the upgrade is fitted: true, false, or null when it can't be told) }
+ * Can a Maneuver be tried? null when it can, else why not: "unknown", "wild" (the driver has Lost
+ * Control this Round), "stalled" (NOS with no engine), "needs", "empty" (every NOS tank is spent),
+ * "target", "far".
+ * @param {object} ctx - { limits, me, target (vehicles), nos (the upgrade is fitted: true, false,
+ *   or null when it can't be told), tanks (NOS tanks left, or null when they aren't counted) }
  */
-export function maneuverBlock(key, { limits: lim = limits(), me = null, target = null, nos = null } = {}) {
+export function maneuverBlock(key, { limits: lim = limits(), me = null, target = null, nos = null, tanks = null } = {}) {
   const m = MANEUVERS[key];
   if (!m) return "unknown";
+  if (me?.wild) return "wild";
   if (m.needs === "nos" && nos === false) return "needs";
+  if (key === "nos" && tanks !== null && tanks <= 0) return "empty";
   if (key === "nos" && !lim.up) return "stalled";
   if (m.adjacent) {
     if (!target || target === me || target.out) return "target";
@@ -174,11 +191,76 @@ export function applyManeuver(chase, key, id, targetId = null) {
   const target = targetId ? next.vehicles?.[targetId] : null;
   if (!me) return next;
   if (key === "close") me.close = true;
-  if (key === "nos") me.square += 1;
+  if (key === "nos") {
+    me.square += 1;
+    me.nos = true;
+  }
   if (key === "pit" && target) target.pit = true;
   if (key === "ahead" && target) me.square = target.square + 1;
   return next;
 }
+
+/**
+ * What a Maneuver that didn't beat its DV costs: "back" (1 square) or "control" (the driver Loses
+ * Control). An obstacle is the GM's call by how badly it was missed: by OBSTACLE_SPIN or more, or
+ * with no roll at all (a Steering Lock), it's control. Any other Maneuver is control.
+ */
+export function failure(key, { total = null, dv = 0 } = {}) {
+  if (key !== "obstacle") return "control";
+  if (total === null || total === undefined) return "control";
+  return Number(dv) - Number(total) >= OBSTACLE_SPIN ? "control" : "back";
+}
+
+/**
+ * A driver Loses Control: the vehicle is the GM's to move for the rest of the Round. Its
+ * Positioning is void (a roll already made too) and it takes no more Maneuvers.
+ */
+export function loseControl(chase, id) {
+  const next = structuredClone(chase);
+  const v = next.vehicles?.[id];
+  if (v) {
+    v.wild = true;
+    v.pos = null;
+    v.close = false;
+  }
+  return next;
+}
+
+/**
+ * A leap from one vehicle to another (a Move Action): measured from the far end of the range band
+ * between them, or the near end when the leaper's driver has Pulled in Close, and it has to be
+ * within what the leaper's MOVE covers. { distance, reach, ok }; distance is null out of range.
+ */
+export function leap({ squares = 0, close = false, move = 0 } = {}) {
+  const b = band(squares);
+  const reach = Math.max(0, Number(move) || 0) * LEAP_PER_MOVE;
+  if (!b) return { distance: null, reach, ok: false };
+  const distance = close ? b.min : b.max;
+  return { distance, reach, ok: distance <= reach };
+}
+
+/**
+ * NOS tanks on a vehicle: one for every NOS it lists, as many as the item's amount says.
+ * @param {object[]} items - [{ name, amount }]
+ */
+export function nosTanks(items = []) {
+  return [...items].filter((i) => /\bnos\b|nitro/i.test(String(i?.name ?? ""))).reduce((n, i) => n + Math.max(1, Math.trunc(Number(i.amount) || 1)), 0);
+}
+
+/**
+ * Tanks still full: each fires once a day, and they refill themselves a day after the first went.
+ * @param {number} tanks
+ * @param {object} spent - { used, at (world time the first was fired) }
+ * @param {number} now - world time, in seconds
+ */
+export function nosLeft(tanks, spent = null, now = 0) {
+  const used = Math.max(0, Number(spent?.used) || 0);
+  const stale = spent?.at !== null && spent?.at !== undefined && Number(now) - Number(spent.at) >= NOS_REFILL;
+  return Math.max(0, (Number(tanks) || 0) - (stale ? 0 : used));
+}
+
+/** What a ram does to the other side: 6d6, and a Combat Plow's 2d6 more when the NOS fired this Round. */
+export const ramDamage = ({ plow = false, nos = false } = {}) => (plow && nos ? `${RAM_DAMAGE}+${PLOW_NOS}` : RAM_DAMAGE);
 
 /** Move a vehicle by hand (the GM, or a Maneuver that failed: back 1 square). */
 export function shift(chase, id, by) {
@@ -203,7 +285,7 @@ export function lost(chase) {
  * @param {object} info - { <id>: { move, damaged, limits } } as the vehicles stand now
  * @returns {{ chase: object, moves: object[], ended: boolean }} moves: one per vehicle that was in
  *   the chase: { id, from, to, intent, total, dv, speed, why }, why being "up", "failed", "keep",
- *   "slow", "drift", "crash" or "lost".
+ *   "slow", "drift", "wild" (out of control: it doesn't position), "crash" or "lost".
  */
 export function resolveRound(chase, info = {}) {
   const next = structuredClone(chase);
@@ -220,6 +302,8 @@ export function resolveRound(chase, info = {}) {
     } else if (lim.drift) {
       v.square += lim.drift;
       move.why = "drift";
+    } else if (v.wild) {
+      move.why = "wild";
     } else if (v.pos?.intent === "up" && lim.up) {
       move.total = Number(v.pos.total) || 0;
       const ok = move.total > p.dv;
@@ -244,6 +328,8 @@ export function resolveRound(chase, info = {}) {
     v.pos = null;
     v.pit = false;
     v.close = false;
+    v.wild = false;
+    v.nos = false;
   }
   next.obstacle = null;
   next.round = (Number(next.round) || 0) + 1;
@@ -266,7 +352,7 @@ export function create(id, vehicles = []) {
 }
 
 /** A vehicle joining a chase. */
-export const blank = (square = 0) => ({ square: Math.trunc(Number(square) || 0), out: null, pos: null, pit: false, close: false, help: { position: 0, maneuver: 0 } });
+export const blank = (square = 0) => ({ square: Math.trunc(Number(square) || 0), out: null, pos: null, pit: false, close: false, wild: false, nos: false, help: { position: 0, maneuver: 0 } });
 
 /**
  * The grid as drawn: every square from the last vehicle to the first (a square of slack either

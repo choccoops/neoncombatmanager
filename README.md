@@ -629,7 +629,13 @@ controls (the car), with `/chase`, or with `api.chase.start()`. The window opens
   vehicle is gone; with fewer than two left, the chase is over.
 - **Vehicle quickhacks** change what the driver can choose: Emergency Brake and Engine Kill drop
   the vehicle back, Jammed Ignition keeps it from moving up, Throttle Surge makes it try, Steering
-  Lock fails its Maneuvers.
+  Lock fails its Maneuvers, Kill Headlights is -2 in low light, and under a System Override the
+  Netrunner drives with REF + Interface.
+- **A failed Maneuver** costs the driver control for the Round (the GM moves the vehicle from the
+  card: back a square, into something, or out of the chase); a near miss at an obstacle only costs
+  a square. Ramming damage is applied, less each vehicle's SP.
+- **NOS tanks** are counted from the vehicle's upgrades, once a day each. **Anyone aboard** can
+  *Leap to another vehicle* that's within their MOVE.
 
 Automated Animations isn't involved: it plays on a weapon's attack roll, and a quickhack isn't one,
 so the module draws every beat itself with Sequencer, timed from JB2A's clips (all of them in the

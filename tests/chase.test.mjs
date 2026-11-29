@@ -172,6 +172,65 @@ test("the grid as drawn: the front first, a square of slack either end", () => {
 /*  A chase on a combat                     */
 /* ---------------------------------------- */
 
+test("a Maneuver that fails: a square lost, or the driver's control", () => {
+  // anything but an obstacle: control
+  assert.equal(Rules.failure("pit", { total: 14, dv: 15 }), "control");
+  // an obstacle, by how badly: under 5 it's a square, 5 or more (or a Steering Lock's no roll) it's control
+  assert.equal(Rules.failure("obstacle", { total: 9, dv: 13 }), "back");
+  assert.equal(Rules.failure("obstacle", { total: 13, dv: 13 }), "back");
+  assert.equal(Rules.failure("obstacle", { total: 8, dv: 13 }), "control");
+  assert.equal(Rules.failure("obstacle", { total: null, dv: 13 }), "control");
+
+  let chase = Rules.create("c", [{ id: "a", square: 2 }, { id: "b", square: 0 }]);
+  chase.vehicles.a.pos = { intent: "up", total: 30 };
+  chase.vehicles.a.close = true;
+  chase = Rules.loseControl(chase, "a");
+  assert.deepEqual([chase.vehicles.a.wild, chase.vehicles.a.pos, chase.vehicles.a.close], [true, null, false]);
+  // no Maneuvers, the Round doesn't wait on it, and it doesn't position
+  assert.equal(Rules.maneuverBlock("close", { me: chase.vehicles.a }), "wild");
+  assert.deepEqual(Rules.waiting(chase, { a: { driver: true }, b: { driver: true } }), ["b"]);
+  const out = Rules.resolveRound(chase, { a: { move: 60 }, b: { move: 60 } });
+  assert.deepEqual(out.moves.map((m) => [m.id, m.why, m.to]), [["a", "wild", 2], ["b", "keep", 0]]);
+  assert.equal(out.chase.vehicles.a.wild, false);
+});
+
+test("a leap is measured off the grid and has to be within MOVE", () => {
+  // 2 squares: 7-12 m/yds. From the far end, MOVE 6 makes it; MOVE 5 doesn't
+  assert.deepEqual(Rules.leap({ squares: 2, move: 6 }), { distance: 12, reach: 12, ok: true });
+  assert.deepEqual(Rules.leap({ squares: 2, move: 5 }), { distance: 12, reach: 10, ok: false });
+  // Pulled in Close: from the near end
+  assert.deepEqual(Rules.leap({ squares: 2, move: 5, close: true }), { distance: 7, reach: 10, ok: true });
+  // sharing a square, or 1 apart: the nearest band
+  assert.equal(Rules.leap({ squares: 0, move: 3 }).ok, true);
+  assert.equal(Rules.leap({ squares: 1, move: 2 }).ok, false);
+  assert.deepEqual(Rules.leap({ squares: 9, move: 8 }), { distance: null, reach: 16, ok: false });
+});
+
+test("NOS tanks: one per install, once a day each; a Combat Plow off the NOS", () => {
+  assert.equal(Rules.nosTanks([{ name: "NOS" }, { name: "Nitrous (NOS)", amount: 2 }, { name: "Combat Plow" }, { name: "Diagnostics" }]), 3);
+  assert.equal(Rules.nosTanks([{ name: "Combat Plow" }]), 0);
+  assert.equal(Rules.nosLeft(2, null, 100), 2);
+  assert.equal(Rules.nosLeft(2, { used: 1, at: 100 }, 200), 1);
+  assert.equal(Rules.nosLeft(2, { used: 5, at: 100 }, 200), 0);
+  // a day after the first was fired, they've refilled themselves
+  assert.equal(Rules.nosLeft(2, { used: 2, at: 100 }, 100 + Rules.NOS_REFILL), 2);
+  assert.equal(Rules.maneuverBlock("nos", { nos: true, tanks: 0 }), "empty");
+  assert.equal(Rules.maneuverBlock("nos", { nos: true, tanks: 1 }), null);
+  assert.equal(Rules.maneuverBlock("nos", { nos: null, tanks: null }), null);
+  assert.equal(Rules.ramDamage(), "6d6");
+  assert.equal(Rules.ramDamage({ plow: true }), "6d6");
+  assert.equal(Rules.ramDamage({ plow: true, nos: true }), "6d6+2d6");
+  // firing it is remembered for the Round
+  const chase = Rules.applyManeuver(Rules.create("c", [{ id: "a", square: 0 }]), "nos", "a");
+  assert.deepEqual([chase.vehicles.a.square, chase.vehicles.a.nos], [1, true]);
+});
+
+test("Kill Headlights is -2 only where the light is low", () => {
+  assert.equal(Rules.limits(["vhKillHeadlights"]).mod, 0);
+  assert.equal(Rules.limits(["vhKillHeadlights"], { lowLight: true }).mod, -2);
+  assert.equal(Rules.limits(["vhKillHeadlights", "vhEngineFire"], { lowLight: true }).mod, -4);
+});
+
 const tokens = [];
 globalThis.canvas = { scene: { id: "scene1" }, tokens: { placeables: tokens, controlled: [], get: (id) => tokens.find((t) => t.id === id) ?? null } };
 let n = 0;
@@ -402,7 +461,8 @@ test("Steering Lock fails a Maneuver with no roll", async () => {
   const { car, combat } = await pursuit();
   await Conditions.add("vhSteeringLock", car.actor);
   const out = await Chase.maneuver(car.token.id, "close");
-  assert.deepEqual(out, { ok: false, total: null, dv: 13 });
+  assert.deepEqual(out, { ok: false, total: null, dv: 13, cost: "control" });
+  assert.equal(Chase.of(combat).vehicles[car.token.id].wild, true);
   assert.deepEqual(rolled, []);
   assert.match(lastCard().content, /MaiMai fails: Pull in Close/);
   assert.match(lastCard().content, /Steering Lock/);
@@ -421,31 +481,67 @@ test("Chase Maneuvers: NOS, PIT, Pull Ahead, Ramming, Pull in Close", async () =
   // out of reach: 3 squares
   assert.equal(await Chase.maneuver(car.token.id, "pit", bike.token.id), null);
   assert.match(notes.at(-1)[1], /1 square away/);
-  // NOS: forward at once, twice (a pass and a fail both kick)
-  totals.push(14, 5);
+  // NOS: forward at once, and its one tank is spent for the day
+  assert.equal(Chase.info(car.token.id).tanksLeft, 1);
+  totals.push(14);
   assert.equal((await Chase.maneuver(car.token.id, "nos")).ok, true);
   assert.equal(square(combat, car.token), 1);
-  assert.equal((await Chase.maneuver(car.token.id, "nos")).ok, false);
+  assert.deepEqual(car.actor.flags[M].nos, { used: 1, at: game.time.worldTime });
+  assert.equal(await Chase.maneuver(car.token.id, "nos"), null);
+  assert.match(notes.at(-1)[1], /spent for the day/);
+  assert.ok(!Chase.options(Chase.info(car.token.id), Chase.of(combat)).maneuvers.some((m) => m.key === "nos"));
+  assert.match(Chase.context(combat).rows.find((r) => r.id === car.token.id).nos, /NOS 0\/1/);
+  // a day on, it has refilled itself; or the GM says it's full
+  game.time.worldTime += 86400;
+  assert.equal(Chase.info(car.token.id).tanksLeft, 1);
+  game.time.worldTime -= 86400;
+  await Chase.refill(car.token.id, combat);
+  assert.equal(Chase.info(car.token.id).tanksLeft, 1);
+  // a fail still kicks, and the driver Loses Control: no more Maneuvers, no Positioning this Round
+  totals.push(5);
+  assert.deepEqual(await Chase.maneuver(car.token.id, "nos"), { ok: false, total: 5, dv: 13, cost: "control" });
   assert.equal(square(combat, car.token), 2);
   assert.match(lastCard().content, /still kicks/);
+  assert.match(lastCard().content, /Loses Control/);
+  assert.match(lastCard().content, /data-ncm-action="chase-hit"/);
+  assert.equal(Chase.of(combat).vehicles[car.token.id].wild, true);
+  assert.equal(await Chase.maneuver(car.token.id, "close"), null);
+  assert.match(notes.at(-1)[1], /out of control this Round/);
+  assert.equal(await Chase.position(car.token.id, "up"), null);
+  assert.deepEqual(Chase.options(Chase.info(car.token.id), Chase.of(combat)), { position: [], maneuvers: [] });
+  // the GM: it hits something (ramming: 6d6, its SP 11 stops its share)
+  dice.push(...Array(6).fill(4));
+  await Chase.click(lastCard(), { dataset: { ncmAction: "chase-hit", vehicle: car.token.id } });
+  assert.match(lastCard().content, /24 \(6d6\), 13 SDP past its SP/);
+  assert.equal(car.actor.system.derivedStats.hp.value, 37);
+  await Chase.endRound(combat, { force: true });
+  assert.match(lastCard().content, /<b>MaiMai<\/b> is out of control/);
+  assert.equal(square(combat, car.token), 2);
+  assert.equal(Chase.of(combat).vehicles[car.token.id].wild, false);
   // the bike has no NOS listed (it lists nothing): a player may try, and it's the GM's call
   assert.ok(Chase.options(Chase.info(bike.token.id), Chase.of(combat)).maneuvers.some((m) => m.key === "nos"));
 
-  // adjacent now: PIT (DV15 isn't beaten by 15)
+  // adjacent now: PIT (DV15 isn't beaten by 15, and that's control lost for the Round)
   totals.push(15, 16);
   assert.equal((await Chase.maneuver(car.token.id, "pit", bike.token.id)).ok, false);
   assert.equal(Chase.of(combat).vehicles[bike.token.id].pit, false);
+  // the GM spins it out from the card, and lets it back in
+  await Chase.click(lastCard(), { dataset: { ncmAction: "chase-spin", vehicle: car.token.id } });
+  assert.equal(Chase.of(combat).vehicles[car.token.id].out, "crash");
+  await Chase.setOut(car.token.id, null, combat);
+  await Chase.endRound(combat, { force: true });
   assert.equal((await Chase.maneuver(car.token.id, "pit", bike.token.id)).ok, true);
   assert.equal(Chase.of(combat).vehicles[bike.token.id].pit, true);
   // the bike positions at 40 MOVE this Round
   assert.equal(Chase.info(bike.token.id).positioning.dv, 15);
 
-  // Ramming rolls 6d6 for each side and leaves the SDP to the table
+  // Ramming: 6d6 to each side, each one's SP (11) stopping its share
   totals.push(18);
   dice.push(...Array(12).fill(3));
   assert.equal((await Chase.maneuver(car.token.id, "ram", bike.token.id)).ok, true);
-  assert.match(lastCard().content, /MaiMai takes 18, Kusanagi takes 18/);
-  assert.equal(bike.actor.system.derivedStats.hp.value, 50);
+  assert.match(lastCard().content, /Kusanagi takes 18 \(6d6\): 7 SDP past its SP\. MaiMai takes 18: 7 SDP/);
+  assert.equal(bike.actor.system.derivedStats.hp.value, 43);
+  assert.equal(car.actor.system.derivedStats.hp.value, 30);
 
   // Pull Ahead: a square past them
   totals.push(18, 14);
@@ -466,11 +562,20 @@ test("an obstacle: every driver Maneuvers once", async () => {
   totals.push(14, 9);
   assert.equal((await Chase.maneuver(car.token.id, "obstacle")).ok, true);
   assert.equal((await Chase.maneuver(bike.token.id, "obstacle")).ok, false);
-  assert.match(lastCard().content, /back 1 square, or it spins out/);
+  // missed by 4: a square lost
+  assert.match(lastCard().content, /Kusanagi loses ground: back 1 square/);
+  assert.equal(square(combat, bike.token), 2);
+  assert.equal(Chase.of(combat).vehicles[bike.token.id].wild, false);
   assert.equal(await Chase.maneuver(car.token.id, "obstacle"), null);
   assert.deepEqual(Chase.of(combat).obstacle.done.sort(), [bike.token.id, car.token.id].sort());
   await Chase.endRound(combat, { force: true });
   assert.equal(Chase.of(combat).obstacle, null);
+  // missed by 5 or more: the driver Loses Control
+  await Chase.obstacle(17, combat);
+  totals.push(12);
+  assert.equal((await Chase.maneuver(bike.token.id, "obstacle")).cost, "control");
+  assert.equal(square(combat, bike.token), 2);
+  assert.equal(Chase.of(combat).vehicles[bike.token.id].wild, true);
 });
 
 test("a passenger's help: the GM grants the +1, and the next Check spends it", async () => {
@@ -528,7 +633,8 @@ test("the Action HUD: the wheel positions and Maneuvers, the other seat helps", 
   const { doc, lattice, bike, car, combat } = await pursuit();
   await Chase.shift(car.token.id, 2, combat);
   const mine = catalog(doc, { combat }).turn.filter((e) => e.key.startsWith("chase:"));
-  assert.deepEqual(mine.map((e) => e.key), ["chase:position", "chase:maneuver", "chase:open"]);
+  assert.deepEqual(mine.map((e) => e.key), ["chase:position", "chase:maneuver", "chase:leap", "chase:open"]);
+  assert.match(mine[1].buttons[1].label, /NOS \(DV13, 1 of 1 tanks\)/);
   assert.deepEqual(mine[0].buttons.map((b) => b.key), ["up", "keep", "slow"].map((k) => `chase:pos:${car.token.id}:${k}`));
   assert.equal(mine[0].sub, "DV17");
   assert.deepEqual(mine[1].buttons.map((b) => b.key), [`chase:man:${car.token.id}:close:`, `chase:man:${car.token.id}:nos:`, ...["pit", "ahead", "ram"].map((k) => `chase:man:${car.token.id}:${k}:${bike.token.id}`)]);
@@ -537,6 +643,8 @@ test("the Action HUD: the wheel positions and Maneuvers, the other seat helps", 
   // a passenger gets the two ways to help
   const hers = catalog(lattice, { combat }).turn.filter((e) => e.key.startsWith("chase:"));
   assert.deepEqual(hers[0].buttons.map((b) => b.key), [`chase:help:${car.token.id}:position`, `chase:help:${car.token.id}:maneuver`]);
+  // and, a square from the bike (0-6 m/yds, MOVE 5 covers 10), the leap across
+  assert.deepEqual(hers[1].buttons.map((b) => [b.key, b.label]), [[`chase:leap:${car.token.id}:${bike.token.id}`, "Kusanagi (6 m/yds)"]]);
   // someone on the pavement gets nothing
   assert.deepEqual(catalog(makeActor({ name: "Bystander" }), { combat }).turn.filter((e) => e.key.startsWith("chase:")), []);
 
@@ -549,6 +657,96 @@ test("the Action HUD: the wheel positions and Maneuvers, the other seat helps", 
   // the setting off: no entries
   await Settings.set("chaseGrid", false);
   assert.deepEqual(catalog(doc, { combat }).turn.filter((e) => e.key.startsWith("chase:")), []);
+});
+
+test("leaps between vehicles: within MOVE, off the far end or the near one", async () => {
+  const { doc, lattice, bike, car, combat } = await pursuit();
+  // 3 squares: 25 m/yds from the far end, and MOVE 5 covers 10
+  assert.deepEqual(Chase.leaps(lattice, Chase.of(combat)), []);
+  assert.equal(await Chase.leap(lattice, car.token.id, bike.token.id), null);
+  assert.match(notes.at(-1)[1], /Kusanagi is 25 m\/yds away, and their MOVE covers 10/);
+  // 2 squares: 12 from the far end is still too far; Doc Pulls in Close and it's 7
+  await Chase.shift(car.token.id, 1, combat);
+  assert.equal(await Chase.leap(lattice, car.token.id, bike.token.id), null);
+  totals.push(14);
+  await Chase.maneuver(car.token.id, "close");
+  assert.deepEqual(Chase.leaps(lattice, Chase.of(combat)).map((l) => [l.to.name, l.distance]), [["Kusanagi", 7]]);
+  assert.deepEqual(Chase.context(combat).rows.find((r) => r.id === car.token.id).leapers.map((l) => l.label), ["Doc Mags to Kusanagi (7 m/yds)", "Lattice to Kusanagi (7 m/yds)"]);
+  await Run.action(lattice, `chase:leap:${car.token.id}:${bike.token.id}`);
+  assert.match(lastCard().content, /Lattice leaps to Kusanagi/);
+  assert.match(lastCard().content, /7 m\/yds \(the near end of the range band/);
+  assert.deepEqual(Chase.info(car.token.id).occupants.map((a) => a.name), ["Doc Mags"]);
+  assert.deepEqual(Chase.info(bike.token.id).occupants.map((a) => a.name), ["Tyger Claw", "Lattice"]);
+  // still the Claw's to drive, and she can't leap from where she no longer is
+  assert.equal(Chase.info(bike.token.id).driver.name, "Tyger Claw");
+  assert.equal(await Chase.leap(lattice, car.token.id, bike.token.id), null);
+  assert.match(notes.at(-1)[1], /Only someone aboard/);
+  // the driver goes too: no one's left at the wheel
+  await Chase.leap(doc, car.token.id, bike.token.id);
+  assert.match(lastCard().content, /No one is left at MaiMai's wheel/);
+  assert.equal(Chase.info(car.token.id).driver, null);
+  // someone else's character isn't yours to throw
+  doc.isOwner = false;
+  assert.equal(await Chase.leap(doc, bike.token.id, car.token.id), null);
+  assert.match(notes.at(-1)[1], /isn't yours/);
+});
+
+test("System Override: the Netrunner drives, Interface in place of the control Skill", async () => {
+  const { doc, lattice, car, combat } = await pursuit();
+  await Conditions.add("vhSystemOverride", car.actor);
+  // no Netrunner in its systems on the scene: no one's driving
+  assert.equal(Chase.info(car.token.id).driver, null);
+  assert.equal(await Chase.position(car.token.id, "up"), null);
+  assert.match(notes.at(-1)[1], /No one is at the wheel/);
+  const runner = person("Sp1der", [{ _id: "role", name: "Netrunner", type: "role", system: { rank: 6 } }]);
+  runner.flags[M] = { hack: { links: { [car.token.id]: { total: 3, hacked: true } } } };
+  makeToken(runner);
+  const info = Chase.info(car.token.id);
+  assert.deepEqual([info.driver, info.seat, info.skill, info.override.rank], [runner, doc, "Interface", 6]);
+  assert.match(Chase.context(combat).rows.find((r) => r.id === car.token.id).driver, /Sp1der \(System Override\)/);
+  // the wheel is the Netrunner's on the HUD, not Doc's, and no one aboard helps
+  assert.ok(catalog(runner, { combat }).turn.some((e) => e.key === "chase:position"));
+  assert.ok(!catalog(doc, { combat }).turn.some((e) => e.key === "chase:position" || e.key === "chase:help"));
+  assert.equal(await Chase.help(lattice, car.token.id, "position"), null);
+  assert.match(notes.at(-1)[1], /A Netrunner is driving MaiMai/);
+  // REF + 1d10 comes up 10, and Interface 6 goes on
+  totals.push(10);
+  assert.deepEqual(await Chase.position(car.token.id, "up"), { intent: "up", total: 16 });
+  assert.deepEqual(rolled, [["Sp1der", "Interface"]]);
+  assert.match(lastCard().content, /Interface: 16 against DV17/);
+  assert.match(lastCard().content, /the Netrunner's Interface \+6/);
+  // it wears off: Doc has the wheel back
+  await Conditions.remove(["vhSystemOverride"], car.actor);
+  assert.equal(Chase.info(car.token.id).driver, doc);
+});
+
+test("Kill Headlights: -2 to the driver's Checks in low light", async () => {
+  const { car } = await pursuit();
+  const real = Chase._lowLight;
+  await Conditions.add("vhKillHeadlights", car.actor);
+  Chase._lowLight = () => false;
+  assert.equal(Chase.info(car.token.id).limits.mod, 0);
+  Chase._lowLight = () => true;
+  assert.equal(Chase.info(car.token.id).limits.mod, -2);
+  totals.push(19);
+  assert.equal((await Chase.position(car.token.id, "up")).total, 17);
+  assert.match(lastCard().content, /quickhacks -2/);
+  Chase._lowLight = real;
+  // off the canvas there's no light to read: no penalty
+  assert.equal(Chase._lowLight(null), false);
+});
+
+test("a Combat Plow rams without a scratch, and harder off the NOS", async () => {
+  const { bike, car, combat } = await pursuit();
+  await car.actor.createEmbeddedDocuments("Item", [{ name: "Combat Plow", type: "itemUpgrade" }]);
+  await Chase.shift(car.token.id, 2, combat);
+  totals.push(14, 18);
+  await Chase.maneuver(car.token.id, "nos");
+  dice.push(...Array(8).fill(3));
+  await Chase.maneuver(car.token.id, "ram", bike.token.id);
+  assert.match(lastCard().content, /Kusanagi takes 24 \(6d6\+2d6\): 13 SDP past its SP\. MaiMai's Combat Plow takes it/);
+  assert.equal(bike.actor.system.derivedStats.hp.value, 37);
+  assert.equal(car.actor.system.derivedStats.hp.value, 50);
 });
 
 test("a player drives only what's theirs, and the GM's cards' buttons are the GM's", async () => {

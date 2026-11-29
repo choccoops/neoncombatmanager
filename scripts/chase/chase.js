@@ -7,6 +7,7 @@ import { Cards } from "../combat/cards.js";
 import { Conditions } from "../conditions/engine.js";
 import { Registry } from "../conditions/registry.js";
 import { Hack } from "../hack/hack.js";
+import { Sources } from "../environment/sources.js";
 import { isVehicle, VAS } from "../cover/data.js";
 import { L, esc, slug, debounce } from "../util.js";
 import * as Rules from "./rules.js";
@@ -15,6 +16,8 @@ import * as Rules from "./rules.js";
 export const CHASE_FLAG = "chase";
 const ICON = "icons/svg/wing.svg";
 const HUB = "cpr-neon-hub";
+/** Vehicle actor flag (under the module scope): NOS tanks fired, { used, at (world time of the first) }. */
+export const NOS_FLAG = "nos";
 
 /**
  * Hot Pursuit (2070 Core Rules ch.11): a chase between vehicle tokens on an abstract Chase Grid.
@@ -26,7 +29,10 @@ const HUB = "cpr-neon-hub";
  * - When the Round turns, every vehicle positions at once: the grid moves, a vehicle more than 8
  *   squares from everyone is gone, and the chase ends when fewer than two are left in it.
  * - The vehicle quickhacks (scripts/hack) bite: Emergency Brake and Engine Kill drop it back,
- *   Jammed Ignition keeps it from moving up, Throttle Surge makes it, Steering Lock fails Maneuvers.
+ *   Jammed Ignition keeps it from moving up, Throttle Surge makes it, Steering Lock fails Maneuvers,
+ *   Kill Headlights is -2 in low light, and under a System Override the Netrunner drives.
+ * - A Maneuver that fails costs a square or the driver's control of it; NOS tanks are counted;
+ *   anyone aboard can leap to a vehicle their MOVE reaches.
  *
  * The chase lives on the combat (flags[MODULE].chase), written by the active GM; every client
  * draws from it. A driver's client rolls, and asks the GM to write what the roll decided.
@@ -112,14 +118,21 @@ export const Chase = {
     const move = Number(actor?.system?.stats?.move?.value) || 0;
     const damaged = Rules.isDamaged(hp.value, hp.max);
     const conds = actor ? this.hacks(actor) : [];
-    const driver = actor ? Hack.driver(actor) : null;
-    const skill = Rules.CONTROL_SKILLS[kind];
+    const seat = actor ? Hack.driver(actor) : null;
+    // System Override: the Netrunner drives it, with Interface in place of the control Skill.
+    const override = conds.includes("vhSystemOverride") ? (this._runner(id) ?? { actor: null, rank: 0 }) : null;
+    const driver = override ? override.actor : seat;
+    const skill = override ? "Interface" : Rules.CONTROL_SKILLS[kind];
+    const lowLight = conds.includes("vhKillHeadlights") && this._lowLight(token);
+    const tanks = actor ? this.tanks(actor) : null;
     return {
-      id, token, actor, v, kind, skill, move, damaged, conds, driver,
+      id, token, actor, v, kind, skill, move, damaged, conds, driver, seat, override, lowLight, tanks,
+      tanksLeft: tanks === null ? null : Rules.nosLeft(tanks, actor.flags?.[MODULE_ID]?.[NOS_FLAG], this._now()),
+      plow: actor ? /combat plow/i.test(Hack._vehicle(actor).text) : false,
       name: token?.name ?? actor?.name ?? id,
       img: token?.document?.texture?.src ?? actor?.img ?? ICON,
       occupants: actor ? Hack.occupants(actor) : [],
-      limits: Rules.limits(conds, { kind }),
+      limits: Rules.limits(conds, { kind, lowLight }),
       positioning: Rules.positioning({ move, damaged, pit: !!v?.pit })
     };
   },
@@ -137,9 +150,64 @@ export const Chase = {
     return !!game.user?.isGM || !!info?.driver?.isOwner;
   },
 
-  /** REF + the control Skill, as the driver has them. */
-  base(driver, skill) {
-    return CPR.stat(driver, "ref") + (Number(CPR.skill(driver, skill)?.system?.level) || 0);
+  /** REF + the control Skill, as the driver has them (Interface, for a Netrunner in its systems). */
+  base(info) {
+    if (!info?.driver) return 0;
+    return CPR.stat(info.driver, "ref") + (info.override ? info.override.rank : Number(CPR.skill(info.driver, info.skill)?.system?.level) || 0);
+  },
+
+  /** The Netrunner in a vehicle's systems (the one who has quickhacked it, else any linked): { actor, rank }, or null. */
+  _runner(tokenId) {
+    const linked = (globalThis.canvas?.tokens?.placeables ?? []).filter((t) => t?.actor && !isVehicle(t.actor) && Hack.state(t.actor).links[tokenId]);
+    const t = linked.find((x) => Hack.state(x.actor).links[tokenId].hacked) ?? linked[0];
+    return t ? { actor: t.actor, rank: Hack.rig(t.actor).rank } : null;
+  },
+
+  /** Is the light low where a vehicle is? (Kill Headlights only matters there.) */
+  _lowLight(token) {
+    try {
+      return !!token?.document && Sources.lightAt(token.document) !== "bright";
+    } catch {
+      return false;
+    }
+  },
+
+  _now() {
+    return Number(game.time?.worldTime) || 0;
+  },
+
+  /** NOS tanks fitted: a count, or null when the vehicle lists nothing to go by (they aren't counted then). */
+  tanks(actor) {
+    const n = Rules.nosTanks([...(actor?.items ?? [])].filter((i) => ["itemUpgrade", "cyberware", "gear"].includes(i.type)).map((i) => ({ name: i.name, amount: i.system?.amount })));
+    if (n) return n;
+    const fitted = this._nos(actor);
+    return fitted === null ? null : fitted ? 1 : 0;
+  },
+
+  /** A vehicle's SP stops its share; the rest comes off its SDP. Returns what got through. */
+  async _hurt(actor, amount) {
+    const taken = Math.max(0, (Number(amount) || 0) - CPR.armor(actor).body);
+    if (taken) await CPR.damageHP(actor, taken, { reason: "chase" });
+    return taken;
+  },
+
+  /** Move someone out of a vehicle's seats, or into its last one (MMuton's vehicle sheet). */
+  async _seat(vehicle, person, on) {
+    const seats = foundry.utils.deepClone(vehicle?.flags?.[VAS]?.positions ?? []);
+    const who = (uuid) => {
+      try {
+        const doc = fromUuidSync(uuid);
+        return doc?.actor ?? doc;
+      } catch {
+        return null;
+      }
+    };
+    for (const p of seats) p.occupants = (p.occupants ?? []).filter((u) => who(u) !== person);
+    if (on) {
+      if (!seats.length) seats.push({ id: foundry.utils.randomID(), order: 0, skills: "", occupants: [] });
+      [...seats].sort((a, b) => (a.order || 0) - (b.order || 0)).at(-1).occupants.push(person.uuid);
+    }
+    return vehicle.update({ [`flags.${VAS}.positions`]: seats });
   },
 
   /** Is a NOS fitted: true, false, or null when the vehicle lists nothing. */
@@ -276,6 +344,15 @@ export const Chase = {
     return chase;
   },
 
+  /** GM: a vehicle's NOS tanks are full again. */
+  async refill(id, combat = game.combat) {
+    const actor = this.of(combat)?.vehicles?.[id] ? this.info(id).actor : null;
+    if (!game.user?.isGM || !actor) return null;
+    await actor.update({ [`flags.${MODULE_ID}.${NOS_FLAG}`]: { used: 0, at: null } });
+    this.refresh();
+    return true;
+  },
+
   /** GM: add vehicle tokens to a running chase, level with the last one in it. */
   async add(tokens = this.candidates(), combat = game.combat) {
     const chase = structuredClone(this.of(combat) ?? null);
@@ -355,16 +432,28 @@ export const Chase = {
   },
 
   /** What a driver's client asks the GM to write. */
-  async _act({ combat: combatId, op, id, intent, total, key, target, ok } = {}) {
+  async _act({ combat: combatId, op, id, intent, total, key, target, ok, actor: uuid, damage } = {}) {
     const combat = game.combats?.get?.(combatId) ?? game.combat;
     const now = this.of(combat);
     if (!now?.vehicles?.[id] || now.ended) return false;
     let chase = structuredClone(now);
     const v = chase.vehicles[id];
     v.help ??= { position: 0, maneuver: 0 };
+    if (op === "leap") {
+      const from = this.info(id, now);
+      const to = now.vehicles[target] ? this.info(target, now) : null;
+      const who = from.occupants.find((a) => a.uuid === uuid);
+      if (!who || !to?.actor || to.v.out || id === target) return false;
+      if (!Rules.leap({ squares: Rules.gap(from.v, to.v), close: !!from.v.close, move: CPR.stat(who, "move") }).ok) return false;
+      await this._seat(from.actor, who, false);
+      await this._seat(to.actor, who, true);
+      await this.muster(combat);
+      this.refresh();
+      return true;
+    }
     if (op === "position") {
       const lim = this.info(id, now).limits;
-      if (v.out || !Rules.allowed(intent, lim)) return false;
+      if (v.out || v.wild || !Rules.allowed(intent, lim)) return false;
       v.pos = { intent, total: intent === "up" ? Number(total) || 0 : null };
       if (intent === "up") v.help.position = 0;
       await this._write(combat, chase);
@@ -380,7 +469,26 @@ export const Chase = {
         // NOS kicks whether or not the driver keeps control of it.
         chase = Rules.applyManeuver(chase, key, id, target);
       }
+      // What failing costs: a square, or the driver's control of it.
+      if (!ok) {
+        const cost = Rules.failure(key, { total, dv: key === "obstacle" ? now.obstacle?.dv : Rules.MANEUVERS[key]?.dv });
+        chase = cost === "back" ? Rules.shift(chase, id, -1) : Rules.loseControl(chase, id);
+      }
       await this._write(combat, chase);
+      const mine = this.info(id, now);
+      // A NOS tank is spent, where the vehicle's tanks can be counted.
+      if (key === "nos" && mine.actor && mine.tanks) {
+        const spent = mine.actor.flags?.[MODULE_ID]?.[NOS_FLAG] ?? null;
+        const full = mine.tanksLeft >= mine.tanks;
+        await mine.actor.update({ [`flags.${MODULE_ID}.${NOS_FLAG}`]: { used: full ? 1 : (Number(spent?.used) || 0) + 1, at: full ? this._now() : (spent?.at ?? this._now()) } });
+      }
+      // Ramming: each side's SP stops its share, the rest comes off its SDP.
+      if (ok && key === "ram" && damage) {
+        for (const vid of [id, target]) {
+          const a = now.vehicles[vid] ? this.info(vid, now).actor : null;
+          if (a && Number(damage[vid]) > 0) await this._hurt(a, damage[vid]);
+        }
+      }
       return true;
     }
     return false;
@@ -392,13 +500,16 @@ export const Chase = {
 
   /** A driving Check for a vehicle's driver: the roll, what the quickhacks and a passenger's help add. null when cancelled. */
   async _drive(info, what, event) {
+    // A Netrunner has no Skill called Interface: the Check is REF alone, and their Interface is added.
     const check = await CPR.skillCheck(info.driver, info.skill, { event, stat: "ref" });
     if (!check) return null;
     const help = Number(info.v?.help?.[what]) || 0;
+    const rank = info.override ? info.override.rank : 0;
     const mods = [];
+    if (info.override) mods.push(L(`${LANG}.Chase.Card.ModOverride`, { n: rank }));
     if (info.limits.mod) mods.push(L(`${LANG}.Chase.Card.ModHack`, { n: info.limits.mod }));
     if (help) mods.push(L(`${LANG}.Chase.Card.ModHelp`, { n: help }));
-    return { total: (Number(check.total) || 0) + info.limits.mod + help, mods: mods.join(", ") };
+    return { total: (Number(check.total) || 0) + rank + info.limits.mod + help, mods: mods.join(", ") };
   },
 
   _mine(id, combat) {
@@ -418,6 +529,7 @@ export const Chase = {
     const mine = this._mine(id, combat);
     if (!mine) return null;
     const { info } = mine;
+    if (info.v.wild) return this._fail("Block.wild", { name: info.name });
     if (info.v.pos) return this._fail("Positioned", { name: info.name });
     if (info.limits.forced) return this._fail("Forced", { name: info.name });
     if (!Rules.allowed(intent, info.limits)) return this._fail(intent === "up" ? "CantMoveUp" : "MustMoveUp", { name: info.name });
@@ -449,8 +561,9 @@ export const Chase = {
     const obstacle = key === "obstacle";
     if (obstacle && (!chase.obstacle || (chase.obstacle.done ?? []).includes(id))) return this._fail("NoObstacle");
     const target = targetId ? this.info(targetId, chase) : null;
+    if (obstacle && info.v.wild) return this._fail("Block.wild", { name: info.name });
     if (!obstacle) {
-      const block = Rules.maneuverBlock(key, { limits: info.limits, me: info.v, target: target?.v ?? null, nos: key === "nos" ? this._nos(info.actor) : null });
+      const block = Rules.maneuverBlock(key, { limits: info.limits, me: info.v, target: target?.v ?? null, nos: key === "nos" ? this._nos(info.actor) : null, tanks: key === "nos" ? info.tanksLeft || (info.tanks ? 0 : null) : null });
       // The GM knows the vehicle better than its sheet does.
       if (block && !(block === "needs" && game.user.isGM)) return this._fail(`Block.${block}`, { name: info.name });
     }
@@ -463,22 +576,34 @@ export const Chase = {
       if (!roll) return null;
       ok = roll.total > dv;
     }
-    await Socket.request("chaseAct", { combat: combat.id, op: "maneuver", id, key, target: targetId, ok });
+    // Ramming: 6d6 to each side (a Combat Plow spares its own, and hits harder off the NOS).
+    let damage = null;
+    let ram = null;
+    if (ok && key === "ram") {
+      const dice = async (formula) => Number((await new Roll(formula).evaluate()).total) || 0;
+      const formula = Rules.ramDamage({ plow: info.plow, nos: !!info.v.nos });
+      const theirs = await dice(formula);
+      const mine = info.plow ? 0 : await dice(Rules.RAM_DAMAGE);
+      const through = (i, n) => Math.max(0, n - (i?.actor ? CPR.armor(i.actor).body : 0));
+      damage = { [id]: mine, [targetId]: theirs };
+      ram = { name: esc(info.name), mine, mineTaken: through(info, mine), target: esc(target?.name ?? ""), theirs, theirsTaken: through(target, theirs), formula };
+    }
+    const cost = ok ? null : Rules.failure(key, { total: roll?.total ?? null, dv });
+    await Socket.request("chaseAct", { combat: combat.id, op: "maneuver", id, key, target: targetId, ok, total: roll?.total ?? null, damage });
     const lines = [roll ? L(`${LANG}.Chase.Card.VsManeuver`, { skill: esc(info.skill), total: roll.total, dv }) : L(`${LANG}.Chase.Card.SteeringLock`), roll?.mods || null];
     if (ok || key === "nos") lines.push(L(`${LANG}.Chase.Effect.${key}${ok ? "" : "Fail"}`, { name: esc(info.name), target: esc(target?.name ?? "") }));
-    if (ok && key === "ram") {
-      const dice = async () => Number((await new Roll(Rules.RAM_DAMAGE).evaluate()).total) || 0;
-      lines.push(L(`${LANG}.Chase.Card.RamDamage`, { name: esc(info.name), mine: await dice(), target: esc(target?.name ?? ""), theirs: await dice(), formula: Rules.RAM_DAMAGE }));
-    }
-    if (!ok) lines.push(L(`${LANG}.Chase.Card.${obstacle ? "ObstacleFail" : "LoseControl"}`));
+    if (ram) lines.push(L(`${LANG}.Chase.Card.${info.plow ? "RamPlow" : "RamDamage"}`, ram));
+    if (cost) lines.push(L(`${LANG}.Chase.Card.${cost === "back" ? "DropsBack" : "LoseControl"}`, { name: esc(info.name) }));
+    const gm = (action, label, icon) => ({ action, label: L(`${LANG}.Chase.Card.${label}`), icon, gm: true, data: { vehicle: id } });
     await this.card(info.driver, {
       title: L(`${LANG}.Chase.Card.${ok ? "ManeuverOk" : "ManeuverFail"}`, { name: esc(info.name), maneuver: esc(name) }),
       lines,
       tone: ok ? "cyan" : "pink",
       img: info.img,
-      buttons: ok ? [] : [{ action: "chase-back", label: L(`${LANG}.Chase.Card.BackButton`), icon: "fa-solid fa-backward-step", gm: true, data: { vehicle: id } }]
+      // Out of control, it's the GM's to move: back a square, into something, or out of the chase.
+      buttons: cost === "control" ? [gm("chase-back", "BackButton", "fa-solid fa-backward-step"), gm("chase-hit", "HitButton", "fa-solid fa-car-burst"), gm("chase-spin", "SpinButton", "fa-solid fa-rotate")] : []
     });
-    return { ok, total: roll?.total ?? null, dv };
+    return { ok, total: roll?.total ?? null, dv, cost };
   },
 
   /**
@@ -491,6 +616,7 @@ export const Chase = {
     const chase = this.of(combat);
     const info = chase?.vehicles?.[id] ? this.info(id, chase) : null;
     if (!info || !info.occupants.includes(actor) || info.driver === actor) return this._fail("NotPassenger");
+    if (info.override) return this._fail("Overridden", { name: info.name });
     const skill = what === "position" ? ([...(actor.items ?? [])].find((i) => i.type === "skill" && slug(i.name).startsWith("localexpert") && Number(i.system?.level) > 0)?.name ?? "Local Expert") : "Perception";
     const check = await CPR.skillCheck(actor, skill, { event, stat: "int" });
     if (!check) return null;
@@ -502,6 +628,48 @@ export const Chase = {
     return check;
   },
 
+  /** The vehicles someone aboard can leap to now: [{ from, to (infos), distance, reach }]. */
+  leaps(actor, chase = this.of()) {
+    if (!chase || chase.ended || !actor) return [];
+    const move = CPR.stat(actor, "move");
+    const live = Rules.active(chase).map(([id]) => this.info(id, chase));
+    const out = [];
+    for (const from of live.filter((i) => i.occupants.includes(actor))) {
+      for (const to of live) {
+        if (to === from || !to.actor) continue;
+        const r = Rules.leap({ squares: Rules.gap(from.v, to.v), close: !!from.v.close, move });
+        if (r.ok) out.push({ from, to, distance: r.distance, reach: r.reach });
+      }
+    }
+    return out;
+  },
+
+  /**
+   * Leap from one vehicle to another (a Move Action): it has to be within the leaper's MOVE,
+   * measured from the far end of the range band, or the near end when their driver has Pulled in
+   * Close. They leave their seat and land in the other vehicle's last one.
+   */
+  async leap(actor, fromId, toId, { combat = game.combat } = {}) {
+    if (!actor?.isOwner) return this._fail("NotYours");
+    const chase = this.of(combat);
+    const from = chase?.vehicles?.[fromId] ? this.info(fromId, chase) : null;
+    const to = chase?.vehicles?.[toId] ? this.info(toId, chase) : null;
+    if (!from || !to?.actor || chase.ended || from.v.out || to.v.out || fromId === toId || !from.occupants.includes(actor)) return this._fail("NotAboard");
+    const r = Rules.leap({ squares: Rules.gap(from.v, to.v), close: !!from.v.close, move: CPR.stat(actor, "move") });
+    if (!r.ok) return this._fail(r.distance === null ? "LeapLost" : "LeapFar", { name: to.name, distance: r.distance, reach: r.reach });
+    const driving = from.seat === actor;
+    await Socket.request("chaseAct", { combat: combat.id, op: "leap", id: fromId, target: toId, actor: actor.uuid });
+    await this.card(actor, {
+      title: L(`${LANG}.Chase.Card.Leap`, { name: esc(actor.name), target: esc(to.name) }),
+      lines: [
+        L(`${LANG}.Chase.Card.LeapText`, { from: esc(from.name), distance: r.distance, reach: r.reach, edge: L(`${LANG}.Chase.Card.${from.v.close ? "LeapNear" : "LeapFarEnd"}`) }),
+        driving ? L(`${LANG}.Chase.Card.LeapWheel`, { from: esc(from.name) }) : null
+      ],
+      img: to.img
+    });
+    return r;
+  },
+
   /* ---------------------------------------- */
   /*  The Action HUD, cards and the window    */
   /* ---------------------------------------- */
@@ -509,7 +677,7 @@ export const Chase = {
   /** What a vehicle's driver can do now: Positioning choices and Maneuvers, as { key, label, sub?, icon, target? }. */
   options(info, chase) {
     const out = { position: [], maneuvers: [] };
-    if (!info?.v || info.v.out || chase.ended) return out;
+    if (!info?.v || info.v.out || info.v.wild || chase.ended) return out;
     const lim = info.limits;
     const p = info.positioning;
     if (!info.v.pos && !lim.forced) {
@@ -520,7 +688,11 @@ export const Chase = {
     const man = (key, target = null) => ({ key, target: target?.id ?? null, label: target ? L(`${LANG}.Chase.Hud.At`, { maneuver: L(`${LANG}.Chase.Maneuver.${key}`), target: target.name }) : L(`${LANG}.Chase.Maneuver.${key}`), sub: `DV${Rules.MANEUVERS[key].dv}`, icon: { close: "fa-solid fa-compress", nos: "fa-solid fa-fire-flame-simple", pit: "fa-solid fa-rotate", ahead: "fa-solid fa-forward", ram: "fa-solid fa-car-burst" }[key] });
     if (chase.obstacle && !(chase.obstacle.done ?? []).includes(info.id)) out.maneuvers.push({ key: "obstacle", target: null, label: L(`${LANG}.Chase.Maneuver.obstacle`), sub: `DV${chase.obstacle.dv}`, icon: "fa-solid fa-triangle-exclamation", alert: true });
     out.maneuvers.push(man("close"));
-    if (this._nos(info.actor) !== false && lim.up) out.maneuvers.push(man("nos"));
+    if (this._nos(info.actor) !== false && lim.up && info.tanksLeft !== 0) {
+      const nos = man("nos");
+      if (info.tanksLeft !== null) nos.sub = L(`${LANG}.Chase.Hud.NosSub`, { dv: Rules.MANEUVERS.nos.dv, left: info.tanksLeft, tanks: info.tanks });
+      out.maneuvers.push(nos);
+    }
     for (const [oid, o] of Rules.active(chase)) {
       if (oid === info.id || !Rules.adjacent(info.v, o)) continue;
       const t = this.info(oid, chase);
@@ -531,7 +703,7 @@ export const Chase = {
 
   /** The chase's vehicles an actor has to do with: the vehicle itself, or one they're aboard. */
   _rides(actor, chase) {
-    return Rules.active(chase).map(([id]) => this.info(id, chase)).filter((i) => i.actor === actor || i.occupants.includes(actor));
+    return Rules.active(chase).map(([id]) => this.info(id, chase)).filter((i) => i.actor === actor || i.driver === actor || i.occupants.includes(actor));
   },
 
   /** The Turn entries for the Action HUD: Positioning and Maneuvers at the wheel, a hand for the driver from the other seats. */
@@ -543,22 +715,30 @@ export const Chase = {
       const driving = info.actor === actor || info.driver === actor;
       if (driving && info.driver && this.mayDrive(info)) {
         const o = this.options(info, chase);
-        const chosen = info.v.pos ? L(`${LANG}.Chase.Hud.${info.v.pos.intent}`) : info.limits.forced ? L(`${LANG}.Chase.Hud.Forced`) : "";
+        const chosen = info.v.wild ? L(`${LANG}.Chase.Hud.Wild`) : info.v.pos ? L(`${LANG}.Chase.Hud.${info.v.pos.intent}`) : info.limits.forced ? L(`${LANG}.Chase.Hud.Forced`) : "";
         out.push({
           key: "chase:position", label: L(`${LANG}.Chase.Hud.Positioning`), sub: chosen || (info.positioning.dv ? `DV${info.positioning.dv}` : ""), icon: "fa-solid fa-flag-checkered",
           alert: !!chase.pending && !chosen, on: !!chosen, off: chase.ended,
           buttons: o.position.map((b) => ({ key: `chase:pos:${info.id}:${b.key}`, label: b.sub ? `${b.label} (${b.sub})` : b.label, icon: b.icon }))
         });
         out.push({
-          key: "chase:maneuver", label: L(`${LANG}.Chase.Hud.Maneuver`), sub: info.limits.noManeuver ? L(`${LANG}.Chase.Hud.Locked`) : "", icon: "fa-solid fa-road", alert: o.maneuvers.some((m) => m.alert), off: chase.ended,
+          key: "chase:maneuver", label: L(`${LANG}.Chase.Hud.Maneuver`), sub: info.v.wild ? L(`${LANG}.Chase.Hud.Wild`) : info.limits.noManeuver ? L(`${LANG}.Chase.Hud.Locked`) : "", icon: "fa-solid fa-road", alert: o.maneuvers.some((m) => m.alert), off: chase.ended,
           buttons: o.maneuvers.map((b) => ({ key: `chase:man:${info.id}:${b.key}:${b.target ?? ""}`, label: `${b.label} (${b.sub})`, icon: b.icon }))
         });
-      } else if (info.driver && info.driver !== actor && info.actor !== actor && !chase.ended) {
+      } else if (info.driver && info.driver !== actor && info.actor !== actor && !chase.ended && !info.override) {
         out.push({
           key: "chase:help", label: L(`${LANG}.Chase.Hud.Help`), sub: info.name, icon: "fa-solid fa-handshake-angle",
           buttons: ["position", "maneuver"].map((what) => ({ key: `chase:help:${info.id}:${what}`, label: L(`${LANG}.Chase.Hud.HelpWith.${what}`), icon: what === "position" ? "fa-solid fa-map-signs" : "fa-solid fa-eye" }))
         });
       }
+    }
+    // A Move Action: over to another vehicle, when it's within their MOVE.
+    const leaps = this.leaps(actor, chase);
+    if (leaps.length) {
+      out.push({
+        key: "chase:leap", label: L(`${LANG}.Chase.Hud.Leap`), sub: L(`${LANG}.Chase.Hud.LeapSub`, { reach: leaps[0].reach }), icon: "fa-solid fa-person-running",
+        buttons: leaps.map((l) => ({ key: `chase:leap:${l.from.id}:${l.to.id}`, label: L(`${LANG}.Chase.Hud.LeapTo`, { target: l.to.name, distance: l.distance }), icon: "fa-solid fa-person-running" }))
+      });
     }
     if (out.length) out.push({ key: "chase:open", run: "chase:open", label: L(`${LANG}.Chase.Title`), icon: "fa-solid fa-car-side" });
     return out;
@@ -576,12 +756,14 @@ export const Chase = {
         return this.maneuver(id, arg, target || null, ctx);
       case "help":
         return this.help(actor, id, arg, ctx);
+      case "leap":
+        return this.leap(actor, id, arg, ctx);
       default:
         return null;
     }
   },
 
-  /** A card's button: the GM grants a passenger's +1, or drops a vehicle back a square. */
+  /** A card's button: the GM grants a passenger's +1, or says what a vehicle out of control does (back a square, into something, out of the chase). */
   async click(message, btn) {
     if (!game.user.isGM) return null;
     const combat = game.combat;
@@ -593,7 +775,14 @@ export const Chase = {
       chase.vehicles[id].help = { position: 0, maneuver: 0, ...(chase.vehicles[id].help ?? {}), [what]: 1 };
       await this._write(combat, chase);
     } else if (btn.dataset.ncmAction === "chase-back") await this.shift(id, -1, combat);
-    else return null;
+    else if (btn.dataset.ncmAction === "chase-spin") await this.setOut(id, "crash", combat);
+    else if (btn.dataset.ncmAction === "chase-hit") {
+      // Anything it hits counts as ramming.
+      const info = this.info(id, chase);
+      const rolled = Number((await new Roll(Rules.RAM_DAMAGE).evaluate()).total) || 0;
+      const taken = info.actor ? await this._hurt(info.actor, rolled) : 0;
+      await this.card(null, { title: L(`${LANG}.Chase.Card.Hit`, { name: esc(info.name) }), lines: [L(`${LANG}.Chase.Card.HitText`, { name: esc(info.name), rolled, taken, formula: Rules.RAM_DAMAGE })], tone: "red", img: info.img });
+    } else return null;
     if (message?.setFlag) await message.setFlag(MODULE_ID, "done", true);
     return true;
   },
@@ -631,16 +820,19 @@ export const Chase = {
       const i = infos[id];
       const mine = !i.v.out && !!i.driver && this.mayDrive(i);
       const o = mine ? this.options(i, chase) : { position: [], maneuvers: [] };
-      const aboard = i.occupants.filter((a) => a !== i.driver && a.isOwner);
+      const aboard = i.override ? [] : i.occupants.filter((a) => a !== i.driver && a.isOwner);
+      const leapers = i.v.out || chase.ended ? [] : i.occupants.filter((a) => a.isOwner).flatMap((a) => this.leaps(a, chase).filter((l) => l.from.id === id).map((l) => ({ uuid: a.uuid, to: l.to.id, label: L(`${LANG}.Chase.Hud.LeapsTo`, { name: a.name, target: l.to.name, distance: l.distance }) })));
       return {
         id, name: i.name, img: i.img, out: i.v.out, outText: i.v.out ? L(`${LANG}.Chase.Out.${i.v.out}`) : "",
-        driver: i.driver?.name ?? L(`${LANG}.Chase.NoDriver`), hasDriver: !!i.driver,
+        driver: i.override ? L(`${LANG}.Chase.Overridden`, { name: i.driver?.name ?? L(`${LANG}.Chase.NoRunner`) }) : (i.driver?.name ?? L(`${LANG}.Chase.NoDriver`)), hasDriver: !!i.driver,
+        wild: !!i.v.wild && !i.v.out, leapers,
+        nos: i.tanks ? L(`${LANG}.Chase.Chip.nos`, { left: i.tanksLeft, tanks: i.tanks }) : "", refill: gm && !!i.tanks && i.tanksLeft < i.tanks,
         skill: i.skill, speed: i.positioning.speed, dv: i.positioning.dv, crash: i.positioning.crash, damaged: i.damaged, pit: !!i.v.pit, close: !!i.v.close,
-        handsFull: !!i.driver && this.base(i.driver, i.skill) < Rules.HANDS_FULL,
+        handsFull: !!i.driver && this.base(i) < Rules.HANDS_FULL,
         help: (i.v.help?.position ? [L(`${LANG}.Chase.HelpChip.position`)] : []).concat(i.v.help?.maneuver ? [L(`${LANG}.Chase.HelpChip.maneuver`)] : []),
         hacks: i.conds.map((c) => ({ name: Registry.get(c)?.name ?? c, img: Registry.get(c)?.img ?? "", hint: Registry.get(c)?.hint ?? "" })),
         chosen: i.v.pos ? L(`${LANG}.Chase.Hud.${i.v.pos.intent}`) : i.limits.forced && !i.v.out ? L(`${LANG}.Chase.Hud.Forced`) : "",
-        waiting: !!chase.pending && !i.v.pos && !i.limits.forced && !!i.driver && !i.v.out,
+        waiting: !!chase.pending && !i.v.pos && !i.v.wild && !i.limits.forced && !!i.driver && !i.v.out,
         gaps: i.v.out ? [] : live.filter(([o2]) => o2 !== id).map(([o2, w]) => ({ name: infos[o2].name, text: this.gapText(Rules.gap(i.v, w)), ahead: w.square > i.v.square, adjacent: Rules.adjacent(i.v, w) })),
         position: o.position, maneuvers: o.maneuvers,
         helpers: !i.v.out && i.driver && !chase.ended ? aboard.map((a) => ({ uuid: a.uuid, name: a.name })) : []

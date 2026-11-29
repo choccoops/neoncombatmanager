@@ -174,7 +174,7 @@ const api = {
   chase: {
     /** Open the Chase Grid window. */
     open: () => Chase.open(),
-    /** The chase on a combat (default: the one being viewed): { id, round, vehicles: { <token id>: { square, out, pos, pit, close, help } }, obstacle, ended }, or null. */
+    /** The chase on a combat (default: the one being viewed): { id, round, vehicles: { <token id>: { square, out, pos, pit, close, wild, nos, help } }, obstacle, ended }, or null. */
     state: (combat = game.combat) => Chase.of(combat),
     /** GM: start one between vehicle tokens (default: the selected ones, else every vehicle on the scene); options.squares: { <token id>: square }. */
     start: (tokens, options) => Chase.start(tokens, options),
@@ -198,6 +198,12 @@ const api = {
     maneuver: (tokenId, key, targetTokenId, options) => Chase.maneuver(tokenId, key, targetTokenId, options),
     /** A passenger's Complementary Check for the driver: "position" (Local Expert) or "maneuver" (Perception). */
     help: (actor, tokenId, what, options) => Chase.help(actor, tokenId, what, options),
+    /** The vehicles someone aboard can leap to now: [{ from, to, distance, reach }]. */
+    leaps: (actor, combat) => Chase.leaps(actor, Chase.of(combat ?? game.combat)),
+    /** Leap from one vehicle to another (a Move Action; it has to be within the leaper's MOVE). */
+    leap: (actor, fromTokenId, toTokenId, options) => Chase.leap(actor, fromTokenId, toTokenId, options),
+    /** GM: a vehicle's NOS tanks are full again. */
+    refill: (tokenId, combat) => Chase.refill(tokenId, combat),
     /** A vehicle in the chase as it stands (driver, MOVE, quickhacks, how it positions). */
     info: (tokenId, combat) => Chase.info(tokenId, Chase.of(combat ?? game.combat))
   },

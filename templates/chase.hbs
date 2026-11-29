@@ -38,7 +38,9 @@
           {{#if this.damaged}}<span class="chip is-warn" data-tooltip="NEONCOMBAT.Chase.Chip.damagedHint">{{localize "NEONCOMBAT.Chase.Chip.damaged"}}</span>{{/if}}
           {{#if this.pit}}<span class="chip is-warn">{{localize "NEONCOMBAT.Chase.Chip.pit"}}</span>{{/if}}
           {{#if this.crash}}<span class="chip is-bad">{{localize "NEONCOMBAT.Chase.Chip.crash"}}</span>{{/if}}
+          {{#if this.wild}}<span class="chip is-bad" data-tooltip="NEONCOMBAT.Chase.Chip.wildHint">{{localize "NEONCOMBAT.Chase.Chip.wild"}}</span>{{/if}}
           {{#if this.close}}<span class="chip">{{localize "NEONCOMBAT.Chase.Chip.close"}}</span>{{/if}}
+          {{#if this.nos}}<span class="chip">{{this.nos}}</span>{{/if}}
           {{#if this.handsFull}}<span class="chip is-warn" data-tooltip="NEONCOMBAT.Chase.Chip.handsFullHint">{{localize "NEONCOMBAT.Chase.Chip.handsFull"}}</span>{{/if}}
           {{#each this.help}}<span class="chip is-on">{{this}}</span>{{/each}}
           {{#each this.hacks}}<span class="chip is-hack" data-tooltip="{{this.hint}}">{{#if this.img}}<img src="{{this.img}}" alt="">{{/if}}{{this.name}}</span>{{/each}}
@@ -58,6 +60,12 @@
           {{#each this.maneuvers}}<button type="button" data-action="maneuver" data-key="{{this.key}}" data-target="{{this.target}}"{{#if this.alert}} class="is-alert"{{/if}}><i class="{{this.icon}}"></i> {{this.label}} <small>{{this.sub}}</small></button>{{/each}}
         </div>
         {{/if}}
+        {{#if this.leapers.length}}
+        <div class="ncm-chase-acts">
+          <span>{{localize "NEONCOMBAT.Chase.Hud.Leap"}}</span>
+          {{#each this.leapers}}<button type="button" data-action="leap" data-actor="{{this.uuid}}" data-to="{{this.to}}"><i class="fa-solid fa-person-running"></i> {{this.label}}</button>{{/each}}
+        </div>
+        {{/if}}
         {{#each this.helpers}}
         <div class="ncm-chase-acts">
           <span>{{this.name}}</span>
@@ -70,6 +78,7 @@
       <div class="ncm-chase-set">
         <button type="button" data-action="shift" data-by="1" data-tooltip="NEONCOMBAT.Chase.Gm.Forward"><i class="fa-solid fa-chevron-up"></i></button>
         <button type="button" data-action="shift" data-by="-1" data-tooltip="NEONCOMBAT.Chase.Gm.Back"><i class="fa-solid fa-chevron-down"></i></button>
+        {{#if this.refill}}<button type="button" data-action="refill" data-tooltip="NEONCOMBAT.Chase.Gm.Refill"><i class="fa-solid fa-gas-pump"></i></button>{{/if}}
         {{#if this.out}}
         <button type="button" data-action="setOut" data-why="" data-tooltip="NEONCOMBAT.Chase.Gm.BackIn"><i class="fa-solid fa-rotate-left"></i></button>
         {{else}}

@@ -26,6 +26,8 @@ export class ChaseApp extends HandlebarsApplicationMixin(ApplicationV2) {
       obstacle: ChaseApp.#gm((app, t) => Chase.obstacle(Number(t.dataset.dv))),
       shift: ChaseApp.#gm((app, t) => Chase.shift(ChaseApp.#row(t), Number(t.dataset.by))),
       setOut: ChaseApp.#gm((app, t) => Chase.setOut(ChaseApp.#row(t), t.dataset.why || null)),
+      refill: ChaseApp.#gm((app, t) => Chase.refill(ChaseApp.#row(t))),
+      leap: async (event, t) => ChaseApp.#run(Chase.leap(await fromUuid(t.dataset.actor), ChaseApp.#row(t), t.dataset.to)),
       position: (event, t) => ChaseApp.#run(Chase.position(ChaseApp.#row(t), t.dataset.intent, { event })),
       maneuver: (event, t) => ChaseApp.#run(Chase.maneuver(ChaseApp.#row(t), t.dataset.key, t.dataset.target || null, { event })),
       help: async (event, t) => ChaseApp.#run(Chase.help(await fromUuid(t.dataset.actor), ChaseApp.#row(t), t.dataset.what, { event }))

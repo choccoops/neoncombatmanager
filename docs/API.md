@@ -415,13 +415,17 @@ The Chase Grid (2070 Core Rules ch.11). Token ids are the vehicles' tokens.
 | `endRound(combat?, { force? })` | GM: position everyone now: `{ chase, moves, ended }`, or `null` while it waits on drivers |
 | `muster(combat?)` | GM: everyone aboard into Initiative |
 | `position(tokenId, "up" \| "keep" \| "slow")` | the driver's Positioning: `{ intent, total }` |
-| `maneuver(tokenId, key, targetTokenId?)` | `close`, `nos`, `pit`, `ahead`, `ram`, `obstacle`: `{ ok, total, dv }` |
+| `maneuver(tokenId, key, targetTokenId?)` | `close`, `nos`, `pit`, `ahead`, `ram`, `obstacle`: `{ ok, total, dv, cost }`; `cost` is what failing took: `"back"` (a square), `"control"` or `null` |
+| `leaps(actor, chase?)` | the vehicles someone aboard can leap to: `[{ from, to, distance, reach }]` |
+| `leap(actor, fromTokenId, toTokenId)` | a Move Action: out of one vehicle's seats and into the other's |
+| `refill(tokenId, combat?)` | GM: its NOS tanks are full again |
 | `help(actor, tokenId, "position" \| "maneuver")` | a passenger's Complementary Check |
-| `info(tokenId, combat?)` | the vehicle as it stands: `driver`, `skill`, `move`, `damaged`, `conds`, `limits`, `positioning` |
+| `info(tokenId, combat?)` | the vehicle as it stands: `driver` (the Netrunner under a System Override), `seat`, `override`, `skill`, `move`, `damaged`, `conds`, `limits`, `positioning`, `tanks`, `tanksLeft` |
 
 State is the combat flag `flags.cpr-neon-combat-manager.chase`: `{ id, round, at, pending, ended,
 obstacle: { id, dv, done }, vehicles: { <token id>: { square, out, pos: { intent, total }, pit,
-close, help: { position, maneuver } } } }`. A higher square is further forward. The rules are
+close, wild, nos, help: { position, maneuver } } } }` (`wild`: the driver Lost Control this Round).
+NOS tanks fired are on the vehicle's actor: `flags.cpr-neon-combat-manager.nos = { used, at }`. A higher square is further forward. The rules are
 pure functions in `scripts/chase/rules.js`.
 
 ## Neon Arsenal: `ncm.arsenal`

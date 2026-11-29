@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.65.0
+
+- **Chase Grid: what was left to the table** (2070 Core Rules ch.11).
+  - **Leaps between vehicles.** Anyone aboard gets *Leap to another vehicle* (Action HUD, Turn
+    group, and their vehicle's row) for every vehicle within their MOVE: measured from the far end
+    of the range band, or the near end once their driver has Pulled in Close. They leave their
+    seat and land in the other vehicle's last one (MMuton's vehicle sheet); a driver who leaps
+    leaves the wheel empty.
+  - **Losing Control.** A Maneuver that doesn't beat its DV costs the driver control: no more
+    Maneuvers and no Positioning this Round (a Positioning roll already made is void), and the
+    card gives the GM Back 1 square, Hits something (6d6 as ramming, applied) and Spins out. An
+    obstacle is judged by how badly it was missed: by under 5 the vehicle drops back a square by
+    itself, by 5 or more the driver Loses Control. A failed NOS still kicks, out of control.
+  - **Ramming damage is applied**: 6d6 to each side, each one's SP stopping its share. A Combat
+    Plow takes none, and adds 2d6 when the NOS fired this Round.
+  - **NOS tanks are counted**: one for every NOS the vehicle lists (as many as the item's
+    amount). Each fires once; a day of world time after the first they're full again, or the GM
+    refills them from the vehicle's row. A vehicle that lists nothing isn't counted.
+  - **System Override**: the Netrunner in the vehicle's systems has its Positioning and Maneuvers,
+    rolling REF + Interface in place of the control Skill, until the hack wears off. Whoever's in
+    the driver's seat gets nothing to do with the wheel, and passengers can't help.
+  - **Kill Headlights**: -2 to the driver's Checks while the vehicle's token is in dim light or
+    darkness.
+  - `api.chase.leap()`, `leaps()` and `refill()`; `maneuver()` also returns `cost` (`"back"`,
+    `"control"` or `null`).
+
 ## 1.64.0
 
 - **Chase Grid** (2070 Core Rules ch.11, Hot Pursuit). The GM starts a chase between vehicle
