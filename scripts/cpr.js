@@ -1,6 +1,7 @@
 import { MODULE_ID, SYSTEM_ID } from "./constants.js";
 import { Compat } from "./compat.js";
-import { slug } from "./util.js";
+import { slug, esc } from "./util.js";
+import { Bridge } from "./roller/bridge.js";
 
 const { getProperty } = foundry.utils;
 
@@ -203,13 +204,101 @@ export const CPR = {
       const have = this.stat(actor, "luck");
       await actor.update({ "system.stats.luck.value": Math.max(0, have - luck) });
     }
-    roll.entityData = { actor: actor.id, token: null, item: skill?.id ?? null };
-    roll.criticalCard = typeof roll.wasCritical === "function" ? roll.wasCritical() : false;
-    if (roll.rollCard) {
-      const content = await Compat.renderTemplate(roll.rollCard, roll);
-      await ChatMessage.create({ content, speaker: ChatMessage.getSpeaker({ actor }) });
-    }
+    await this.showRoll(actor, roll, { item: skill });
     return { total: Number(roll.resultTotal) || 0 };
+  },
+
+  /**
+   * Put a roll that's been made in chat as Cyberpunk RED's own roll card: the dice, the modifiers,
+   * the criticals. Whispered to the GM and the actor's players when it's a secret.
+   * @param {object} roll - a CPRRoll, rolled
+   * @param {object} [o] - { item, token, tokens: the tokens a damage card offers to apply to, secret }
+   */
+  async showRoll(actor, roll, { item = null, token = null, tokens = [], secret = false } = {}) {
+    if (!roll?.rollCard) return null;
+    roll.entityData = { actor: actor?.id ?? null, token: token?.id ?? null, item: item?.id ?? null, tokens };
+    roll.criticalCard = typeof roll.wasCritical === "function" ? roll.wasCritical() : false;
+    const content = await Compat.renderTemplate(roll.rollCard, roll);
+    const data = { content, speaker: ChatMessage.getSpeaker({ actor }) };
+    if (secret) data.whisper = game.users.filter((u) => u.isGM || actor?.testUserPermission?.(u, "OWNER")).map((u) => u.id);
+    return ChatMessage.create(data);
+  },
+
+  /**
+   * A roll with no Cyberpunk RED roll behind it (a mook with no deck, the other side of a contest):
+   * the dice in chat all the same.
+   * @param {object} o - { title, base: what's added to the die, faces: the d10s rolled, total, secret }
+   */
+  async showPlain(actor, { title, base = 0, faces = [], total = 0, secret = false } = {}) {
+    const dice = faces.map((f, i) => `<span class="ncm-die">${i ? (faces[0] === 1 ? "−" : "+") : ""}${f}</span>`).join(" ");
+    const content = `<div class="neon-combat ncm-plain-roll"><b>${esc(title)}</b><p>${base} + 1d10 ${dice} = <b>${total}</b></p></div>`;
+    const data = { content, speaker: ChatMessage.getSpeaker({ actor }), flags: { [MODULE_ID]: { plainRoll: true } } };
+    if (secret) data.whisper = game.users.filter((u) => u.isGM || actor?.testUserPermission?.(u, "OWNER")).map((u) => u.id);
+    return ChatMessage.create(data);
+  },
+
+  /**
+   * Roll damage in the open, as Cyberpunk RED's damage card: the dice, and its own Apply buttons
+   * (one per target token, and one for whatever is selected). Straight to HP, as NET damage is
+   * (the card's "brain" location: no armor, no ablation). Nothing is applied here.
+   * @param {object} o
+   * @param {string} o.title
+   * @param {string} o.formula - "3d6"
+   * @param {Token[]} [o.targets] - the tokens it's meant for
+   * @param {{ value: number, source: string }[]} [o.mods]
+   * @param {boolean} [o.rerollLowest] - the lowest die is rolled again (a Zetatech Byteforce)
+   * @returns {Promise<{ total: number, faces: number[], rerolled: { was: number, now: number }|null }>}
+   */
+  async damageCard(actor, { title, formula, targets = [], mods = [], rerollLowest = false, secret = false } = {}) {
+    if (!Bridge.rolls) await Bridge.load();
+    const Damage = Bridge.rolls?.CPRDamageRoll;
+    const extra = mods.filter((m) => Number(m?.value));
+    if (Damage) {
+      // CPR warns when a damage roll has no target: these are the ones it's for.
+      try {
+        if (targets.length && !game.user?.targets?.size) targets.forEach((t, i) => t.setTarget?.(true, { releaseOthers: i === 0, groupSelection: true }));
+      } catch {
+        /* a token the user can't target */
+      }
+      const roll = new Damage(title, formula, "program");
+      roll.setNetCombat(title);
+      roll.bonusDamage = 0;
+      if (extra.length) roll.addMod(extra.map((m) => ({ value: Number(m.value), source: String(m.source ?? "") })));
+      await roll.roll();
+      let rerolled = null;
+      if (rerollLowest && roll.faces?.length) {
+        const was = Math.min(...roll.faces);
+        const sides = Number(/d(\d+)/.exec(formula)?.[1]) || 6;
+        const now = Number((await new Roll(`1d${sides}`).evaluate()).total) || was;
+        roll.faces[roll.faces.indexOf(was)] = now;
+        roll.initialRoll += now - was;
+        roll.resultTotal += now - was;
+        rerolled = { was, now };
+      }
+      await this.showRoll(actor, roll, { tokens: targets, secret });
+      return { total: Number(roll.resultTotal) || 0, faces: roll.faces ?? [], rerolled };
+    }
+    // Another system build: the dice in a message of our own, and an Apply card per target.
+    const [, n, sides] = /^(\d+)d(\d+)$/.exec(String(formula).trim()) ?? [null, 1, 6];
+    const die = async () => Number((await new Roll(`1d${sides}`).evaluate()).total) || 0;
+    const faces = [];
+    for (let i = 0; i < Number(n); i++) faces.push(await die());
+    let rerolled = null;
+    if (rerollLowest && faces.length) {
+      const was = Math.min(...faces);
+      const now = await die();
+      faces[faces.indexOf(was)] = now;
+      rerolled = { was, now };
+    }
+    const bonus = extra.reduce((sum, m) => sum + Number(m.value), 0);
+    const total = Math.max(0, faces.reduce((sum, f) => sum + f, 0) + bonus);
+    const shown = `${faces.map((f) => `<span class="ncm-die">${f}</span>`).join(" ")}${bonus ? ` ${bonus > 0 ? "+" : "−"} ${Math.abs(bonus)}` : ""}`;
+    const data = { content: `<div class="neon-combat ncm-plain-roll"><b>${esc(title)}</b><p>${esc(formula)}: ${shown} = <b>${total}</b></p></div>`, speaker: ChatMessage.getSpeaker({ actor }), flags: { [MODULE_ID]: { plainRoll: true } } };
+    if (secret) data.whisper = game.users.filter((u) => u.isGM || actor?.testUserPermission?.(u, "OWNER")).map((u) => u.id);
+    await ChatMessage.create(data);
+    const { Cards } = await import("./combat/cards.js");
+    for (const t of targets) if (t?.actor) await Cards.damage(t.actor, { amount: total, roll: { formula, total }, reason: title, button: true });
+    return { total, faces, rerolled };
   },
 
   /* ---------------------------------------- */

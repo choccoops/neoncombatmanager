@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.66.0
+
+- **Quickhacking shows its rolls, and the damage is yours to roll.** The cards used to state the
+  outcome ("Interface 15 against DV10") with nothing rolled in chat, and damage was rolled and taken
+  off HP for you.
+  - **Every Interface Check posts Cyberpunk RED's own roll card** (Firewall, Jack In, Ghost Jack
+    In, Breach, a quickhack, Stay Ghosted, taking a Control Node's device): the die, the
+    modifiers, criticals and LUCK, as a roll from the sheet shows. The outcome card follows it. A
+    Ghost's rolls are whispered to the GM and the Netrunner's players, like its cards.
+  - **The other side's rolls are in chat too**: the target's WILL (or Interface) against a Jack
+    In, a Counterhack Protocol, Gridlock ICE, the Netrunner holding on against an Eject. Each shows
+    its die and what was added.
+  - **Damage comes from a Roll damage button** on the quickhack's card. It posts Cyberpunk RED's
+    damage card with the dice and its own Apply buttons, one for each token the hack reached
+    (Contagion and a Spreader are one roll for everyone), straight to HP. Self-ICE: Defender is a
+    -4 modifier on the roll, an overclocked deck's extra die and a speedware crash are in the dice,
+    and a Byteforce's lowest die is rolled again on the card. Nothing is taken off HP until someone
+    applies it. Neuro-Spike's 3d6 works the same way after the driver's Resist roll.
+  - Still applied for you: damage to the Netrunner from their own gear (Counter-ICE Feedback,
+    Vehicle ICE, a hot Byteforce, an overclocked deck), since nobody at the table rolls it.
+- **The Chase Grid is removed.** In play the window was too busy and crowded with several vehicles.
+  Its settings, Action HUD entries, `/chase`, the scene control and `api.chase` are gone. Chases go
+  back to the table for now; they return played on the scene itself, with actions by seat.
+  Vehicle quickhacks, their conditions and the Manual System Reboot are unchanged.
+
 ## 1.65.0
 
 - **Chase Grid: what was left to the table** (2070 Core Rules ch.11).

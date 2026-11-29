@@ -22,7 +22,6 @@ import { Switches } from "../neonfx/switches.js";
 import { Hands } from "./hands.js";
 import { EncounterMode } from "../combat/mode.js";
 import { Hack } from "../hack/hack.js";
-import { Chase } from "../chase/chase.js";
 import { L, slug } from "../util.js";
 
 const { getProperty } = foundry.utils;
@@ -100,8 +99,6 @@ export function catalog(actor, { token = null, combat = game.combat } = {}) {
   // Standing on stairs, a ladder or a door: take it. Climbing, and Death From Above from a height.
   out.turn.push(...Stairs.entries(actor, token));
   out.turn.push(...Climb.entries(actor, token));
-  // In a chase: Positioning and Maneuvers at the wheel, a hand for the driver from the other seats.
-  out.turn.push(...Chase.entries(actor));
 
   // Weapons.
   for (const w of weaponsOf(actor)) {
