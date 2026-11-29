@@ -497,6 +497,15 @@ export const Conditions = {
    * and Dice So Nice shows them when it's there).
    * @returns {Promise<{ total: number, roll: Roll|null }>}
    */
+  /**
+   * A roll as a card says it, with every die it showed: "3d6 (4, 2, 5)". Just the formula when
+   * nothing was rolled (a flat number).
+   */
+  shown(expr, rolled) {
+    const faces = (rolled?.roll?.dice ?? []).flatMap((d) => (d.results ?? []).filter((r) => r.active !== false).map((r) => r.result));
+    return faces.length ? `${expr} (${faces.join(", ")})` : String(expr);
+  },
+
   async roll(expr, actor) {
     const text = String(expr ?? "0").replace(/@(\w+)/g, (m, stat) => String(CPR.stat(actor, stat)));
     if (!/d/i.test(text)) return this.formula(text, actor);

@@ -590,7 +590,7 @@ export const Security = {
     if (gun.damage) {
       const roll = await Conditions.roll(gun.damage, doc.actor);
       took = await this.hurt(doc.actor, roll.total, { armor: true, ablation: gun.ap ? 2 : 1 });
-      body += `<p>${L(`${LANG}.Security.Card.Damage`, { dice: gun.damage, total: roll.total, took, name })}</p>`;
+      body += `<p>${L(`${LANG}.Security.Card.Damage`, { dice: Conditions.shown(gun.damage, roll), total: roll.total, took, name })}</p>`;
     }
     if (gun.fire) {
       await Conditions.add("onFireMild", doc.actor);
@@ -629,7 +629,7 @@ export const Security = {
     if (e.damage) {
       const roll = await Conditions.roll(e.damage, actor);
       const took = e.direct ? await this.hurt(actor, roll.total) : await this.hurt(actor, roll.total, { armor: true, ablation: e.ablate ? 1 : 0 });
-      out += `<p>${L(`${LANG}.Security.Card.${e.direct ? "Direct" : e.ablate ? "Damage" : "DamageKept"}`, { dice: e.damage, total: roll.total, took, name })}</p>`;
+      out += `<p>${L(`${LANG}.Security.Card.${e.direct ? "Direct" : e.ablate ? "Damage" : "DamageKept"}`, { dice: Conditions.shown(e.damage, roll), total: roll.total, took, name })}</p>`;
     }
     if (e.slow) {
       const roll = await Conditions.roll(e.slow, actor);
@@ -639,7 +639,7 @@ export const Security = {
         changes: [{ key: "system.stats.move.value", mode: 2, value: String(-roll.total) }],
         flags: { [MODULE_ID]: { [SLOW_FLAG]: dev.id }, "cyberpunk-red-core": { changes: { cats: { 0: "stat" }, situational: { 0: { isSituational: false, onByDefault: true } } } } }
       }]);
-      out += `<p>${L(`${LANG}.Security.Card.Slow`, { dice: e.slow, total: roll.total, name })}</p>`;
+      out += `<p>${L(`${LANG}.Security.Card.Slow`, { dice: Conditions.shown(e.slow, roll), total: roll.total, name })}</p>`;
     }
     for (const c of e.conditions ?? []) await Conditions.add(c, actor);
     if (e.conditions?.length) out += `<p>${L(`${LANG}.Security.Card.Conditions.${dev.d.kind}`, { name })}</p>`;
@@ -717,7 +717,7 @@ export const Security = {
         if (!ok) {
           const roll = await Conditions.roll("2d6", doc.actor);
           const took = await this.hurt(doc.actor, roll.total);
-          body += `<p>${L(`${LANG}.Security.Card.Direct`, { dice: "2d6", total: roll.total, took, name })}</p>`;
+          body += `<p>${L(`${LANG}.Security.Card.Direct`, { dice: Conditions.shown("2d6", roll), total: roll.total, took, name })}</p>`;
         }
         await Cards.post({ actor: doc.actor, title: L(`${LANG}.Security.Card.${ok ? "Resisted" : "Poisoned"}`, { name }), kicker: L(`${LANG}.Security.Kind.turret`), img: `${ART}/turret.svg`, tone: ok ? "cyan" : "pink", body });
         return { ok };

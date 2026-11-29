@@ -184,6 +184,15 @@ test("the chase on the map: a band of squares for every chase square, and it alw
   assert.equal(Rules.squareAt(-4, chase, { width: 64 }), -1, "behind the last one");
   assert.deepEqual(Rules.squaresFrom({ a: 10, b: 26, c: 3 }), { a: 1, b: 5, c: 0 });
   assert.deepEqual(Rules.squaresFrom({}), {});
+  // What's fired between two vehicles goes by the band, not by how far apart the tokens are drawn.
+  assert.equal(Rules.rangeBetween(chase, "a", "b"), 12, "2 squares: 7-12, its far end");
+  assert.equal(Rules.rangeBetween(chase, "b", "c"), 6, "the same square: 0-6");
+  const close = structuredClone(chase);
+  close.vehicles.a.close = true;
+  assert.equal(Rules.rangeBetween(close, "b", "a"), 7, "Pulled in Close: the near end");
+  assert.equal(Rules.rangeBetween(far, "a", "b"), 800);
+  far.vehicles.b.square = 9;
+  assert.deepEqual([Rules.rangeBetween(far, "a", "b"), Rules.rangeBetween(chase, "a", "a"), Rules.rangeBetween(chase, "a", "zz"), Rules.rangeBetween(null, "a", "b")], [null, null, null, null]);
   // What a seat lets you do.
   assert.deepEqual([Rules.seatRole({ canControlWeapons: true }, { driving: true }), Rules.seatRole({ canControlWeapons: true }), Rules.seatRole({}), Rules.seatRole(null)], ["drive", "gun", "ride", "ride"]);
 });
@@ -926,6 +935,19 @@ test("drawn on the map: range bands from whoever's Turn it is, each vehicle's Ro
   delete canvas.interface;
   delete canvas.dimensions;
   canvas.ready = false;
+});
+
+test("an attack between two vehicles in a chase is at the band's range", async () => {
+  const { Dv } = await import("../scripts/arsenal/dv.js");
+  const { bike, car, combat } = await pursuit();
+  Object.assign(bike.token, { center: { x: 1750, y: 450 } });
+  Object.assign(car.token, { center: { x: 300, y: 1000 } });
+  assert.equal(Dv.distance(car.token, bike.token), 25, "3 squares: 13-25 m/yds, wherever the tokens stand");
+  totals.push(14);
+  await Chase.maneuver(car.token.id, "close");
+  assert.equal(Dv.distance(bike.token, car.token), 13, "Pulled in Close");
+  await Chase.end(combat);
+  assert.notEqual(Dv.distance(car.token, bike.token), 25, "no chase: measured on the map again");
 });
 
 test("a card's button goes through the cards' dispatcher", async () => {

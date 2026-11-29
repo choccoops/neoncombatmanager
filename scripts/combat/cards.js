@@ -90,7 +90,7 @@ export const Cards = {
     const mode = button ? "card" : Settings.get("hazardDamage");
     if (mode === "off" || !amount) return null;
     const c = condition ? Registry.get(condition) : null;
-    const rolled = roll ? ` <span class="ncm-roll">(${esc(roll.formula)} = ${roll.total})</span>` : "";
+    const rolled = roll ? ` <span class="ncm-roll">(${esc(Conditions.shown(roll.formula, { roll }))} = ${roll.total})</span>` : "";
     if (mode === "auto" && !armor) {
       await CPR.damageHP(actor, amount, { reason });
       return this.post({
@@ -238,7 +238,7 @@ export const Cards = {
         const { total, roll } = await Conditions.roll(d.damage, actor);
         await CPR.damageHP(actor, total);
         if (d.condition) await Conditions.add(d.condition, actor);
-        await this.note(actor, `<p>${L(`${LANG}.Card.TookDamage`, { name: esc(actor.name), amount: total })} <span class="ncm-roll">(${esc(roll?.formula ?? d.damage)})</span></p>`, { tone: "red" });
+        await this.note(actor, `<p>${L(`${LANG}.Card.TookDamage`, { name: esc(actor.name), amount: total })} <span class="ncm-roll">(${esc(Conditions.shown(roll?.formula ?? d.damage, { roll }))})</span></p>`, { tone: "red" });
         return;
       }
       case "addCondition":

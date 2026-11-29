@@ -4,6 +4,7 @@ import { Far } from "../senses/far.js";
 import { Levels } from "../senses/levels.js";
 import { Settings } from "../settings.js";
 import { autofireTable } from "./kinds.js";
+import { rangeBetween } from "../chase/rules.js";
 
 export const DIWAKO_ID = "diwako-cpred-additions";
 /** Neon Hub's 2070 range tables (2070 Core Rules Ch07). */
@@ -109,6 +110,11 @@ export const Dv = {
     // distance the GM gave the link, not the squares between where they were drawn.
     const linked = Far.distance(a, b);
     if (linked !== null) return linked;
+    // Two vehicles in a chase: the range band between them, not the squares their tokens are
+    // drawn apart (a band on the map is five squares, whatever its range).
+    const chase = game.combat?.flags?.[MODULE_ID]?.chase;
+    const band = chase && a?.id && b?.id ? rangeBetween(chase, a.id, b.id) : null;
+    if (band !== null) return band;
     // Floors and heights: across the plan and up, together (scripts/senses/levels.js).
     const real = Levels.distance(a, b);
     if (real !== null) return real;

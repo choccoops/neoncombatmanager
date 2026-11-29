@@ -407,6 +407,19 @@ export function squaresFrom(cols = {}, band = BAND) {
 }
 
 /**
+ * The range between two vehicles in a chase, in m/yds, for anything fired between them: the far
+ * end of the range band their gap is (0–6 for the same or the next square), or its near end when
+ * either has Pulled in Close. null when they aren't both in it, or are past 8 squares.
+ */
+export function rangeBetween(chase, a, b) {
+  const va = chase?.vehicles?.[a];
+  const vb = chase?.vehicles?.[b];
+  if (!va || !vb || a === b || va.out || vb.out || chase.ended) return null;
+  const range = band(gap(va, vb));
+  return range ? (va.close || vb.close ? range.min : range.max) : null;
+}
+
+/**
  * What a seat lets its occupant do in a chase (MMuton's vehicle sheet): "drive" (the first seat
  * with someone in it), "gun" (a seat that controls mounted weapons) or "ride".
  */
