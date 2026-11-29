@@ -1,0 +1,71 @@
+{
+  "_id": "tiINPINcMOczt90F",
+  "_key": "!scenes!tiINPINcMOczt90F",
+  "name": "Night City Highway (vehicle combat: standing)",
+  "width": 4096,
+  "height": 1152,
+  "padding": 0,
+  "backgroundColor": "#07070b",
+  "grid": {
+    "type": 1,
+    "size": 64,
+    "distance": 2,
+    "units": "m"
+  },
+  "tokenVision": false,
+  "fog": {
+    "exploration": false
+  },
+  "environment": {
+    "globalLight": {
+      "enabled": true
+    },
+    "darknessLevel": 0
+  },
+  "initial": {
+    "x": 2048,
+    "y": 576,
+    "scale": 0.5
+  },
+  "tiles": [
+    {
+      "_id": "0jvCXiqBGKWWu0wc",
+      "_key": "!scenes.tiles!tiINPINcMOczt90F.0jvCXiqBGKWWu0wc",
+      "texture": {
+        "src": "modules/cpr-neon-combat-manager/assets/maps/chase-highway.webp"
+      },
+      "x": 0,
+      "y": 0,
+      "width": 4096,
+      "height": 1152,
+      "sort": 0,
+      "locked": true,
+      "flags": {
+        "tile-scroll": {
+          "enableScroll": false,
+          "scrollSpeed": 0,
+          "scrollDirection": 0,
+          "repeatx": 1,
+          "repeaty": 1,
+          "enableRotate": false
+        },
+        "cpr-neon-combat-manager": {
+          "chaseRoad": true
+        }
+      }
+    }
+  ],
+  "flags": {
+    "cpr-neon-combat-manager": {
+      "chaseMap": true,
+      "map": "highway-still"
+    }
+  },
+  "thumb": "modules/cpr-neon-combat-manager/assets/maps/chase-highway-thumb.webp",
+  "navigation": false,
+  "folder": null,
+  "sort": 200,
+  "ownership": {
+    "default": 0
+  }
+}

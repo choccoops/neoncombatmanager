@@ -653,6 +653,9 @@ Night City highway whose road runs past under the tokens, using theripper93's
 still). Vehicles face the right of the map. *Chase Highway: road speed* (`api.chaseMap.speed(...)`)
 sets how fast it runs: stopped, cruising, chase or flat out.
 
+The same highway is in the **Neon Combat Manager: Maps** compendium, ready to import: once with
+the road running (a chase) and once standing still (ordinary vehicle combat).
+
 Automated Animations isn't involved: it plays on a weapon's attack roll, and a quickhack isn't one,
 so the module draws every beat itself with Sequencer, timed from JB2A's clips (all of them in the
 free pack; Patreon adds colours). Without JB2A the module's own art plays; without Sequencer the
