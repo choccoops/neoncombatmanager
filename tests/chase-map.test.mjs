@@ -58,7 +58,8 @@ test("the Maps compendium: the highway twice, running for a chase and standing f
   assert.ok(manifest.packs.some((p) => p.name === "maps" && p.type === "Scene" && p.path === "packs/maps"));
   assert.ok(manifest.packFolders[0].packs.includes("maps"));
   const dir = path.join(root, "packs/_source/maps");
-  const docs = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(path.join(dir, f), "utf8")));
+  const all = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(path.join(dir, f), "utf8")));
+  const docs = all.filter((d) => d.flags?.[M]?.chaseMap);
   assert.deepEqual(docs.map((d) => d.flags[M].map).sort(), ["highway-chase", "highway-still"]);
   for (const d of docs) {
     assert.equal(d._key, `!scenes!${d._id}`);
@@ -72,4 +73,25 @@ test("the Maps compendium: the highway twice, running for a chase and standing f
   const by = Object.fromEntries(docs.map((d) => [d.flags[M].map, d.tiles[0].flags[TILE_SCROLL]]));
   assert.deepEqual([by["highway-chase"].enableScroll, by["highway-chase"].scrollSpeed], [true, SPEEDS.chase]);
   assert.equal(by["highway-still"].enableScroll, false);
+});
+
+test("theater of the mind: eight backdrops with no grid, in a folder of their own", () => {
+  const dir = path.join(root, "packs/_source/maps");
+  const all = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(path.join(dir, f), "utf8")));
+  const folders = all.filter((d) => d._key.startsWith("!folders!"));
+  assert.deepEqual(folders.map((f) => [f.name, f.type]).sort(), [["Theater of the Mind", "Scene"], ["Vehicles & Chases", "Scene"]]);
+  const tom = folders.find((f) => f.name === "Theater of the Mind");
+  const scenes = all.filter((d) => d.flags?.[M]?.backdrop);
+  assert.deepEqual(scenes.map((d) => d.name).sort(), ["Back Street", "Badlands Roadside", "Combat Zone", "Corporate Lobby", "Dive Bar", "Dockside Warehouse", "Megabuilding Floor", "Ripperdoc Clinic"]);
+  for (const d of scenes) {
+    assert.equal(d._key, `!scenes!${d._id}`);
+    assert.equal(d.folder, tom._id);
+    assert.equal(d.grid.type, 0, `${d.name}: no grid`);
+    assert.deepEqual([d.width, d.height, d.padding, d.tokenVision], [1920, 1080, 0, false]);
+    const b = readFileSync(path.join(root, d.background.src.replace(`modules/${M}/`, "")));
+    assert.deepEqual([b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff], [1920, 1080], `${d.name}: the picture fills the scene`);
+    assert.ok(existsSync(path.join(root, d.thumb.replace(`modules/${M}/`, ""))), `${d.name}: a thumbnail`);
+  }
+  assert.equal(new Set(all.map((d) => d._id)).size, all.length);
+  for (const d of all.filter((x) => x.flags?.[M]?.chaseMap)) assert.equal(d.folder, folders.find((f) => f.name === "Vehicles & Chases")._id);
 });

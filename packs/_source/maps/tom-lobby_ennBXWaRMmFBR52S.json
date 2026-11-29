@@ -1,0 +1,46 @@
+{
+  "_id": "ennBXWaRMmFBR52S",
+  "_key": "!scenes!ennBXWaRMmFBR52S",
+  "name": "Corporate Lobby",
+  "width": 1920,
+  "height": 1080,
+  "padding": 0,
+  "backgroundColor": "#07070b",
+  "background": {
+    "src": "modules/cpr-neon-combat-manager/assets/maps/tom/lobby.webp"
+  },
+  "grid": {
+    "type": 0,
+    "size": 100,
+    "distance": 2,
+    "units": "m"
+  },
+  "tokenVision": false,
+  "fog": {
+    "exploration": false
+  },
+  "environment": {
+    "globalLight": {
+      "enabled": true
+    },
+    "darknessLevel": 0
+  },
+  "initial": {
+    "x": 960,
+    "y": 540,
+    "scale": 0.6
+  },
+  "thumb": "modules/cpr-neon-combat-manager/assets/maps/tom/lobby-thumb.webp",
+  "navigation": false,
+  "folder": "jbheKJmdKWQf8sPo",
+  "sort": 500,
+  "ownership": {
+    "default": 0
+  },
+  "flags": {
+    "cpr-neon-combat-manager": {
+      "map": "tom-lobby",
+      "backdrop": true
+    }
+  }
+}
