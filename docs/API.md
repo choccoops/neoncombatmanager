@@ -399,6 +399,35 @@ State is the actor flag `flags.cpr-neon-combat-manager.hack`: `links` by target 
 (`{ type, dv, cooldown, quiet, needs }`). The drawn link is a Sequencer effect named
 `ncm-hack-<runner token>-<target token>` (`-g` while Ghosted).
 
+## Chases: `ncm.chase`
+
+The Chase Grid (2070 Core Rules ch.11). Token ids are the vehicles' tokens.
+
+| | |
+| --- | --- |
+| `open()` | open the Chase Grid window |
+| `state(combat?)` | the chase, or `null` |
+| `start(tokens?, { squares?, combat? })` | GM: start one (default: the selected vehicle tokens, else every one on the scene); `squares` is `{ <token id>: square }` |
+| `add(tokens?, combat?)`, `end(combat?)` | GM: add vehicles; put the grid away |
+| `shift(tokenId, by, combat?)` | GM: move a vehicle (forward is positive) |
+| `setOut(tokenId, why, combat?)` | GM: `"stopped"`, `"crash"`, `"lost"`, or `null` to bring it back |
+| `obstacle(dv?, combat?)` | GM: every driver Maneuvers against the DV |
+| `endRound(combat?, { force? })` | GM: position everyone now: `{ chase, moves, ended }`, or `null` while it waits on drivers |
+| `muster(combat?)` | GM: everyone aboard into Initiative |
+| `position(tokenId, "up" \| "keep" \| "slow")` | the driver's Positioning: `{ intent, total }` |
+| `maneuver(tokenId, key, targetTokenId?)` | `close`, `nos`, `pit`, `ahead`, `ram`, `obstacle`: `{ ok, total, dv, cost }`; `cost` is what failing took: `"back"` (a square), `"control"` or `null` |
+| `leaps(actor, chase?)` | the vehicles someone aboard can leap to: `[{ from, to, distance, reach }]` |
+| `leap(actor, fromTokenId, toTokenId)` | a Move Action: out of one vehicle's seats and into the other's |
+| `refill(tokenId, combat?)` | GM: its NOS tanks are full again |
+| `help(actor, tokenId, "position" \| "maneuver")` | a passenger's Complementary Check |
+| `info(tokenId, combat?)` | the vehicle as it stands: `driver` (the Netrunner under a System Override), `seat`, `override`, `skill`, `move`, `damaged`, `conds`, `limits`, `positioning`, `tanks`, `tanksLeft` |
+
+State is the combat flag `flags.cpr-neon-combat-manager.chase`: `{ id, round, at, pending, ended,
+obstacle: { id, dv, done }, vehicles: { <token id>: { square, out, pos: { intent, total }, pit,
+close, wild, nos, help: { position, maneuver } } } }` (`wild`: the driver Lost Control this Round).
+NOS tanks fired are on the vehicle's actor: `flags.cpr-neon-combat-manager.nos = { used, at }`. A higher square is further forward. The rules are
+pure functions in `scripts/chase/rules.js`.
+
 ## Neon Arsenal: `ncm.arsenal`
 
 | | |

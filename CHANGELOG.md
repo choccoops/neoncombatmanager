@@ -1,5 +1,63 @@
 # Changelog
 
+## 1.65.0
+
+- **Chase Grid: what was left to the table** (2070 Core Rules ch.11).
+  - **Leaps between vehicles.** Anyone aboard gets *Leap to another vehicle* (Action HUD, Turn
+    group, and their vehicle's row) for every vehicle within their MOVE: measured from the far end
+    of the range band, or the near end once their driver has Pulled in Close. They leave their
+    seat and land in the other vehicle's last one (MMuton's vehicle sheet); a driver who leaps
+    leaves the wheel empty.
+  - **Losing Control.** A Maneuver that doesn't beat its DV costs the driver control: no more
+    Maneuvers and no Positioning this Round (a Positioning roll already made is void), and the
+    card gives the GM Back 1 square, Hits something (6d6 as ramming, applied) and Spins out. An
+    obstacle is judged by how badly it was missed: by under 5 the vehicle drops back a square by
+    itself, by 5 or more the driver Loses Control. A failed NOS still kicks, out of control.
+  - **Ramming damage is applied**: 6d6 to each side, each one's SP stopping its share. A Combat
+    Plow takes none, and adds 2d6 when the NOS fired this Round.
+  - **NOS tanks are counted**: one for every NOS the vehicle lists (as many as the item's
+    amount). Each fires once; a day of world time after the first they're full again, or the GM
+    refills them from the vehicle's row. A vehicle that lists nothing isn't counted.
+  - **System Override**: the Netrunner in the vehicle's systems has its Positioning and Maneuvers,
+    rolling REF + Interface in place of the control Skill, until the hack wears off. Whoever's in
+    the driver's seat gets nothing to do with the wheel, and passengers can't help.
+  - **Kill Headlights**: -2 to the driver's Checks while the vehicle's token is in dim light or
+    darkness.
+  - `api.chase.leap()`, `leaps()` and `refill()`; `maneuver()` also returns `cost` (`"back"`,
+    `"control"` or `null`).
+
+## 1.64.0
+
+- **Chase Grid** (2070 Core Rules ch.11, Hot Pursuit). The GM starts a chase between vehicle
+  tokens from the token controls, `/chase` or `api.chase.start()`: the ones selected, or every
+  vehicle on the scene. It opens for everyone as a line of squares with the vehicles on it, and a
+  row for each with who's driving, the DV it positions at and the range to the others. The GM sets
+  each one's square with its arrows.
+  - **Everyone aboard joins Initiative.** Whoever sits in the vehicles (MMuton's vehicle sheet),
+    with or without a token on the scene, is added to the encounter and rolls, at the start and
+    when someone gets in. Drivers roll like everyone else.
+  - **Positioning** on the driver's Action HUD (Turn group) and in the window: Move up rolls REF +
+    Drive Land Vehicle, Pilot Air or Sea Vehicle (Athletics on a bicycle) against the DV for the
+    vehicle's MOVE, a category lower below half its SDP; Keep pace and Slow down are free. When
+    the Round turns, everyone moves at once and a card says who did what. If a driver hasn't
+    chosen, the Round waits for them, or the GM presses Position now.
+  - **Chase Maneuvers**: Pull in Close, NOS, PIT Maneuver, Pull Ahead and Ramming at their DVs,
+    the last three at a vehicle 1 square away. The GM drops an **obstacle** (DV13 or DV17) and
+    every driver gets its Maneuver. A failure's card gives the GM a Back 1 square button.
+  - **Passengers** get Shout directions (Local Expert) and Spot what's coming (Perception); the GM
+    grants the +1 from the card and the driver's next Check of that kind spends it.
+  - **It ends by the book**: a vehicle more than 8 squares from every other is gone, one pushed
+    below 8 MOVE crashes, the GM can mark one stopped or crashed, and with fewer than two left the
+    chase is over.
+  - **Vehicle quickhacks bite**: Emergency Brake drops it back a square at the end of the Round
+    (once), Engine Kill every Round, Jammed Ignition keeps it from moving up or firing NOS,
+    Throttle Surge leaves only Move up, Steering Lock fails any Maneuver with no roll. Engine Fire
+    is -2 to the driver's Checks, Hydraulic Leak -2 for what flies or floats.
+  - Left to the table: leaps between vehicles, applying ramming damage (the card rolls 6d6 for
+    each side), what Losing Control does, and counting NOS tanks. A vehicle with no one at the
+    wheel keeps pace.
+  - Settings (Table rules): *Chase Grid (Hot Pursuit)*, *A chase puts everyone aboard into Initiative*.
+
 ## 1.63.0
 
 - **Drones are their own kind of target.** A token whose name (or folder) says "drone" counts as a
