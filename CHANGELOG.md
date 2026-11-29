@@ -27,10 +27,36 @@
   chase lasts. *Chase Highway: road speed* (or `api.chaseMap.speed("stopped" | "cruising" | "chase" |
   "flatOut")`) changes how fast it runs. Vehicles drive toward the right of the map. Without Tile
   Scroll it is the same map standing still.
-- **The Chase Grid is removed.** In play the window was too busy and crowded with several vehicles.
-  Its settings, Action HUD entries, `/chase`, the scene control and `api.chase` are gone. Chases go
-  back to the table for now; they return played on the scene itself, with actions by seat.
-  Vehicle quickhacks, their conditions and the Manual System Reboot are unchanged.
+- **Chases are played on the scene; the Chase Grid window is gone.** In play the window was too busy
+  and crowded with several vehicles. The vehicles' own tokens are the chase now (2070 Core Rules
+  ch.11, Hot Pursuit).
+  - **Starting.** Put the vehicles on the road, pursuers behind (to the left), five map squares
+    back for every range band of head start; select them and start from the token controls (the
+    car), `/chase` or `api.chase.start()`. Each starts in the square its place along the road says.
+  - **The tokens keep the distances.** Every chase square between two vehicles is a band of five
+    map squares. When the chase moves, the tokens slide; the last vehicle always stands at the back
+    of the map, so the pack never drives off it (on the chase map the road runs past instead). The
+    GM drags a vehicle along the road to move it a square; up and down the road is free, so lanes
+    are yours. Strung out further than the map is long, the bands draw narrower.
+  - **Whose Turn it is.** The vehicle of whoever's Turn it is gets a yellow frame and a tag with
+    their name and seat ("Lattice · Passenger Seat"), and the range bands are marked along the road
+    from that vehicle (0–6 m, 7–12 m, ...). The Initiative carousel shows each rider's vehicle and
+    seat under their name. Under every vehicle: what it chose this Round, out of control, PIT,
+    pulled in close, NOS tanks left, an obstacle still to pass.
+  - **Actions by seat**, on the Action HUD's Turn group. The wheel: *Positioning* and *Chase
+    Maneuver*. A seat with a gun mounted on it (MMuton's vehicle sheet): that gun's Attack,
+    Autofire, Suppressive Fire and Damage, rolled with the rider's own Skill. Any other seat: *Help
+    the driver*. Everyone: *Change seats* (a Move Action, to a seat with room) and *Leap to another
+    vehicle*. A rider with no token of their own gets all this from their character; the GM (or an
+    owner) selecting a vehicle's token gets the HUD of whoever's Turn it is aboard it, else its
+    driver's.
+  - **The GM's menu** replaces the window's buttons (the car in the token controls, `/chase`, or
+    *Chase (GM)* on the HUD): start, add the selected vehicles, an obstacle at DV13 or DV17,
+    position now, take the selected vehicles out (stopped or crashed), refill their NOS, end.
+  - The rules underneath are the ones 1.64.0 and 1.65.0 brought (everyone aboard in Initiative,
+    Positioning at the end of the Round, Maneuvers, Losing Control, NOS tanks, leaps, vehicle
+    quickhacks biting). `api.chase.open()` is gone; `api.chase.menu()`, `turn()`, `fire()` and
+    `changeSeat()` are new.
 
 ## 1.65.0
 

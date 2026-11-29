@@ -46,6 +46,7 @@ import { Hold } from "./combat/hold.js";
 import { Blood } from "./blood/blood.js";
 import { Awareness } from "./awareness/awareness.js";
 import { Hub } from "./hub/hub.js";
+import { Chase } from "./chase/chase.js";
 import { ChaseMap, SPEEDS } from "./maps/chase-map.js";
 import { Roller } from "./roller/roller.js";
 import { EncounterMode } from "./combat/mode.js";
@@ -169,6 +170,49 @@ const api = {
     call: (combat = game.combat) => Alert.call(combat),
     /** GM: bring the enemies' Awareness conditions in step with the Ladder. */
     sync: (combat = game.combat) => Alert.syncConditions(combat)
+  },
+  /** Hot Pursuit (2070 ch.11): a chase between vehicle tokens, played on the scene. */
+  chase: {
+    /** GM: the chase menu (start, add, obstacle, position now, take out, end). */
+    menu: () => Chase.menu(),
+    /** Whose Turn it is when they're aboard a vehicle in the chase: { actor, info, seat, role, label }, or null. */
+    turn: (combat) => Chase.turn(combat),
+    /** Fire a gun mounted on your seat: mode "attack", "autofire", "suppressive" or "damage". */
+    fire: (actor, tokenId, itemId, mode, options) => Chase.fire(actor, tokenId, itemId, mode, options),
+    /** Change seats in your vehicle (a Move Action). */
+    changeSeat: (actor, tokenId, seatId, options) => Chase.changeSeat(actor, tokenId, seatId, options),
+    /** The chase on a combat (default: the one being viewed): { id, round, vehicles: { <token id>: { square, out, pos, pit, close, wild, nos, help } }, obstacle, ended }, or null. */
+    state: (combat = game.combat) => Chase.of(combat),
+    /** GM: start one between vehicle tokens (default: the selected ones, else every vehicle on the scene); options.squares: { <token id>: square }. */
+    start: (tokens, options) => Chase.start(tokens, options),
+    /** GM: add vehicle tokens to it. */
+    add: (tokens, combat) => Chase.add(tokens, combat),
+    /** GM: end it. */
+    end: (combat) => Chase.end(combat),
+    /** GM: move a vehicle by hand (by: squares, forward is positive). */
+    shift: (tokenId, by, combat) => Chase.shift(tokenId, by, combat),
+    /** GM: a vehicle leaves ("stopped", "crash", "lost") or comes back (null). */
+    setOut: (tokenId, why, combat) => Chase.setOut(tokenId, why, combat),
+    /** GM: something in the road; every driver Maneuvers against the DV (13 or 17). */
+    obstacle: (dv, combat) => Chase.obstacle(dv, combat),
+    /** GM: position everyone now (options.force: don't wait for drivers who haven't chosen). */
+    endRound: (combat, options) => Chase.endRound(combat, options),
+    /** GM: put everyone aboard into the Initiative order and roll for those who haven't. */
+    muster: (combat) => Chase.muster(combat),
+    /** The driver's Positioning: "up" (rolls), "keep" or "slow". */
+    position: (tokenId, intent, options) => Chase.position(tokenId, intent, options),
+    /** The driver's Maneuver: "close", "nos", "pit", "ahead", "ram" (the last three at a target token id) or "obstacle". */
+    maneuver: (tokenId, key, targetTokenId, options) => Chase.maneuver(tokenId, key, targetTokenId, options),
+    /** A passenger's Complementary Check for the driver: "position" (Local Expert) or "maneuver" (Perception). */
+    help: (actor, tokenId, what, options) => Chase.help(actor, tokenId, what, options),
+    /** The vehicles someone aboard can leap to now: [{ from, to, distance, reach }]. */
+    leaps: (actor, combat) => Chase.leaps(actor, Chase.of(combat ?? game.combat)),
+    /** Leap from one vehicle to another (a Move Action; it has to be within the leaper's MOVE). */
+    leap: (actor, fromTokenId, toTokenId, options) => Chase.leap(actor, fromTokenId, toTokenId, options),
+    /** GM: a vehicle's NOS tanks are full again. */
+    refill: (tokenId, combat) => Chase.refill(tokenId, combat),
+    /** A vehicle in the chase as it stands (driver, MOVE, quickhacks, how it positions). */
+    info: (tokenId, combat) => Chase.info(tokenId, Chase.of(combat ?? game.combat))
   },
   /** Quickhacking in the field (2070 ch.10): the steps the Action HUD runs, for macros. */
   hack: {
@@ -546,6 +590,7 @@ Hooks.once("init", () => {
   Arsenal.init();
   Hack.init();
   Alert.init();
+  Chase.init();
   Cover.init();
   NeonRuler.init();
   Scope.init();
@@ -615,6 +660,7 @@ Hooks.once("ready", async () => {
   SceneSignal.sync().catch((err) => console.error(`${MODULE_ID} | dead zones`, err));
   await Roller.ready().catch((err) => console.error(`${MODULE_ID} | roller`, err));
   Alert.ready();
+  Chase.ready();
   await NeonFX.ready().catch((err) => console.error(`${MODULE_ID} | Neon FX`, err));
   await Arsenal.ready().catch((err) => console.error(`${MODULE_ID} | Neon Arsenal`, err));
   try {

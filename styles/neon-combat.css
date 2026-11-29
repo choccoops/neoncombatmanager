@@ -1468,3 +1468,7 @@ li.effect .effect-item .ncm-effect-note { margin-top: 2px; font-size: 0.85em; li
 .ncm-security-form { max-height: 70vh; overflow-y: auto; padding-right: 6px; }
 .ncm-security-form fieldset label.checkbox { margin-bottom: 4px; }
 
+/* ---------- Chases: a rider's vehicle and seat on their carousel card; plain rolls ---------- */
+#ncm-carousel .ncm-card-ride { font-size: 9px; line-height: 1.2; color: var(--ncm-cyan); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; padding: 0 2px; }
+#ncm-carousel .ncm-card.is-active .ncm-card-ride { color: var(--ncm-yellow); }
+.ncm-plain-roll .ncm-die { display: inline-block; min-width: 1.5em; padding: 0 3px; text-align: center; border: 1px solid var(--ncm-cyan, #05d9e8); border-radius: 3px; font-weight: 700; }

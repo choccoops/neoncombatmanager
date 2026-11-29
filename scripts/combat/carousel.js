@@ -13,6 +13,7 @@ import { Awareness } from "../awareness/awareness.js";
 import { Ladder } from "../roller/ladder.js";
 import { debounce, formatElapsed, L } from "../util.js";
 import { NeonRuler } from "../ruler/ruler.js";
+import { Chase } from "../chase/chase.js";
 
 const WOUND_TONE = { notWounded: "ok", lightlyWounded: "light", seriouslyWounded: "serious", mortallyWounded: "mortal" };
 
@@ -162,6 +163,8 @@ export const Carousel = {
       cards.push({
         id: cb.id,
         name: showName ? cb.name : L(`${LANG}.Carousel.Unknown`),
+        // In a chase: the vehicle they're aboard, and their seat.
+        ride: showName && actor ? Chase.rideLabel(actor, combat) : null,
         img: cb.img ?? token?.texture?.src ?? actor?.img ?? "icons/svg/mystery-man.svg",
         initiative: cb.initiative ?? null,
         hasInit: cb.initiative !== null && cb.initiative !== undefined,

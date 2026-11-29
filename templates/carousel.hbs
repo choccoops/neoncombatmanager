@@ -81,6 +81,7 @@
       {{/if}}
     </div>
     <div class="ncm-card-name" title="{{this.name}}">{{this.name}}</div>
+    {{#if this.ride}}<div class="ncm-card-ride" title="{{this.ride}}"><i class="fa-solid fa-car-side"></i> {{this.ride}}</div>{{/if}}
     {{#if this.showBar}}
     <div class="ncm-hp" style="--pct: {{hp.pct}}%"><span class="ncm-hp-fill"></span><span class="ncm-hp-text">{{hp.value}}/{{hp.max}}</span></div>
     {{else if showWound}}
