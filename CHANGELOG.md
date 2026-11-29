@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.67.0
+
+- **A Maps compendium.** *Neon Combat Manager: Maps* holds ready-made scenes to import. It starts
+  with the Night City highway, twice: **chase: the road runs** (the road slides past under the
+  tokens with Tile Scroll, as the *Chase Highway (new scene)* macro makes it) and **vehicle
+  combat: standing** (the same road, still, for ordinary vehicle combat by the map: 2 m squares,
+  128 by 36 m). The *Chase Highway: road speed* macro starts or stops the road on either.
+
 ## 1.66.1
 
 - **Trap, turret and fall damage shows its dice.** The damage is still rolled and applied for you,

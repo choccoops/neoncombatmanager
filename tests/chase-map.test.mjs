@@ -1,7 +1,7 @@
 /** The chase map: a highway scene whose road Tile Scroll runs past the tokens. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { registerSettings, root, asGM, notes } from "./helpers/foundry.mjs";
 
@@ -51,4 +51,25 @@ test("the GM makes the scene and changes the road's speed; a player can't", asyn
   const before = made.length;
   assert.equal(await ChaseMap.create(), null);
   assert.equal(made.length, before);
+});
+
+test("the Maps compendium: the highway twice, running for a chase and standing for vehicle combat", () => {
+  const manifest = JSON.parse(readFileSync(path.join(root, "module.json"), "utf8"));
+  assert.ok(manifest.packs.some((p) => p.name === "maps" && p.type === "Scene" && p.path === "packs/maps"));
+  assert.ok(manifest.packFolders[0].packs.includes("maps"));
+  const dir = path.join(root, "packs/_source/maps");
+  const docs = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(path.join(dir, f), "utf8")));
+  assert.deepEqual(docs.map((d) => d.flags[M].map).sort(), ["highway-chase", "highway-still"]);
+  for (const d of docs) {
+    assert.equal(d._key, `!scenes!${d._id}`);
+    assert.deepEqual([d.width, d.height, d.grid.size, d.grid.distance], [CHASE_MAP.width, CHASE_MAP.height, 64, 2]);
+    assert.ok(existsSync(path.join(root, d.thumb.replace(`modules/${M}/`, ""))), "a thumbnail");
+    const [tile] = d.tiles;
+    assert.equal(tile._key, `!scenes.tiles!${d._id}.${tile._id}`);
+    assert.ok(existsSync(path.join(root, tile.texture.src.replace(`modules/${M}/`, ""))));
+    assert.equal(roadTiles(d).length, 1, "the road speed macro works on it");
+  }
+  const by = Object.fromEntries(docs.map((d) => [d.flags[M].map, d.tiles[0].flags[TILE_SCROLL]]));
+  assert.deepEqual([by["highway-chase"].enableScroll, by["highway-chase"].scrollSpeed], [true, SPEEDS.chase]);
+  assert.equal(by["highway-still"].enableScroll, false);
 });
