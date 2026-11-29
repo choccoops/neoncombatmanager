@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.68.0
+
+- **Theater of the mind maps.** The *Neon Combat Manager: Maps* compendium gets eight backdrops for
+  a scene nobody planned: **Back Street, Dive Bar, Corporate Lobby, Megabuilding Floor, Combat
+  Zone, Badlands Roadside, Ripperdoc Clinic** and **Dockside Warehouse**. Each is a full-screen
+  picture with no grid and no vision or fog to set up: import it, drop the tokens on, play. They
+  are in a *Theater of the Mind* folder; the highway scenes moved into *Vehicles & Chases*.
+
 ## 1.67.0
 
 - **A Maps compendium.** *Neon Combat Manager: Maps* holds ready-made scenes to import. It starts
