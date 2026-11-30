@@ -762,3 +762,24 @@ test("a token still carrying the old 50 m limit: every client reads past it unti
   assert.deepEqual(doc.detectionModes, []);
   game.user.isGM = gm;
 });
+
+test("the clear part is cut out as one outline: a ring, or a cone joined to the circle round the viewer's feet", async () => {
+  const D = await import("../scripts/senses/sight-data.js");
+  const pairs = (flat) => flat.reduce((out, v, i) => (i % 2 ? (out.at(-1).push(v), out) : (out.push([v]), out)), []);
+  const ring = pairs(D.clearOutline({ kind: "circle", x: 100, y: 100, r: 50 }));
+  assert.ok(ring.length >= 60 && ring.every(([x, y]) => Math.abs(Math.hypot(x - 100, y - 100) - 50) < 1e-6));
+  // A scope's cone, 20 degrees wide, 800 m long, with the 90 px round their feet.
+  const cone = D.clearShape({ center: { x: 1000, y: 1000 }, range: 25600, angle: 20, rotation: 180, near: 90 });
+  const out = pairs(D.clearOutline(cone));
+  const dist = out.map(([x, y]) => Math.hypot(x - 1000, y - 1000));
+  assert.ok(dist.every((d) => Math.abs(d - 25600) < 1e-3 || Math.abs(d - 90) < 1e-6), "every point is on the far arc or the near circle");
+  assert.ok(dist.filter((d) => d > 1000).length >= 3 && dist.filter((d) => d < 100).length >= 30);
+  // No point is repeated back to back, and what's inside the outline is what inClear says is clear.
+  const inside = (p) => { let c = false; for (let i = 0, j = out.length - 1; i < out.length; j = i++) { const [xi, yi] = out[i], [xj, yj] = out[j]; if ((yi > p.y) !== (yj > p.y) && p.x < ((xj - xi) * (p.y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+  for (const p of [{ x: 1000, y: 100 }, { x: 1000, y: -20000 }, { x: 1000, y: 1050 }, { x: 1060, y: 1000 }, { x: 3000, y: 1000 }, { x: 1000, y: 3000 }, { x: 2500, y: -3000 }]) {
+    assert.equal(inside(p), D.inClear(cone, p), JSON.stringify(p));
+  }
+  // No feet circle: a plain wedge from where they stand.
+  const wedge = pairs(D.clearOutline({ ...cone, near: 0 }));
+  assert.deepEqual(wedge.at(-1), [1000, 1000]);
+});

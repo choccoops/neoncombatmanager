@@ -2,7 +2,7 @@ import { MODULE_ID } from "../constants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { CPR } from "../cpr.js";
-import { withoutRange, clearShape, hazeBox, withinReach } from "./sight-data.js";
+import { withoutRange, clearShape, clearOutline, hazeBox, withinReach } from "./sight-data.js";
 import { debounce } from "../util.js";
 
 /**
@@ -285,11 +285,11 @@ export const Sight = {
     // dropped, and the haze lay over everything. So the haze is drawn big enough to hold it.
     const box0 = hazeBox(shape, d);
     g.beginFill(0x0a0f1a, 0.55).drawRect(box0.x, box0.y, box0.width, box0.height);
+    // One outline for the whole clear part. A cone and the circle round the viewer's feet overlap,
+    // and two holes that overlap cut nothing: the haze stayed over a scope's whole view.
     g.beginHole();
-    if (shape.kind === "circle") g.drawCircle(shape.x, shape.y, shape.r);
-    else g.moveTo(shape.x, shape.y).arc(shape.x, shape.y, shape.r, shape.from, shape.to).closePath();
+    g.drawPolygon(clearOutline(shape));
     g.endHole();
-    if (shape.kind === "cone" && shape.near > 0) g.beginHole().drawCircle(shape.x, shape.y, shape.near).endHole();
     g.endFill();
     const box = new PIXI.Container();
     box.name = HAZE;
