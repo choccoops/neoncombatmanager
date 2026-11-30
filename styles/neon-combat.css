@@ -131,7 +131,9 @@
    ========================================================================== */
 #ncm-carousel {
   --card-w: 92px;
-  pointer-events: all;
+  /* The carousel is as wide as its bar, but only the bar and the cards are there to click: the
+     rest of its box lies over the map, and must let the pointer through to the tokens under it. */
+  pointer-events: none;
   position: fixed;
   top: var(--ncm-top, 4px);
   left: var(--ncm-center, 50%);
@@ -149,6 +151,7 @@
   display: flex; align-items: center; gap: 10px;
   margin: 0 auto; padding: 4px 8px;
   width: fit-content; max-width: 100%;
+  pointer-events: all;
   background: linear-gradient(90deg, rgba(26, 7, 18, 0.94), rgba(13, 13, 22, 0.94) 55%, rgba(6, 20, 25, 0.94));
   border: 1px solid var(--ncm-line-2); border-bottom-color: var(--ncm-pink);
   box-shadow: 0 0 18px rgba(255, 42, 109, 0.18), 0 6px 16px rgba(0, 0, 0, 0.6);
@@ -176,8 +179,11 @@
 
 #ncm-carousel .ncm-car-track {
   display: flex; gap: 6px; justify-content: safe center;
-  margin-top: 4px; padding: 6px 8px 8px;
+  /* Only as wide as its cards (and centred under the bar), so the row beside them is the map's. */
+  width: fit-content;
+  margin: 4px auto 0; padding: 6px 8px 8px;
   max-width: var(--ncm-room, calc(100vw - 340px));
+  pointer-events: all;
   overflow-x: auto; overflow-y: hidden;
   scrollbar-width: thin; scrollbar-color: var(--ncm-line-2) transparent;
 }
