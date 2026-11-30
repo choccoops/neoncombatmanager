@@ -10,6 +10,11 @@ import { Chase, NOS_FLAG } from "./chase.js";
 const ICON = "icons/svg/wing.svg";
 /** Vehicle actor flag (under the module scope): its Security Upgrade's locks are sealed. */
 export const LOCK_FLAG = "locked";
+/** Vehicle actor flag (under the module scope): spike strips dropped since they were last reloaded, { used }. */
+export const STRIP_FLAG = "strips";
+
+/** Spike strips still aboard: one per install, less the ones dropped. */
+export const stripsLeft = (installed, used) => Math.max(0, (Number(installed) || 0) - Math.max(0, Number(used) || 0));
 
 /** What an upgrade's name says a Security Upgrade's bypass DV is: Simple 15, Complex 17, Advanced 21. */
 export function securityDv(names = []) {
@@ -114,7 +119,12 @@ export const Rides = {
           buttons.push({ key: `ride:nos:${id}`, label: L(`${LANG}.Ride.Hud.Nos`, { left: t.left ?? kit.nos, tanks: t.tanks ?? kit.nos }), icon: "fa-solid fa-fire-flame-simple", off: t.left === 0 });
         }
         if (!chasing) buttons.push({ key: `ride:ram:${id}`, label: L(`${LANG}.Ride.Hud.${kit.plow ? "RamPlow" : "Ram"}`), icon: "fa-solid fa-car-burst" });
-        if (kit.strips) buttons.push({ key: `ride:strip:${id}`, label: L(`${LANG}.Ride.Hud.Strip`, { dv: SPIKE.dv }), icon: "fa-solid fa-road-spikes" });
+        if (kit.strips) {
+          const used = Number(ride.vehicle.flags?.[MODULE_ID]?.[STRIP_FLAG]?.used) || 0;
+          const left = stripsLeft(kit.strips, used);
+          buttons.push({ key: `ride:strip:${id}`, label: L(`${LANG}.Ride.Hud.Strip`, { dv: SPIKE.dv, left, total: kit.strips }), icon: "fa-solid fa-road-spikes", off: !left });
+          if (used > 0) buttons.push({ key: `ride:restrip:${id}`, label: L(`${LANG}.Ride.Hud.Restrip`, { cost: 10 * Math.min(used, kit.strips) }), icon: "fa-solid fa-rotate" });
+        }
         if (kit.security) buttons.push({ key: `ride:lock:${id}`, label: L(`${LANG}.Ride.Hud.${ride.vehicle.flags?.[MODULE_ID]?.[LOCK_FLAG] ? "Unlock" : "Lock"}`), icon: ride.vehicle.flags?.[MODULE_ID]?.[LOCK_FLAG] ? "fa-solid fa-lock-open" : "fa-solid fa-lock" });
         if (buttons.length) out.push({ key: "ride:wheel", label: L(`${LANG}.Ride.Hud.Wheel`), sub: ride.token.name, icon: "fa-solid fa-car-side", buttons });
       }
@@ -189,13 +199,32 @@ export const Rides = {
   async strip(actor, id) {
     const ride = this._ride(actor, id, { driver: true });
     if (!ride) return null;
+    const installed = driverKit(this._names(ride.vehicle)).strips;
+    const used = Number(ride.vehicle.flags?.[MODULE_ID]?.[STRIP_FLAG]?.used) || 0;
+    const left = stripsLeft(installed, used);
+    if (!left) return this._fail("NoStrips", { name: ride.token.name });
+    if (!ride.vehicle.isOwner) return this._fail("NotYours");
+    await ride.vehicle.update({ [`flags.${MODULE_ID}.${STRIP_FLAG}`]: { used: used + 1 } });
     const targets = [...(game.user?.targets ?? [])].filter((t) => t.id !== id).map((t) => t.id);
     await this.card(actor, {
       title: L(`${LANG}.Ride.Card.Strip`, { name: esc(ride.token.name) }),
-      lines: [L(`${LANG}.Ride.Card.StripText`, { dv: SPIKE.dv, formula: SPIKE.damage }), L(`${LANG}.Ride.Card.StripRefill`)],
+      lines: [L(`${LANG}.Ride.Card.StripText`, { dv: SPIKE.dv, formula: SPIKE.damage }), L(`${LANG}.Ride.Card.StripLeft`, { left: left - 1, total: installed }), L(`${LANG}.Ride.Card.StripRefill`)],
       tone: "yellow", img: ride.token.document?.texture?.src ?? ICON,
       buttons: [this._damageButton(L(`${LANG}.Ride.Card.StripName`), SPIKE.damage, targets)]
     });
+    return true;
+  },
+
+  /** Reload the spike strips (stopped, 10eb each): they're all aboard again. */
+  async restrip(actor, id) {
+    const ride = this._ride(actor, id, { driver: true });
+    if (!ride) return null;
+    const used = Number(ride.vehicle.flags?.[MODULE_ID]?.[STRIP_FLAG]?.used) || 0;
+    if (!used) return false;
+    if (!ride.vehicle.isOwner) return this._fail("NotYours");
+    const n = Math.min(used, driverKit(this._names(ride.vehicle)).strips);
+    await ride.vehicle.update({ [`flags.${MODULE_ID}.${STRIP_FLAG}`]: { used: 0 } });
+    await this.card(actor, { title: L(`${LANG}.Ride.Card.Restrip`, { name: esc(ride.token.name) }), lines: [L(`${LANG}.Ride.Card.RestripText`, { n, cost: 10 * n })], img: ride.token.document?.texture?.src ?? ICON });
     return true;
   },
 
@@ -235,6 +264,8 @@ export const Rides = {
         return this.ram(actor, id);
       case "strip":
         return this.strip(actor, id);
+      case "restrip":
+        return this.restrip(actor, id);
       case "lock":
         return this.lock(actor, id);
       case "sheet":

@@ -2614,10 +2614,11 @@
         "Nos": "Fire the NOS ({left} of {tanks} tanks)",
         "Ram": "Ram the target",
         "RamPlow": "Ram the target (Combat Plow)",
-        "Strip": "Drop a spike strip (DV{dv})",
+        "Strip": "Drop a spike strip (DV{dv}, {left} of {total} left)",
         "Lock": "Seal the locks",
         "Unlock": "Open the locks",
-        "Sheet": "{vehicle}: open its sheet"
+        "Sheet": "{vehicle}: open its sheet",
+        "Restrip": "Reload the spike strips ({cost}eb, stopped)"
       },
       "Card": {
         "Nos": "{name} fires its NOS",
@@ -2632,11 +2633,14 @@
         "RamName": "Ramming",
         "Strip": "{name} drops a spike strip",
         "StripText": "Every vehicle tailing it: DV{dv} on the driver's control Skill, or {formula} to a weak point (doubled through its SP).",
-        "StripRefill": "It can't be reloaded on the move.",
+        "StripRefill": "A strip is 10eb to replace, and can't be reloaded on the move.",
         "StripName": "Spike strip",
         "Locked": "{name}'s locks are sealed",
         "Unlocked": "{name}'s locks are open",
-        "LockText": "Bypassing them is DV{dv} Electronics/Security Tech; a wrong key or a failed bypass seals them and raises the alarm."
+        "LockText": "Bypassing them is DV{dv} Electronics/Security Tech; a wrong key or a failed bypass seals them and raises the alarm.",
+        "StripLeft": "{left} of {total} strips left aboard.",
+        "Restrip": "{name}'s spike strips are reloaded",
+        "RestripText": "{n} strip(s) replaced for {cost}eb, with the vehicle stopped. The eddies aren't taken for you."
       },
       "Error": {
         "NotYours": "That isn't yours to use.",
@@ -2644,7 +2648,8 @@
         "NotDriver": "Only whoever's at {name}'s wheel can do that.",
         "NotYourGun": "That gun isn't on your seat.",
         "NosEmpty": "{name}'s NOS tanks are spent for the day.",
-        "NoSecurity": "{name} has no Security Upgrade."
+        "NoSecurity": "{name} has no Security Upgrade.",
+        "NoStrips": "{name} has no spike strips left: reload them when it's stopped."
       }
     },
     "ChaseMap": {
