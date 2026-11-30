@@ -2510,7 +2510,7 @@
       "Card": {
         "Started": "A chase is on",
         "StartedText": "In the chase: {list}. Every band of squares between two vehicles is a range band (2070 Core Rules ch.11); the bands are marked on the road from the vehicle whose Turn it is.",
-        "SetGrid": "GM: drag a vehicle along the road to move it a square. Drivers position at the end of every Round.",
+        "SetGrid": "GM: drag a vehicle up or down the road to move it a square. Drivers position at the end of every Round.",
         "Ended": "The chase is called off",
         "EndedText": "The vehicles stay where they are.",
         "Obstacle": "Something in the road: DV{dv}",
@@ -2590,13 +2590,13 @@
         "SeatFull": "That seat is taken."
       },
       "Scene": {
-        "Here": "▼",
+        "Here": "▶ here",
         "Band": "{min}–{max} m",
         "Gone": "out of range"
       },
       "Menu": {
-        "Idle": "No chase is running. Put the vehicles on the road, the pursuers behind (to the left), five squares back for every range band of head start. Select them ({n} selected; with none, every vehicle on the scene) and start.",
-        "Running": "The chase is on. Drag a vehicle along the road to move it a square; up and down is free. {n} vehicle tokens selected.",
+        "Idle": "No chase is running. Put the vehicles on the road nose up, the pursuers behind (lower on the map), five squares back for every range band of head start. Select them ({n} selected; with none, every vehicle on the scene) and start.",
+        "Running": "The chase is on. Drag a vehicle up or down the road to move it a square; left and right is free. {n} vehicle tokens selected.",
         "start": "Start the chase",
         "add": "Add the selected vehicles",
         "obstacle": "Obstacle DV{dv}",

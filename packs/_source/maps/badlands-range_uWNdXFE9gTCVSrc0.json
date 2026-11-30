@@ -1,0 +1,500 @@
+{
+  "_id": "uWNdXFE9gTCVSrc0",
+  "_key": "!scenes!uWNdXFE9gTCVSrc0",
+  "name": "Badlands Long Range (test range)",
+  "width": 2304,
+  "height": 24576,
+  "padding": 0,
+  "backgroundColor": "#c9a36b",
+  "grid": {
+    "type": 1,
+    "size": 64,
+    "distance": 2,
+    "units": "m"
+  },
+  "tokenVision": true,
+  "fog": {
+    "exploration": false
+  },
+  "environment": {
+    "globalLight": {
+      "enabled": true
+    },
+    "darknessLevel": 0
+  },
+  "initial": {
+    "x": 1152,
+    "y": 23424,
+    "scale": 0.4
+  },
+  "thumb": "modules/cpr-neon-combat-manager/assets/maps/badlands-range-thumb.webp",
+  "navigation": false,
+  "folder": "ePWLCnM38fLOcqb6",
+  "sort": 300,
+  "ownership": {
+    "default": 0
+  },
+  "tiles": [
+    {
+      "_id": "0b27TjCuuZVPfmHQ",
+      "_key": "!scenes.tiles!uWNdXFE9gTCVSrc0.0b27TjCuuZVPfmHQ",
+      "texture": {
+        "src": "modules/cpr-neon-combat-manager/assets/maps/badlands-range.webp"
+      },
+      "x": 0,
+      "y": 0,
+      "width": 2304,
+      "height": 8192,
+      "sort": 0,
+      "locked": true,
+      "flags": {}
+    },
+    {
+      "_id": "v77bnvFuCvuAiV2w",
+      "_key": "!scenes.tiles!uWNdXFE9gTCVSrc0.v77bnvFuCvuAiV2w",
+      "texture": {
+        "src": "modules/cpr-neon-combat-manager/assets/maps/badlands-range.webp"
+      },
+      "x": 0,
+      "y": 8192,
+      "width": 2304,
+      "height": 8192,
+      "sort": 0,
+      "locked": true,
+      "flags": {}
+    },
+    {
+      "_id": "CkyEyRVMQpHN4Qe7",
+      "_key": "!scenes.tiles!uWNdXFE9gTCVSrc0.CkyEyRVMQpHN4Qe7",
+      "texture": {
+        "src": "modules/cpr-neon-combat-manager/assets/maps/badlands-range.webp"
+      },
+      "x": 0,
+      "y": 16384,
+      "width": 2304,
+      "height": 8192,
+      "sort": 0,
+      "locked": true,
+      "flags": {}
+    }
+  ],
+  "drawings": [
+    {
+      "_id": "OgaIym8NISKIEOun",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.OgaIym8NISKIEOun",
+      "fillType": 1,
+      "fillColor": "#f3e600",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 0,
+      "y": 24253,
+      "shape": {
+        "type": "r",
+        "width": 2304,
+        "height": 6
+      },
+      "fillAlpha": 0.8
+    },
+    {
+      "_id": "5q5zDGchnrNeMlnx",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.5q5zDGchnrNeMlnx",
+      "fillType": 1,
+      "fillColor": "#07070b",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 16,
+      "y": 24172,
+      "shape": {
+        "type": "r",
+        "width": 420,
+        "height": 76
+      },
+      "fillAlpha": 0.6,
+      "text": "FIRING LINE",
+      "fontSize": 48,
+      "textColor": "#f3e600",
+      "textAlpha": 1
+    },
+    {
+      "_id": "HCyAn0NPmwbIdDtb",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.HCyAn0NPmwbIdDtb",
+      "fillType": 1,
+      "fillColor": "#05d9e8",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 0,
+      "y": 23453,
+      "shape": {
+        "type": "r",
+        "width": 2304,
+        "height": 6
+      },
+      "fillAlpha": 0.35
+    },
+    {
+      "_id": "noIL331JEg7agGTr",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.noIL331JEg7agGTr",
+      "fillType": 1,
+      "fillColor": "#07070b",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 16,
+      "y": 23372,
+      "shape": {
+        "type": "r",
+        "width": 420,
+        "height": 76
+      },
+      "fillAlpha": 0.6,
+      "text": "25 m",
+      "fontSize": 48,
+      "textColor": "#05d9e8",
+      "textAlpha": 1
+    },
+    {
+      "_id": "vKeD2RgF5Rv1V10x",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.vKeD2RgF5Rv1V10x",
+      "fillType": 1,
+      "fillColor": "#05d9e8",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 0,
+      "y": 22653,
+      "shape": {
+        "type": "r",
+        "width": 2304,
+        "height": 6
+      },
+      "fillAlpha": 0.35
+    },
+    {
+      "_id": "BDEuaM93yjkORz8k",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.BDEuaM93yjkORz8k",
+      "fillType": 1,
+      "fillColor": "#07070b",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 16,
+      "y": 22572,
+      "shape": {
+        "type": "r",
+        "width": 420,
+        "height": 76
+      },
+      "fillAlpha": 0.6,
+      "text": "50 m",
+      "fontSize": 48,
+      "textColor": "#05d9e8",
+      "textAlpha": 1
+    },
+    {
+      "_id": "eLnF7ZWsQ4eNXBMh",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.eLnF7ZWsQ4eNXBMh",
+      "fillType": 1,
+      "fillColor": "#05d9e8",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 0,
+      "y": 21053,
+      "shape": {
+        "type": "r",
+        "width": 2304,
+        "height": 6
+      },
+      "fillAlpha": 0.35
+    },
+    {
+      "_id": "hIhdk3BJY6ng8wPV",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.hIhdk3BJY6ng8wPV",
+      "fillType": 1,
+      "fillColor": "#07070b",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 16,
+      "y": 20972,
+      "shape": {
+        "type": "r",
+        "width": 420,
+        "height": 76
+      },
+      "fillAlpha": 0.6,
+      "text": "100 m",
+      "fontSize": 48,
+      "textColor": "#05d9e8",
+      "textAlpha": 1
+    },
+    {
+      "_id": "YMyL6Z25eO0Qh6fZ",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.YMyL6Z25eO0Qh6fZ",
+      "fillType": 1,
+      "fillColor": "#05d9e8",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 0,
+      "y": 19453,
+      "shape": {
+        "type": "r",
+        "width": 2304,
+        "height": 6
+      },
+      "fillAlpha": 0.35
+    },
+    {
+      "_id": "bvWlgCMqPoy2fpEZ",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.bvWlgCMqPoy2fpEZ",
+      "fillType": 1,
+      "fillColor": "#07070b",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 16,
+      "y": 19372,
+      "shape": {
+        "type": "r",
+        "width": 420,
+        "height": 76
+      },
+      "fillAlpha": 0.6,
+      "text": "150 m",
+      "fontSize": 48,
+      "textColor": "#05d9e8",
+      "textAlpha": 1
+    },
+    {
+      "_id": "iQEY6IrC1KuWvISK",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.iQEY6IrC1KuWvISK",
+      "fillType": 1,
+      "fillColor": "#05d9e8",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 0,
+      "y": 17853,
+      "shape": {
+        "type": "r",
+        "width": 2304,
+        "height": 6
+      },
+      "fillAlpha": 0.35
+    },
+    {
+      "_id": "iNCFw32XoVADGfOh",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.iNCFw32XoVADGfOh",
+      "fillType": 1,
+      "fillColor": "#07070b",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 16,
+      "y": 17772,
+      "shape": {
+        "type": "r",
+        "width": 420,
+        "height": 76
+      },
+      "fillAlpha": 0.6,
+      "text": "200 m",
+      "fontSize": 48,
+      "textColor": "#05d9e8",
+      "textAlpha": 1
+    },
+    {
+      "_id": "y4usFm197jC5rJSv",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.y4usFm197jC5rJSv",
+      "fillType": 1,
+      "fillColor": "#05d9e8",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 0,
+      "y": 14653,
+      "shape": {
+        "type": "r",
+        "width": 2304,
+        "height": 6
+      },
+      "fillAlpha": 0.35
+    },
+    {
+      "_id": "qjSIwE8QcDKRbrCM",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.qjSIwE8QcDKRbrCM",
+      "fillType": 1,
+      "fillColor": "#07070b",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 16,
+      "y": 14572,
+      "shape": {
+        "type": "r",
+        "width": 420,
+        "height": 76
+      },
+      "fillAlpha": 0.6,
+      "text": "300 m",
+      "fontSize": 48,
+      "textColor": "#05d9e8",
+      "textAlpha": 1
+    },
+    {
+      "_id": "BoulaO546ARbTway",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.BoulaO546ARbTway",
+      "fillType": 1,
+      "fillColor": "#05d9e8",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 0,
+      "y": 11453,
+      "shape": {
+        "type": "r",
+        "width": 2304,
+        "height": 6
+      },
+      "fillAlpha": 0.35
+    },
+    {
+      "_id": "87wMJIOfwzQedZHw",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.87wMJIOfwzQedZHw",
+      "fillType": 1,
+      "fillColor": "#07070b",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 16,
+      "y": 11372,
+      "shape": {
+        "type": "r",
+        "width": 420,
+        "height": 76
+      },
+      "fillAlpha": 0.6,
+      "text": "400 m",
+      "fontSize": 48,
+      "textColor": "#05d9e8",
+      "textAlpha": 1
+    },
+    {
+      "_id": "8vIsp6TZA6TaHnIn",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.8vIsp6TZA6TaHnIn",
+      "fillType": 1,
+      "fillColor": "#05d9e8",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 0,
+      "y": 8253,
+      "shape": {
+        "type": "r",
+        "width": 2304,
+        "height": 6
+      },
+      "fillAlpha": 0.35
+    },
+    {
+      "_id": "lwmLYTqJtDdSGwPd",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.lwmLYTqJtDdSGwPd",
+      "fillType": 1,
+      "fillColor": "#07070b",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 16,
+      "y": 8172,
+      "shape": {
+        "type": "r",
+        "width": 420,
+        "height": 76
+      },
+      "fillAlpha": 0.6,
+      "text": "500 m",
+      "fontSize": 48,
+      "textColor": "#05d9e8",
+      "textAlpha": 1
+    },
+    {
+      "_id": "8ET2h1iWtCCTCMqr",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.8ET2h1iWtCCTCMqr",
+      "fillType": 1,
+      "fillColor": "#05d9e8",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 0,
+      "y": 5053,
+      "shape": {
+        "type": "r",
+        "width": 2304,
+        "height": 6
+      },
+      "fillAlpha": 0.35
+    },
+    {
+      "_id": "mzLMHK5wy0Ku35l8",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.mzLMHK5wy0Ku35l8",
+      "fillType": 1,
+      "fillColor": "#07070b",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 16,
+      "y": 4972,
+      "shape": {
+        "type": "r",
+        "width": 420,
+        "height": 76
+      },
+      "fillAlpha": 0.6,
+      "text": "600 m",
+      "fontSize": 48,
+      "textColor": "#05d9e8",
+      "textAlpha": 1
+    },
+    {
+      "_id": "KIooIXT3ZE4S7q0L",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.KIooIXT3ZE4S7q0L",
+      "fillType": 1,
+      "fillColor": "#05d9e8",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 0,
+      "y": 1853,
+      "shape": {
+        "type": "r",
+        "width": 2304,
+        "height": 6
+      },
+      "fillAlpha": 0.35
+    },
+    {
+      "_id": "UgdxfMpAqzRZv0HU",
+      "_key": "!scenes.drawings!uWNdXFE9gTCVSrc0.UgdxfMpAqzRZv0HU",
+      "fillType": 1,
+      "fillColor": "#07070b",
+      "strokeWidth": 0,
+      "locked": true,
+      "x": 16,
+      "y": 1772,
+      "shape": {
+        "type": "r",
+        "width": 420,
+        "height": 76
+      },
+      "fillAlpha": 0.6,
+      "text": "700 m",
+      "fontSize": 48,
+      "textColor": "#05d9e8",
+      "textAlpha": 1
+    }
+  ],
+  "flags": {
+    "cpr-neon-combat-manager": {
+      "map": "badlands-range",
+      "range": {
+        "line": 10,
+        "marks": [
+          0,
+          25,
+          50,
+          100,
+          150,
+          200,
+          300,
+          400,
+          500,
+          600,
+          700
+        ]
+      }
+    }
+  }
+}

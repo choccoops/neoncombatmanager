@@ -2,8 +2,8 @@
   "_id": "tiINPINcMOczt90F",
   "_key": "!scenes!tiINPINcMOczt90F",
   "name": "Night City Highway (vehicle combat: standing)",
-  "width": 4096,
-  "height": 1152,
+  "width": 1152,
+  "height": 4096,
   "padding": 0,
   "backgroundColor": "#07070b",
   "grid": {
@@ -23,9 +23,9 @@
     "darknessLevel": 0
   },
   "initial": {
-    "x": 2048,
-    "y": 576,
-    "scale": 0.5
+    "x": 576,
+    "y": 3520,
+    "scale": 0.6
   },
   "tiles": [
     {
@@ -36,15 +36,15 @@
       },
       "x": 0,
       "y": 0,
-      "width": 4096,
-      "height": 1152,
+      "width": 1152,
+      "height": 4096,
       "sort": 0,
       "locked": true,
       "flags": {
         "tile-scroll": {
           "enableScroll": false,
           "scrollSpeed": 0,
-          "scrollDirection": 0,
+          "scrollDirection": 270,
           "repeatx": 1,
           "repeaty": 1,
           "enableRotate": false

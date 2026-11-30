@@ -2,8 +2,8 @@
   "_id": "GHHMiyqYMgtK7Fqa",
   "_key": "!scenes!GHHMiyqYMgtK7Fqa",
   "name": "Night City Highway (chase: the road runs)",
-  "width": 4096,
-  "height": 1152,
+  "width": 1152,
+  "height": 4096,
   "padding": 0,
   "backgroundColor": "#07070b",
   "grid": {
@@ -23,9 +23,9 @@
     "darknessLevel": 0
   },
   "initial": {
-    "x": 2048,
-    "y": 576,
-    "scale": 0.5
+    "x": 576,
+    "y": 3520,
+    "scale": 0.6
   },
   "tiles": [
     {
@@ -36,15 +36,15 @@
       },
       "x": 0,
       "y": 0,
-      "width": 4096,
-      "height": 1152,
+      "width": 1152,
+      "height": 4096,
       "sort": 0,
       "locked": true,
       "flags": {
         "tile-scroll": {
           "enableScroll": true,
-          "scrollSpeed": 5,
-          "scrollDirection": 0,
+          "scrollSpeed": 0.6,
+          "scrollDirection": 270,
           "repeatx": 1,
           "repeaty": 1,
           "enableRotate": false

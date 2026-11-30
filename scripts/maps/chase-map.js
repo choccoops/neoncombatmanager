@@ -3,9 +3,10 @@ import { L } from "../util.js";
 import { Compat } from "../compat.js";
 
 /**
- * The chase map: a stretch of Night City highway that never ends. One tile, as big as the scene,
- * whose picture tiles left to right; theripper93's Tile Scroll (its flags on the tile) slides the
- * picture under the tokens, so the vehicles hold their places while the road runs past. Without
+ * The chase map: a stretch of Night City highway that never ends. The road runs up the map, the
+ * way vehicle tokens are drawn (nose up). One tile, as big as the scene, whose picture tiles top to
+ * bottom; theripper93's Tile Scroll (its flags on the tile) slides the picture down under the
+ * tokens, so the vehicles hold their places while the road runs past. Without
  * Tile Scroll it's the same map, standing still.
  *
  * Everything that reads plain data is pure (the tests import it).
@@ -13,20 +14,25 @@ import { Compat } from "../compat.js";
 export const TILE_SCROLL = "tile-scroll";
 export const CHASE_MAP = {
   img: `modules/${MODULE_ID}/assets/maps/chase-highway.webp`,
-  /** The picture, in pixels: two mirrored halves, so its left and right edges meet. */
-  width: 4096,
-  height: 1152,
-  /** Pixels a square; a square is 2 m/yds, so the road is about 30 m across. */
+  /** The picture, in pixels: two mirrored halves, so its top and bottom edges meet. */
+  width: 1152,
+  height: 4096,
+  /** Pixels a square; a square is 2 m/yds, so the road is about 30 m across and the map 128 m long. */
   grid: 64
 };
 
-/** How fast the road runs past, as Tile Scroll's speed: about a tile's length every (10 / n) seconds. */
-export const SPEEDS = { stopped: 0, cruising: 2, chase: 5, flatOut: 9 };
+/**
+ * How fast the road runs past, as Tile Scroll's speed: the map's length goes by every (10 / n)
+ * seconds. Kept slow: a road that streams past is hard to look at for a whole chase.
+ */
+export const SPEEDS = { stopped: 0, cruising: 0.3, chase: 0.6, flatOut: 1.2 };
+/** Tile Scroll's direction that slides the picture down the map (the vehicles drive up it). */
+export const ROAD_RUNS = 270;
 
-/** Tile Scroll's flags for a road running past at a speed: the vehicles drive toward the right of the map. */
+/** Tile Scroll's flags for a road running past at a speed: the vehicles drive up the map. */
 export function scrollFlags(speed = SPEEDS.chase) {
   const n = Math.max(0, Number(speed) || 0);
-  return { enableScroll: n > 0, scrollSpeed: n, scrollDirection: 0, repeatx: 1, repeaty: 1, enableRotate: false };
+  return { enableScroll: n > 0, scrollSpeed: n, scrollDirection: ROAD_RUNS, repeatx: 1, repeaty: 1, enableRotate: false };
 }
 
 /**
@@ -44,7 +50,7 @@ export function sceneData({ name = "Chase: Night City Highway", speed = SPEEDS.c
     tokenVision: false,
     fog: { exploration: false },
     environment: { globalLight: { enabled: true }, darknessLevel: 0 },
-    initial: { x: map.width / 2, y: map.height / 2, scale: 0.5 },
+    initial: { x: map.width / 2, y: map.height - map.width / 2, scale: 0.6 },
     tiles: [{
       texture: { src: map.img },
       x: 0, y: 0, width: map.width, height: map.height,

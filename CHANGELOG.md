@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.71.0
+
+- **The highway runs up the map.** Vehicle tokens are drawn nose up, so the road now runs bottom to
+  top (36 by 128 m) in both highway scenes and the *Chase Highway (new scene)* macro, and it slides
+  down under the tokens.
+- **A calmer road.** It streamed past fast enough to be hard to look at. The speeds are about a
+  eighth of what they were: at *chase* the map's length now takes about 17 seconds to go by, where
+  it took 2; *cruising* is half that pace and *flat out* twice it.
+- **Chases run up the map too.** Forward is toward the top on any scene: the pursuers start lower
+  down, the last vehicle stands near the bottom edge, the GM drags a vehicle up or down the road to
+  move it a square, and left and right is free for lanes. The range bands are drawn across the
+  road, labelled down the left edge.
+- **A Badlands test range** in the Maps compendium (*Test Ranges*): a straight desert road in
+  daylight, 72 m wide and 768 m long, for trying scopes and how far tokens see. Token vision is on
+  with daylight everywhere, so what a token sees is down to its own sight and its scope. A firing
+  line sits 10 m from the bottom, with lines and labels at 25, 50, 100, 150, 200, 300, 400, 500,
+  600 and 700 m from it.
+- A highway scene you already imported or made keeps its old sideways road: import it again, or run
+  the macro for a new one.
+
 ## 1.70.0
 
 - **Guns that come apart, on the Action HUD** (Neon Hub 1.29.0's Militech Stalker). A modular gun
