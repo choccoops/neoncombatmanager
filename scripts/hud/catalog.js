@@ -63,6 +63,9 @@ export function weaponsOf(actor) {
     || (i.type === "cyberware" && i.system?.isWeapon && (i.system?.isInstalled || i.system?.isInstalledInActor)));
 }
 
+/** Neon Hub's guns that come apart (api.items.modular), when it's there. */
+const modularApi = () => game.modules?.get?.("cpr-neon-hub")?.api?.items?.modular ?? null;
+
 /**
  * Every action an actor has, by source. An entry is { key, label, img?, icon?, sub?, on?, alert?,
  * off?, buttons? }; a weapon has buttons (Attack, Aimed, Autofire, Suppressive, Damage, Reload),
@@ -103,6 +106,12 @@ export function catalog(actor, { token = null, combat = game.combat } = {}) {
   // In a chase: Positioning and Maneuvers at the wheel, a hand for the driver from the other seats.
   out.turn.push(...Chase.entries(actor));
 
+  // A gun in pieces isn't in anyone's hands: putting it together is offered on its own.
+  for (const w of items.filter((i) => i.type === "weapon" && i.system?.equipped !== "equipped")) {
+    const st = modularApi()?.state?.(w);
+    if (st) out.weapons.push({ key: `modular:${slug(w.name)}`, run: `modular:${w.id}`, label: w.name, img: w.img, sub: L(`${LANG}.Hud.Modular.${st.apart ? "Apart" : "Together"}`), icon: st.icon, alert: st.apart });
+  }
+
   // Weapons.
   for (const w of weaponsOf(actor)) {
     const s = w.system ?? {};
@@ -136,6 +145,9 @@ export function catalog(actor, { token = null, combat = game.combat } = {}) {
     // A scope on the gun: look through it (the token sees as far as the scope does).
     const zoom = Scope.on && ranged ? Scope.buttonFor(actor, w, token, scopes) : null;
     if (zoom) buttons.push(zoom);
+    // A gun that comes apart (Neon Hub's Militech Stalker): break it down from here.
+    const modular = modularApi()?.state?.(w);
+    if (modular) buttons.push({ key: `modular:${w.id}`, label: modular.label, icon: modular.icon });
     const mag = s.magazine;
     out.weapons.push({
       key: `weapon:${slug(w.name)}`, label: w.name, img: w.img,

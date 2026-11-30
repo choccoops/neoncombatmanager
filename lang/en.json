@@ -2423,7 +2423,11 @@
       "Saved": "Action HUD layout saved.",
       "MacroAdded": "{name} is in the HUD's Macros now.",
       "MacroNoRun": "You can't run {name} yet: the GM gives you Limited ownership of it (and Use Script Macros).",
-      "Run": "Run"
+      "Run": "Run",
+      "Modular": {
+        "Apart": "In pieces: put it together",
+        "Together": "Put together, not in hand"
+      }
     },
     "Chase": {
       "Title": "Chase",

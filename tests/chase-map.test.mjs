@@ -95,3 +95,35 @@ test("theater of the mind: twelve backdrops with no grid, in a folder of their o
   assert.equal(new Set(all.map((d) => d._id)).size, all.length);
   for (const d of all.filter((x) => x.flags?.[M]?.chaseMap)) assert.equal(d.folder, folders.find((f) => f.name === "Vehicles & Chases")._id);
 });
+
+test("the Action HUD offers a gun that comes apart its Assemble or Break down, through Neon Hub", async () => {
+  const { makeActor } = await import("./helpers/foundry.mjs");
+  const { catalog } = await import("../scripts/hud/catalog.js");
+  const { Run } = await import("../scripts/hud/run.js");
+  const toggled = [];
+  const hub = { api: { items: { modular: {
+    state: (w) => (w.flags?.["cpr-neon-hub"]?.modular ? { apart: w.flags["cpr-neon-hub"].modular.apart, label: w.flags["cpr-neon-hub"].modular.apart ? "Put it together" : "Break it down", icon: "fa-solid fa-suitcase" } : null),
+    toggle: async (w) => (toggled.push(w.name), { ok: true })
+  } } } };
+  const had = game.modules.get("cpr-neon-hub");
+  game.modules.set("cpr-neon-hub", hub);
+  asGM(true);
+  const actor = makeActor({ name: "Lattice" }, [
+    { _id: "st1", name: "Militech Stalker", type: "weapon", flags: { "cpr-neon-hub": { modular: { apart: true } } }, system: { equipped: "carried", isRanged: true } },
+    { _id: "st2", name: "Militech Stalker (Excellent Quality)", type: "weapon", flags: { "cpr-neon-hub": { modular: { apart: false } } }, system: { equipped: "equipped", isRanged: true, magazine: { value: 5, max: 5 } } },
+    { _id: "p1", name: "Pistol", type: "weapon", system: { equipped: "equipped", isRanged: true } }
+  ]);
+  const weapons = catalog(actor).weapons;
+  const apart = weapons.find((e) => e.run === "modular:st1");
+  assert.deepEqual([apart.label, apart.sub, apart.alert], ["Militech Stalker", "In pieces: put it together", true]);
+  const held = weapons.find((e) => e.label === "Militech Stalker (Excellent Quality)");
+  assert.ok(held.buttons.some((b) => b.key === "modular:st2" && b.label === "Break it down"));
+  assert.ok(!weapons.find((e) => e.label === "Pistol").buttons.some((b) => b.key.startsWith("modular:")));
+  await Run.action(actor, "modular:st1");
+  assert.deepEqual(toggled, ["Militech Stalker"]);
+  // Without Neon Hub there's nothing to offer.
+  game.modules.delete("cpr-neon-hub");
+  assert.ok(!catalog(actor).weapons.some((e) => String(e.run ?? "").startsWith("modular:")));
+  if (had) game.modules.set("cpr-neon-hub", had);
+  asGM(false);
+});

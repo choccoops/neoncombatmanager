@@ -129,6 +129,9 @@ export const Run = {
         const { Hack } = await import("../hack/hack.js");
         return Hack.run(actor, rest, { event, token });
       }
+      case "modular":
+        // A gun that comes apart (Neon Hub): put it together with a Rebuild, or break it down.
+        return item ? game.modules.get("cpr-neon-hub")?.api?.items?.modular?.toggle?.(item) ?? null : null;
       case "chase":
         // Hot Pursuit: Positioning, a Chase Maneuver, a mounted gun, a passenger's help, another seat, a leap.
         return (await import("../chase/chase.js")).Chase.run(actor, rest, { event });
