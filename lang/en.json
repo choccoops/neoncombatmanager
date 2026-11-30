@@ -1448,10 +1448,6 @@
         "name": "Scopes: see as far as the scope does",
         "hint": "A character with a scope on the gun in their hands, TeleOptics (installed, or in the glasses or helmet they wear) or binoculars gets a Scope action on the Action HUD. On, their token sees and makes people out as far as the scope does (a Long Scope 100 m, a Sniping Scope or TeleOptics 800 m, a Gaki 1,000 m; binoculars triple it), no further than the scene, down a narrow cone the way it faces; off, it sees as it did. Stowing the gun lowers it. It comes into its own with Sight range on."
       },
-      "scopeSniper": {
-        "name": "A Sniper Rifle is scoped",
-        "hint": "A Sniper Rifle with no scope attachment still gets the Scope action, at a Sniping Scope's 800 m. Off: only rifles with a scope fitted."
-      },
       "scopeAngle": {
         "name": "Scope's field of view (degrees)",
         "hint": "The vision cone while looking through a scope: a narrow wedge the way the token faces, as far as the scope sees, and nothing to the sides. 20 by default. 0 keeps the cone the token already has; it never widens it."

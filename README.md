@@ -1385,7 +1385,7 @@ on, their token's vision reaches as far as the scope sees; switched off, it sees
 | Looking through | Where the action is | Sees to |
 | --- | --- | --- |
 | A scope on the gun in hand (also inside a Variable Scope Mount or Smart Scope) | a magnifying-glass button on the weapon's row | what the attachment's card says: Long Scope 100 m, Sniping Scope 800 m, Gaki Sniping Scope 1,000 m |
-| A Sniper Rifle with no scope fitted (setting *A Sniper Rifle is scoped*) | the same button | 800 m |
+| A scope the weapon comes with (its card's *Built-in* line) | the same button | that scope's distance |
 | TeleOptics: installed, or in the glasses or helmet worn | *Scope: TeleOptics* in the Weapons group | 800 m |
 | Binoculars carried | *Scope: Binoculars* in the Weapons group | three times what the token sees unaided |
 

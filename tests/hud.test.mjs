@@ -361,7 +361,6 @@ test("scopes: how far each sees, read from its card; the Scope action raises a t
   const { Scope } = await import("../scripts/arsenal/scope.js");
   const { Settings } = await import("../scripts/settings.js");
   await Settings.set("scopeVision", true);
-  await Settings.set("scopeSniper", true);
   await Settings.set("scopeAngle", 0);
   const M5 = "cpr-neon-combat-manager";
   const actor = makeActor({ name: "Shooter" }, [
@@ -370,6 +369,8 @@ test("scopes: how far each sees, read from its card; the Scope action raises a t
     { _id: "long", name: "Long Scope", type: "itemUpgrade", system: { description: { value: "See detail out to 100m." } } },
     { _id: "snipe", name: "Sniping Scope", type: "itemUpgrade", system: { description: { value: "See detail out to 800m/yds." } } },
     { _id: "sr", name: "Sniper Rifle", type: "weapon", system: { isRanged: true, equipped: "equipped", weaponType: "sniperRifle" } },
+    { _id: "stalker", name: "Militech Stalker", type: "weapon", system: { isRanged: true, equipped: "equipped", weaponType: "sniperRifle", description: { value: "<p>Modular.</p><p><strong>Class:</strong> Exotic Sniper Rifle<br><strong>Range table:</strong> Sniper Rifle<br><strong>Built-in:</strong> Sniping Scope</p><p><small>Item Compendium (2070)</small></p>" } } },
+    { _id: "tenome", name: "Tsunami Arms Tenome", type: "weapon", system: { isRanged: true, equipped: "equipped", weaponType: "assaultRifle", description: { value: "<p><strong>Built-in:</strong> Magrail Kit (w/ Headtoll &amp; Silencer), Smart Scope (w/ Targeting Scope &amp; TeleOptics), Tech Rebuild<br><strong>Mods:</strong> Long Scope housing</p>" } } },
     { _id: "pistol", name: "Heavy Pistol", type: "weapon", system: { isRanged: true, equipped: "equipped", weaponType: "heavyPistol" } },
     { _id: "stowed", name: "Spare Rifle", type: "weapon", system: { isRanged: true, equipped: "carried", weaponType: "sniperRifle" } },
     { _id: "eyes", name: "TeleOptics", type: "cyberware", system: { isInstalled: true, description: { value: "See detail to 800m/yds." } } },
@@ -378,13 +379,17 @@ test("scopes: how far each sees, read from its card; the Scope action raises a t
   const src = Scope.sources(actor);
   assert.deepEqual(src.map((s) => [s.key, s.name, s.scope.range ?? `x${s.scope.factor}`]), [
     ["zoom:rifle", "Sniping Scope", 800],
-    ["zoom:sr", "Sniper Rifle", 800],
+    ["zoom:stalker", "Sniping Scope", 800],
+    ["zoom:tenome", "TeleOptics", 800],
     ["zoom:eyes", "TeleOptics", 800],
     ["zoom:binos", "Binoculars", "x3"]
-  ], "the best scope fitted (through the mount); a bare Sniper Rifle; eyes; binoculars. A pistol and a stowed rifle have none");
-  await Settings.set("scopeSniper", false);
-  assert.ok(!Scope.sources(actor).some((s) => s.key === "zoom:sr"), "a bare Sniper Rifle, by setting");
-  await Settings.set("scopeSniper", true);
+  ], "the best scope fitted (through the mount); a scope the gun comes with; eyes; binoculars. A pistol and a stowed rifle have none");
+  // A Sniper Rifle with no scope has nothing to look through, however far its range table goes.
+  assert.ok(!src.some((s) => s.key === "zoom:sr"));
+  const { builtInScope } = await import("../scripts/arsenal/scope-data.js");
+  assert.deepEqual(builtInScope("<p><strong>Built-in:</strong> Bipod, Long Scope<br><strong>Mods:</strong> Sniping Scope rail</p>"), { name: "Long Scope", scope: { range: 100 } }, "only what's built in, not what its Mods line mentions");
+  assert.equal(builtInScope("<p>Sees detail out to 800m through any scope.</p><p><strong>Built-in:</strong> Power Rebuild</p>"), null, "its own text isn't a scope");
+  assert.equal(builtInScope("<p>No built-in line.</p>"), null);
 
   // The token: 30 m of sight in a 160° cone, a limited basic sight; a 400 m scene.
   const doc = {

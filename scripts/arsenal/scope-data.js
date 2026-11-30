@@ -54,3 +54,22 @@ export function scopedRange({ base = 0, scope = null, max = Infinity } = {}) {
 
 /** "800 m", "×3": a scope as a button says it. */
 export const scopeLabel = (scope, unit = "m") => (scope?.range ? `${scope.range} ${unit}` : scope?.factor ? `×${scope.factor}` : "");
+
+/**
+ * The scope a weapon comes with, read off its own card: the parts its "Built-in:" line lists (a
+ * named gun's attachments are printed there, not fitted as items). The furthest-seeing one, as
+ * { name, scope }, or null when none of them is a scope to see through.
+ * @param {string} description - the weapon's description (HTML)
+ */
+export function builtInScope(description) {
+  const text = strip(description);
+  const line = /Built-in:\s*(.*?)(?=\s*(?:Mods:|Fabrication:|Class:|Range table:|Damage:|Alt\. fire:|Item Compendium|Core Rules|$))/i.exec(text);
+  if (!line) return null;
+  let best = null;
+  for (const part of line[1].split(/,|&|\(w\/|\)/).map((p) => p.trim()).filter(Boolean)) {
+    const scope = scopeOf({ name: part });
+    if (scope && better(best?.scope ?? null, scope) !== (best?.scope ?? null)) best = { name: part, scope };
+  }
+  return best;
+}
+
