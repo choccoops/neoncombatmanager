@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.72.0
+
+- **Sight range keeps the map in view.** Past the naked eye's range the map used to go black:
+  the range was set on each token's light perception, and Foundry stops drawing the map where
+  that ends. Now the map stays visible as far as the token's sight runs, with the haze over the
+  part past the range, and only the **people** out there are hidden until they come closer or a
+  scope is on them. Walls block as always.
+  - How: nothing is written on tokens any more. Foundry's light perception is asked one more
+    question, for tokens only: is that token within the range this one makes people out at (50 m
+    by default, or a scope's reach while it's up)?
+  - A scope still narrows vision to its cone and reaches as far as its card says; binoculars
+    multiply the naked-eye range.
+  - Tokens the old way had changed are put back as they were, by themselves, as each scene opens.
+  - `api.sight.status()` now also says whether the detection check is in place.
+
 ## 1.71.3
 
 - **Fixed: the Sight range haze darkened what the character could see.** The clear area is cut out
