@@ -677,3 +677,16 @@ test("sight range: the naked eye's reach on every character token, put back exac
   game.user.isGM = gm;
   await Settings.set("scopeAngle", 0);
 });
+
+test("the haze is drawn big enough to hold the clear part, so the hole always cuts", async () => {
+  const { hazeBox } = await import("../scripts/senses/sight-data.js");
+  // The Badlands range: 2304 px wide, a token in the middle of the road near the bottom, 50 m = 1600 px.
+  const shape = { kind: "circle", x: 1152, y: 24000, r: 1600 };
+  const box = hazeBox(shape, { width: 2304, height: 24576 });
+  const inside = (px, py) => px > box.x && px < box.x + box.width && py > box.y && py < box.y + box.height;
+  for (const [dx, dy] of [[-1600, 0], [1600, 0], [0, 1600], [0, -1600]]) assert.ok(inside(shape.x + dx, shape.y + dy), `the circle's edge at ${dx},${dy} is inside the haze`);
+  assert.ok(box.x < 0 && box.x + box.width > 2304 && box.y + box.height > 24576, "grown past the map's sides and bottom");
+  assert.equal(box.y, 0, "and not where there's room already");
+  // A token in the middle of a big map: just the canvas.
+  assert.deepEqual(hazeBox({ x: 5000, y: 5000, r: 1600 }, { width: 10000, height: 10000 }), { x: 0, y: 0, width: 10000, height: 10000 });
+});
