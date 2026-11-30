@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.71.2
+
+- **Fixed: the Sight range haze didn't appear.** As a world loads, the first scene is drawn before
+  the game knows who its active GM is, so the pass that gives each character token the naked-eye
+  range found no GM and did nothing: tokens kept unlimited sight and there was no haze to draw
+  until the scene was changed or the setting toggled. That pass now runs again once the world is
+  up. Two more things so it can't stay missing: the haze is drawn at the naked-eye range for a
+  character's token even before its range has been set, and selecting such a token as GM sets it.
+- `api.sight.status()` says, for the token you have selected, whether the feature and your haze
+  are on, the range found and whether the haze is drawn; `api.sight.sweep()` sets the scene's
+  tokens now and `api.sight.redraw()` draws the haze again.
+
 ## 1.71.1
 
 - **Sight range is on by default.** Characters make out other people to 50 m with the naked eye;

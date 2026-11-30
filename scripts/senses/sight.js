@@ -47,6 +47,17 @@ export const Sight = {
     });
     for (const h of ["controlToken", "refreshToken", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => haze());
     Hooks.on("canvasTearDown", () => this.clearHaze());
+    this._sweep = sweep;
+    this._hazeSoon = haze;
+  },
+
+  /**
+   * The world is up. The first scene is drawn before the game knows who its active GM is, so the
+   * sweep that scene's canvasReady asked for found no GM and did nothing: do it now.
+   */
+  ready() {
+    this._sweep?.();
+    this._hazeSoon?.();
   },
 
   /** Does this token get a sight range: a character's (a person, an animal), not a crate or a car. */
@@ -98,10 +109,21 @@ export const Sight = {
     return token && (token.isOwner || game.user?.isGM) ? token : null;
   },
 
+  /**
+   * How far a token makes others out, in m/yds: what its light perception is held to (the naked
+   * eye, or a scope's reach), or, for a character's token nothing has been set on yet, the
+   * naked-eye range it's about to get. Infinity for a token this feature leaves alone.
+   */
+  rangeOf(doc) {
+    const range = lightRange(doc?.detectionModes ?? []);
+    if (Number.isFinite(range)) return range;
+    return this.on && this.fits(doc) && !doc?.flags?.[MODULE_ID]?.scope ? this.base : Infinity;
+  },
+
   /** The clear part of the map for a token, in pixels: its range all round, or down its cone. */
   shapeFor(token) {
     const doc = token?.document ?? token;
-    const range = lightRange(doc?.detectionModes ?? []);
+    const range = this.rangeOf(doc);
     if (!Number.isFinite(range)) return null;
     const d = canvas?.dimensions ?? {};
     const px = (m) => (m / (d.distance || 1)) * (d.size || 100);
@@ -113,6 +135,31 @@ export const Sight = {
       // Around their feet, a scope up or not: what Foundry shows a token of itself and its square.
       near: Math.max(token.w ?? 100, token.h ?? 100) * 0.9
     });
+  },
+
+  /**
+   * Why the haze is or isn't showing for the token this client looks through: for troubleshooting
+   * (api.sight.status()).
+   */
+  status() {
+    const token = canvas?.ready ? this.viewer() : null;
+    const doc = token?.document ?? null;
+    const light = (doc?.detectionModes ?? []).find((m) => m.id === "lightPerception") ?? null;
+    const range = doc ? this.rangeOf(doc) : null;
+    return {
+      on: this.on,
+      haze: !!Settings.get("sightHaze"),
+      nakedEye: this.base,
+      activeGM: Compat.isActiveGM,
+      viewer: token?.name ?? null,
+      selected: canvas?.tokens?.controlled?.length ?? 0,
+      character: doc ? this.fits(doc) : null,
+      lightPerception: light ? { enabled: light.enabled !== false, range: light.range ?? null } : null,
+      set: !!doc?.flags?.[MODULE_ID]?.[BASE_FLAG],
+      scope: !!doc?.flags?.[MODULE_ID]?.scope,
+      range: range === null ? null : Number.isFinite(range) ? range : "unlimited",
+      drawn: !!this._haze
+    };
   },
 
   clearHaze() {
@@ -129,6 +176,11 @@ export const Sight = {
     this.clearHaze();
     if (!this.on || !Settings.get("sightHaze") || !canvas?.ready || typeof PIXI === "undefined") return null;
     const token = this.viewer();
+    // A character's token the sweep missed (dropped on the map while no GM was on, say): the GM's client sets it now.
+    const doc = token?.document;
+    if (doc && Compat.isActiveGM && this.fits(doc) && !doc.flags?.[MODULE_ID]?.[BASE_FLAG] && !doc.flags?.[MODULE_ID]?.scope) {
+      this.apply(doc).catch((err) => console.warn(`${MODULE_ID} | sight range`, err));
+    }
     const shape = token ? this.shapeFor(token) : null;
     if (!shape) return null;
     const d = canvas.dimensions;

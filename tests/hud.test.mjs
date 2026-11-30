@@ -650,8 +650,23 @@ test("sight range: the naked eye's reach on every character token, put back exac
   assert.deepEqual([doc.detectionModes.find((m) => m.id === "lightPerception").range, doc.sight.angle], [50, 160]);
   const plain = Sight.shapeFor(tok);
   assert.deepEqual([plain.kind, plain.r], ["cone", 2500], "50 m, in the token's own 160°");
-  // A token with no range of its own: no haze to draw.
+  // A character's token nothing has been set on yet (the sweep missed it): the haze still starts at the naked-eye range.
+  const fresh = Sight.shapeFor({ document: mkDoc("Free", actor), center: { x: 0, y: 0 } });
+  assert.deepEqual([fresh.kind, fresh.r], ["cone", 2500]);
+  assert.equal(Sight.rangeOf(mkDoc("Free", actor)), 50);
+  // A crate has no eyes: no haze to draw. Nor has anyone with the feature off.
+  assert.equal(Sight.shapeFor({ document: crate, center: { x: 0, y: 0 } }), null);
+  await Settings.set("sightRange", false);
   assert.equal(Sight.shapeFor({ document: mkDoc("Free", actor), center: { x: 0, y: 0 } }), null);
+  await Settings.set("sightRange", true);
+  // The status says what it found.
+  const st = Sight.status();
+  assert.deepEqual([st.on, st.nakedEye, typeof st.haze, st.drawn], [true, 50, "boolean", false]);
+  // The sweep the first scene asked for is asked for again once the world is up.
+  let swept = 0;
+  Sight._sweep = () => swept++;
+  Sight.ready();
+  assert.equal(swept, 1);
   globalThis.canvas = savedCanvas;
   ui.notifications.info = info;
 

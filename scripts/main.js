@@ -458,6 +458,15 @@ const api = {
     /** The linked distance between two tokens, or null. */
     distance: (a, b) => Far.distance(a, b)
   },
+  /** Sight range: the naked-eye range and the haze past it. */
+  sight: {
+    /** Why the haze is or isn't showing for the token you have selected: { on, haze, viewer, range, lightPerception, set, drawn, ... }. */
+    status: () => Sight.status(),
+    /** GM: set every character token on this scene to the naked-eye range now (it happens by itself as a scene opens). */
+    sweep: (scene) => Sight.sweep(scene),
+    /** Draw the haze again on this client. */
+    redraw: () => Sight.drawHaze()
+  },
   /** Cloaks against enhanced sight: the GM's secret DV17 Perception. */
   cloak: {
     /** GM: every watcher with a line to this cloaked token (or everyone, with none given) tries again now, in secret. */
@@ -654,6 +663,7 @@ Hooks.once("ready", async () => {
     }
   }
   Comms.ready();
+  Sight.ready();
   // Night City Messenger in the 2070s: its spam, and the map's dead ground as its dead zones.
   NcmSpam.apply().catch((err) => console.error(`${MODULE_ID} | spam`, err));
   Mail.ready().catch((err) => console.error(`${MODULE_ID} | mail`, err));
