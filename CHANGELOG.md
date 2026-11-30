@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.70.0
+
+- **Guns that come apart, on the Action HUD** (Neon Hub 1.29.0's Militech Stalker). A modular gun
+  in pieces shows in the Weapons group with *In pieces: put it together*; clicking it asks which
+  Rebuild you're carrying to fit, and Neon Hub installs it. One in your hands gets a *Break it
+  down* button with its other weapon buttons. A Stalker with a Power, Smart or Tech Rebuild fitted
+  is read as that type, like any gun with a Rebuild installed. Nothing shows without Neon Hub.
+
 ## 1.69.0
 
 - **Four more theater of the mind maps** in the *Neon Combat Manager: Maps* compendium: **Night
