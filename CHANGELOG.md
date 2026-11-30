@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.74.0
+
+- **A scope's view needs a scope.** A Sniper Rifle with no scope used to get the Scope action at
+  800 m, by a setting that was on by default. How far a gun shoots isn't how far its owner sees:
+  the setting *A Sniper Rifle is scoped* is gone, and a weapon gives the Scope action only when it
+  has a scope, out to what that scope sees (a Long Scope 100 m, a Sniping Scope or TeleOptics
+  800 m, a scope that names its own distance that far).
+- **A scope the gun comes with counts.** A named weapon's attachments are printed on its card, not
+  fitted as items, so a rifle that ships with a Sniping Scope had none as far as the Scope action
+  knew. The weapon's own *Built-in* line is now read: 42 weapons in the Item Compendium get their
+  scope this way, the three Militech Stalkers (Neon Hub 1.33.0) among them.
+
 ## 1.73.1
 
 - **Spike strips are counted.** Each Deployable Spike Strip install is one strip: dropping it uses

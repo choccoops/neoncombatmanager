@@ -1,7 +1,7 @@
 import { MODULE_ID, LANG } from "../constants.js";
 import { Settings } from "../settings.js";
 import { CPR } from "../cpr.js";
-import { scopeOf, better, scopedRange, scopeLabel, SCOPE_RANGES } from "./scope-data.js";
+import { scopeOf, better, scopedRange, scopeLabel, builtInScope } from "./scope-data.js";
 import { lightRange } from "../senses/sight-data.js";
 import { L } from "../util.js";
 
@@ -74,9 +74,12 @@ export const Scope = {
           by = u.name;
         }
       }
-      if (!best && Settings.get("scopeSniper") && w.system?.weaponType === "sniperRifle") {
-        best = { range: SCOPE_RANGES.sniping };
-        by = w.name;
+      // A scope the gun comes with (its card's Built-in line) counts as fitted. No scope: nothing to look through,
+      // whatever the gun's range table reaches.
+      const own = builtInScope(w.system?.description?.value);
+      if (own && better(best, own.scope) !== best) {
+        best = own.scope;
+        by = own.name;
       }
       if (best) out.push({ key: `zoom:${w.id}`, name: by, scope: best, weapon: w.id });
     }
