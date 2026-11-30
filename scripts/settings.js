@@ -149,7 +149,7 @@ const DEFS = [
   ["torchAction", "world", Boolean, true, { onChange: () => Hooks.callAll(`${MODULE_ID}.refreshUI`) }],
   ["torchAngle", "world", Number, 60, { range: { min: 10, max: 360, step: 5 } }],
   // Sight range: who a character makes out with the naked eye, and the haze past it
-  ["sightRange", "world", Boolean, false, { onChange: () => Hooks.callAll(`${MODULE_ID}.sightChanged`) }],
+  ["sightRange", "world", Boolean, true, { onChange: () => Hooks.callAll(`${MODULE_ID}.sightChanged`) }],
   ["sightBase", "world", Number, 50, { range: { min: 10, max: 400, step: 10 }, onChange: () => Hooks.callAll(`${MODULE_ID}.sightChanged`) }],
   ["sightHaze", "client", Boolean, true, { config: true, onChange: () => Hooks.callAll(`${MODULE_ID}.fxChanged`) }],
   // Linked areas: places far apart on one scene, seen across through a scope, shot across at the linked distance

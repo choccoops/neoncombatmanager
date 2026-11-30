@@ -1229,7 +1229,7 @@ Seconds per Round (and per skipped Turn) are settings.
 ## Sight range
 
 Foundry lets a token see as far as its line of sight runs: on a lit map a figure 400 m off is as
-plain as one across the street. With **Sight range** on (off by default), a character makes out
+plain as one across the street. With **Sight range** on (on by default), a character makes out
 other people only as far as the naked eye reaches, 50 m/yds unless you change it. Past that the
 map is still there, hazed on that player's screen, but nobody on it shows until they are closer,
 or looked at through a scope. Walls block as they always do.

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.71.1
+
+- **Sight range is on by default.** Characters make out other people to 50 m with the naked eye;
+  past that the map is hazed and nobody on it shows until they're closer or looked at through a
+  scope (a Long Scope to 100 m, a Sniping Scope to 800 m). A world that never touched the setting
+  switches on with this update: the GM's client sets each character token's light perception as a
+  scene opens, keeping what the token had. Switch it off again under *Configure Settings →
+  Neon Combat Manager → Neon Arsenal → Sight range*, and every token goes back as it was.
+
 ## 1.71.0
 
 - **The highway runs up the map.** Vehicle tokens are drawn nose up, so the road now runs bottom to
