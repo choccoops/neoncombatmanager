@@ -102,3 +102,30 @@ export function withinReach(from, point, radius) {
   return dx * dx + dy * dy <= radius * radius;
 }
 
+/**
+ * The clear part as one outline, for cutting out of the haze: [x0, y0, x1, y1, ...]. A circle is
+ * a ring of points; a cone is its arc at full range joined to the rest of the small circle round
+ * the viewer's feet (a keyhole), so the two never overlap as separate shapes.
+ * @param {object} shape - from clearShape
+ * @param {number} [steps] - points round a full circle
+ */
+export function clearOutline(shape, steps = 72) {
+  const pts = [];
+  const arc = (r, from, to) => {
+    const n = Math.max(2, Math.ceil((Math.abs(to - from) / (Math.PI * 2)) * steps));
+    for (let i = 0; i <= n; i++) {
+      const a = from + ((to - from) * i) / n;
+      pts.push(shape.x + Math.cos(a) * r, shape.y + Math.sin(a) * r);
+    }
+  };
+  if (shape.kind !== "cone") {
+    arc(shape.r, 0, Math.PI * 2 * (1 - 1 / steps));
+    return pts;
+  }
+  arc(shape.r, shape.from, shape.to);
+  const near = Math.min(Math.max(0, Number(shape.near) || 0), shape.r);
+  if (near > 0) arc(near, shape.to, shape.from + Math.PI * 2);
+  else pts.push(shape.x, shape.y);
+  return pts;
+}
+

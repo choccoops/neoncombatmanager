@@ -2607,6 +2607,46 @@
         "end": "End the chase"
       }
     },
+    "Ride": {
+      "Kicker": "At the wheel",
+      "Hud": {
+        "Wheel": "At the wheel",
+        "Nos": "Fire the NOS ({left} of {tanks} tanks)",
+        "Ram": "Ram the target",
+        "RamPlow": "Ram the target (Combat Plow)",
+        "Strip": "Drop a spike strip (DV{dv})",
+        "Lock": "Seal the locks",
+        "Unlock": "Open the locks",
+        "Sheet": "{vehicle}: open its sheet"
+      },
+      "Card": {
+        "Nos": "{name} fires its NOS",
+        "NosText": "An extra Move Action this Turn: another {move} m/yds. It takes the driver's Action.",
+        "NosLeft": "{left} of {tanks} tanks left today.",
+        "Ram": "{name} rams {target}",
+        "Something": "something",
+        "RamText": "Ramming: {formula} to each side. Roll it from the button; armor soaks it.",
+        "RamBoth": "Both vehicles take it. If what's hit is destroyed the rammer keeps going, otherwise it stops.",
+        "RamPlow": "A Combat Plow: the rammer takes nothing, and no Whiplash aboard it.",
+        "Whiplash": "Everyone aboard a vehicle that takes it suffers Whiplash.",
+        "RamName": "Ramming",
+        "Strip": "{name} drops a spike strip",
+        "StripText": "Every vehicle tailing it: DV{dv} on the driver's control Skill, or {formula} to a weak point (doubled through its SP).",
+        "StripRefill": "It can't be reloaded on the move.",
+        "StripName": "Spike strip",
+        "Locked": "{name}'s locks are sealed",
+        "Unlocked": "{name}'s locks are open",
+        "LockText": "Bypassing them is DV{dv} Electronics/Security Tech; a wrong key or a failed bypass seals them and raises the alarm."
+      },
+      "Error": {
+        "NotYours": "That isn't yours to use.",
+        "NotAboard": "You aren't aboard that vehicle.",
+        "NotDriver": "Only whoever's at {name}'s wheel can do that.",
+        "NotYourGun": "That gun isn't on your seat.",
+        "NosEmpty": "{name}'s NOS tanks are spent for the day.",
+        "NoSecurity": "{name} has no Security Upgrade."
+      }
+    },
     "ChaseMap": {
       "Made": "{name} is in the Scenes sidebar. The road runs past by itself; set its speed with the Chase Highway: road speed macro.",
       "NoScroll": "The chase scene is made, but the Tile Scroll module isn't active, so the road stands still. Switch Tile Scroll on and reload.",

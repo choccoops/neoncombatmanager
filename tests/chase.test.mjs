@@ -950,6 +950,86 @@ test("an attack between two vehicles in a chase is at the band's range", async (
   assert.notEqual(Dv.distance(car.token, bike.token), 25, "no chase: measured on the map again");
 });
 
+test("aboard a vehicle outside a chase: the wheel's NOS, ramming, spike strips and locks; a seat's gun; a suit's built-in weapons", async () => {
+  const { Rides, driverKit, securityDv, ramFormula, LOCK_FLAG } = await import("../scripts/chase/rides.js");
+  assert.deepEqual(driverKit(["NOS", "NOS", "Combat Plow", "Deployable Spike Strip", "Security Upgrade (Advanced)", "Heavy Chassis"]), { nos: 2, plow: true, strips: 1, security: 21 });
+  assert.deepEqual([securityDv(["Security Upgrade"]), securityDv(["Security Upgrade (Complex)"]), securityDv(["NOS"])], [15, 17, null]);
+  assert.deepEqual([ramFormula(), ramFormula({ plow: true }), ramFormula({ plow: true, nos: true }), ramFormula({ nos: true })], ["6d6", "6d6", "8d6", "6d6"]);
+
+  const doc = person("Doc Mags", [{ _id: "dlv", name: "Drive Land Vehicle", type: "skill", system: { level: 5, stat: "ref" } }]);
+  const lattice = person("Lattice");
+  const up = (id, name) => ({ _id: id, name, type: "itemUpgrade", flags: { [VAS]: { mounted: true } } });
+  const car = ride("Combat Cab", 20, [doc, lattice], { items: [up("n1", "NOS"), up("n2", "NOS"), up("cp", "Combat Plow"), up("ss", "Deployable Spike Strip"), up("su", "Security Upgrade (Complex)")] });
+  const other = ride("Kusanagi", 60, [person("Tyger Claw")]);
+  Object.assign(car.actor.flags[VAS].positions[0], { name: "Driver's Seat" });
+  Object.assign(car.actor.flags[VAS].positions[1], { name: "Passenger Seat" });
+  const fired = [];
+  car.actor.items.set("mg", { id: "mg", name: "Onboard Machine Gun", type: "weapon", img: "mg.svg", flags: { [VAS]: { mountedPosition: "s0" } }, system: { fireModes: { autoFire: 4, suppressiveFire: true } }, createRoll: (kind, who) => (fired.push([kind, who.name]), null) });
+  game.combat = null;
+
+  // Who's aboard what, and who a vehicle's token stands for.
+  assert.deepEqual(Rides.aboard(doc).map((r) => [r.token.name, r.seat.name, r.driving]), [["Combat Cab", "Driver's Seat", true]]);
+  assert.deepEqual(Rides.aboard(lattice).map((r) => r.driving), [false]);
+  assert.deepEqual(Rides.aboard(makeActor({ name: "Bystander" })), []);
+  assert.equal(Rides.rider(car.token), doc);
+  assert.equal(Rides.rider({ actor: makeActor({ name: "Bystander" }) }), null);
+
+  // The driver's entries: the gun on their seat, the wheel, the sheet. The passenger: only the sheet.
+  const mine = catalog(doc).turn.filter((e) => e.key.startsWith("ride:"));
+  assert.deepEqual(mine.map((e) => e.key), ["ride:gun:mg", "ride:wheel", `ride:sheet:${car.token.id}`]);
+  assert.deepEqual(mine[1].buttons.map((b) => b.key.split(":")[1]), ["nos", "ram", "strip", "lock"]);
+  assert.match(mine[1].buttons[0].label, /2 of 2 tanks/);
+  assert.match(mine[1].buttons[1].label, /Combat Plow/);
+  assert.deepEqual(catalog(lattice).turn.filter((e) => e.key.startsWith("ride:")).map((e) => e.key), [`ride:sheet:${car.token.id}`]);
+
+  // The gun, with the driver's own Skill.
+  await Run.action(doc, `ride:fire:${car.token.id}:mg:autofire`);
+  assert.deepEqual(fired, [["autofire", "Doc Mags"]]);
+  assert.equal(await Rides.fire(lattice, car.token.id, "mg"), null, "not on her seat");
+
+  // NOS: a tank spent, and said.
+  await Run.action(doc, `ride:nos:${car.token.id}`);
+  assert.match(lastCard().content, /fires its NOS/);
+  assert.match(lastCard().content, /1 of 2 tanks left/);
+  assert.equal(car.actor.flags[M].nos.used, 1);
+  assert.equal(await Rides.nos(lattice, car.token.id), null, "only the driver");
+  await Rides.nos(doc, car.token.id);
+  assert.equal(await Rides.nos(doc, car.token.id), null, "both tanks gone");
+
+  // Ramming: a card with the roll to make, for the target only (the plow spares the cab).
+  game.user.targets = new Set([other.token]);
+  const ram = await Rides.ram(doc, car.token.id);
+  assert.deepEqual(ram, { formula: "6d6", targets: [other.token.id] });
+  assert.match(lastCard().content, /ride-damage/);
+  assert.match(lastCard().content, new RegExp(`data-targets="${other.token.id}"`));
+  car.actor.items.delete("cp");
+  assert.deepEqual((await Rides.ram(doc, car.token.id)).targets, [other.token.id, car.token.id], "no plow: both sides");
+  // The damage button rolls it as ordinary damage (armor soaks it), with a card to apply from.
+  dice.push(3, 3, 3, 3, 3, 3);
+  const rolled = await Cards._click(lastCard(), { dataset: { ncmAction: "ride-damage", title: "Ramming", formula: "6d6", targets: other.token.id, actor: doc.uuid } }, null);
+  assert.equal(rolled.total, 18);
+
+  // A spike strip, and the locks.
+  await Run.action(doc, `ride:strip:${car.token.id}`);
+  assert.match(lastCard().content, /DV17/);
+  assert.match(lastCard().content, /data-formula="4d6"/);
+  assert.equal(await Rides.lock(doc, car.token.id), true);
+  assert.equal(car.actor.flags[M][LOCK_FLAG], true);
+  assert.match(lastCard().content, /DV17 Electronics\/Security Tech/);
+  assert.equal(await Rides.lock(doc, car.token.id), false);
+  game.user.targets = new Set();
+
+  // A suit: its pilot fires the weapon built into its installed cyberware.
+  const pilot = person("Pilot");
+  const suit = ride("Arasaka Standard-C", 6, [pilot], { skills: "Evasion, Heavy Weapons", items: [] });
+  suit.actor.items.set("arm", { id: "arm", name: "Popup Grenade Launcher", type: "cyberware", img: "gl.svg", flags: { [VAS]: { installed: true } }, system: { isWeapon: true, isInstalled: true, fireModes: {} }, createRoll: (kind, who) => (fired.push([kind, who.name]), null) });
+  suit.actor.items.set("eye", { id: "eye", name: "Cybereye", type: "cyberware", flags: { [VAS]: { installed: true } }, system: { isInstalled: true } });
+  const hers = catalog(pilot).turn.filter((e) => e.key.startsWith("ride:"));
+  assert.deepEqual(hers.map((e) => e.key), ["ride:gun:arm", "ride:wheel", `ride:sheet:${suit.token.id}`]);
+  await Run.action(pilot, `ride:fire:${suit.token.id}:arm:attack`);
+  assert.deepEqual(fired.at(-1), ["attack", "Pilot"]);
+});
+
 test("a card's button goes through the cards' dispatcher", async () => {
   const { car, combat } = await pursuit();
   totals.push(3);

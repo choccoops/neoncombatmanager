@@ -198,6 +198,10 @@ export const Cards = {
       const { Hack } = await import("../hack/hack.js");
       return Hack.click(message, btn, event, actor);
     }
+    if (String(d.ncmAction).startsWith("ride-")) {
+      const { Rides } = await import("../chase/rides.js");
+      return Rides.click(message, btn, event, actor);
+    }
     if (String(d.ncmAction).startsWith("chase-")) {
       const { Chase } = await import("../chase/chase.js");
       return Chase.click(message, btn, event, actor);

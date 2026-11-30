@@ -240,7 +240,8 @@ export const CPR = {
   /**
    * Roll damage in the open, as Cyberpunk RED's damage card: the dice, and its own Apply buttons
    * (one per target token, and one for whatever is selected). Straight to HP, as NET damage is
-   * (the card's "brain" location: no armor, no ablation). Nothing is applied here.
+   * (the card's "brain" location: no armor, no ablation), or with `net: false` the ordinary damage
+   * card, which armor soaks. Nothing is applied here.
    * @param {object} o
    * @param {string} o.title
    * @param {string} o.formula - "3d6"
@@ -249,7 +250,7 @@ export const CPR = {
    * @param {boolean} [o.rerollLowest] - the lowest die is rolled again (a Zetatech Byteforce)
    * @returns {Promise<{ total: number, faces: number[], rerolled: { was: number, now: number }|null }>}
    */
-  async damageCard(actor, { title, formula, targets = [], mods = [], rerollLowest = false, secret = false } = {}) {
+  async damageCard(actor, { title, formula, targets = [], mods = [], rerollLowest = false, secret = false, net = true } = {}) {
     if (!Bridge.rolls) await Bridge.load();
     const Damage = Bridge.rolls?.CPRDamageRoll;
     const extra = mods.filter((m) => Number(m?.value));
@@ -260,9 +261,12 @@ export const CPR = {
       } catch {
         /* a token the user can't target */
       }
-      const roll = new Damage(title, formula, "program");
-      roll.setNetCombat(title);
-      roll.bonusDamage = 0;
+      // NET damage is the "brain" card (no armor); anything else is the ordinary one, soaked by armor.
+      const roll = new Damage(title, formula, net ? "program" : "weapon");
+      if (net) {
+        roll.setNetCombat(title);
+        roll.bonusDamage = 0;
+      }
       if (extra.length) roll.addMod(extra.map((m) => ({ value: Number(m.value), source: String(m.source ?? "") })));
       await roll.roll();
       let rerolled = null;
