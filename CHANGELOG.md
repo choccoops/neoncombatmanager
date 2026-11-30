@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.74.1
+
+- **Fixed: tokens beside the Initiative carousel couldn't be hovered or clicked.** The carousel is
+  as wide as its top bar, and the whole row its cards sit in took the pointer, so a token on the
+  map level with the cards but off to their side was out of reach. Only the bar and the cards
+  take the pointer now; the rest is the map's.
+
 ## 1.74.0
 
 - **A scope's view needs a scope.** A Sniper Rifle with no scope used to get the Scope action at
