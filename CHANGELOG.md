@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.71.3
+
+- **Fixed: the Sight range haze darkened what the character could see.** The clear area is cut out
+  of the haze, and that cut was lost whenever the area reached past the edge of the map (a token
+  near a border, or a narrow map such as the Badlands test range), leaving the haze over
+  everything in view. The haze is now drawn large enough to hold the clear area wherever the token
+  stands.
+
 ## 1.71.2
 
 - **Fixed: the Sight range haze didn't appear.** As a world loads, the first scene is drawn before

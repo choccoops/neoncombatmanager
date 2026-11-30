@@ -76,3 +76,19 @@ export function inClear(shape, p) {
   diff = Math.atan2(Math.sin(diff), Math.cos(diff));
   return Math.abs(diff) <= half + 1e-6;
 }
+
+/**
+ * The rectangle the haze is drawn as, so the clear part can be cut out of it: the whole canvas,
+ * grown wherever the clear part reaches past its edge (plus a margin).
+ * @param {{ x: number, y: number, r: number }} shape
+ * @param {{ width: number, height: number }} canvas - the canvas, in pixels
+ */
+export function hazeBox(shape, { width = 0, height = 0 } = {}, margin = 200) {
+  const r = (Number(shape?.r) || 0) + margin;
+  const x0 = Math.min(0, (Number(shape?.x) || 0) - r);
+  const y0 = Math.min(0, (Number(shape?.y) || 0) - r);
+  const x1 = Math.max(Number(width) || 0, (Number(shape?.x) || 0) + r);
+  const y1 = Math.max(Number(height) || 0, (Number(shape?.y) || 0) + r);
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+

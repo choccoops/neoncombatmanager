@@ -2,7 +2,7 @@ import { MODULE_ID } from "../constants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { CPR } from "../cpr.js";
-import { withRange, withoutRange, lightRange, clearShape } from "./sight-data.js";
+import { withRange, withoutRange, lightRange, clearShape, hazeBox } from "./sight-data.js";
 import { debounce } from "../util.js";
 
 /**
@@ -185,7 +185,11 @@ export const Sight = {
     if (!shape) return null;
     const d = canvas.dimensions;
     const g = new PIXI.Graphics();
-    g.beginFill(0x0a0f1a, 0.55).drawRect(0, 0, d.width, d.height);
+    // The clear part is cut out of the haze as a hole, and a hole only cuts where it lies wholly
+    // inside what it's cut from: near the map's edge the clear circle runs off it, the hole was
+    // dropped, and the haze lay over everything. So the haze is drawn big enough to hold it.
+    const box0 = hazeBox(shape, d);
+    g.beginFill(0x0a0f1a, 0.55).drawRect(box0.x, box0.y, box0.width, box0.height);
     g.beginHole();
     if (shape.kind === "circle") g.drawCircle(shape.x, shape.y, shape.r);
     else g.moveTo(shape.x, shape.y).arc(shape.x, shape.y, shape.r, shape.from, shape.to).closePath();
