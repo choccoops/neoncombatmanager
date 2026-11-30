@@ -723,3 +723,42 @@ test("the haze is drawn big enough to hold the clear part, so the hole always cu
   // A token in the middle of a big map: just the canvas.
   assert.deepEqual(hazeBox({ x: 5000, y: 5000, r: 1600 }, { width: 10000, height: 10000 }), { x: 0, y: 0, width: 10000, height: 10000 });
 });
+
+test("a token still carrying the old 50 m limit: every client reads past it until a GM's client takes it off", async () => {
+  const { Sight, BASE_FLAG, staleLimit } = await import("../scripts/senses/sight.js");
+  const M9 = "cpr-neon-combat-manager";
+  const held = (was, range = 50, extra = {}) => ({ flags: { [M9]: { [BASE_FLAG]: { range: 50, was }, ...extra } }, detectionModes: [{ id: "lightPerception", enabled: true, range }] });
+  assert.deepEqual(staleLimit(held(null)), { enabled: true, range: null }, "it had no limit before");
+  assert.deepEqual(staleLimit(held({ id: "lightPerception", enabled: true, range: 120 })), { enabled: true, range: 120 }, "its own limit before");
+  assert.deepEqual(staleLimit(held({ id: "lightPerception", enabled: false, range: null })), { enabled: false, range: null });
+  assert.equal(staleLimit(held(null, null)), null, "already put back");
+  assert.equal(staleLimit(held(null, 50, { scope: { range: 800 } })), null, "a scope up: left alone until it's down");
+  assert.equal(staleLimit({ flags: {}, detectionModes: [{ id: "lightPerception", enabled: true, range: 50 }] }), null, "a limit someone set by hand is theirs");
+
+  // Foundry's own reading of a token's light perception is wrapped.
+  class FakeToken {
+    constructor(document) { this.document = document; }
+    getLightRadius(m) { return Number.isFinite(m) ? m * 32 : Infinity; }
+    get lightPerceptionRange() { return this.getLightRadius(this.document.detectionModes[0].range ?? Infinity); }
+  }
+  const savedConfig = globalThis.CONFIG;
+  globalThis.CONFIG = { ...(savedConfig ?? {}), Token: { objectClass: FakeToken } };
+  assert.equal(new FakeToken(held(null)).lightPerceptionRange, 1600, "before: the map stops at 50 m");
+  assert.equal(Sight.patchLightRange(), true);
+  assert.equal(Sight.patchLightRange(), true, "once");
+  assert.equal(new FakeToken(held(null)).lightPerceptionRange, Infinity, "after: the old limit is read past");
+  assert.equal(new FakeToken(held({ id: "lightPerception", enabled: true, range: 120 })).lightPerceptionRange, 3840);
+  assert.equal(new FakeToken(held({ id: "lightPerception", enabled: false, range: null })).lightPerceptionRange, 0);
+  assert.equal(new FakeToken({ flags: {}, detectionModes: [{ id: "lightPerception", enabled: true, range: 50 }] }).lightPerceptionRange, 1600, "anyone else's limit stands");
+  globalThis.CONFIG = savedConfig;
+
+  // Any GM's client takes it off, not only the one Foundry calls active.
+  const doc = { ...held(null), _source: { detectionModes: [{ id: "lightPerception", enabled: true, range: 50 }] }, async update(u) { this.detectionModes = u.detectionModes; delete this.flags[M9][BASE_FLAG]; } };
+  const gm = game.user.isGM;
+  game.user.isGM = false;
+  assert.equal(await Sight.sweep({ tokens: [doc] }), 0, "a player can't");
+  game.user.isGM = true;
+  assert.equal(await Sight.sweep({ tokens: [doc] }), 1);
+  assert.deepEqual(doc.detectionModes, []);
+  game.user.isGM = gm;
+});

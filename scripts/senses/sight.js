@@ -19,6 +19,18 @@ import { debounce } from "../util.js";
  *   drawing the map there. Tokens still carrying that (flag `sightBase`) are put back as they were.
  */
 export const BASE_FLAG = "sightBase";
+
+/**
+ * What a token's light perception was before the old way held it to a range, when it's still
+ * held: { enabled, range } (range null: no limit), or null when there's nothing stale on it.
+ */
+export function staleLimit(doc) {
+  const held = doc?.flags?.[MODULE_ID]?.[BASE_FLAG];
+  if (!held || doc.flags?.[MODULE_ID]?.scope) return null;
+  const now = (doc.detectionModes ?? []).find((m) => m.id === "lightPerception");
+  if (!now || now.range === null || now.range === undefined) return null;
+  return { enabled: held.was ? held.was.enabled !== false : true, range: held.was?.range ?? null };
+}
 const HAZE = "ncmSightHaze";
 
 export const Sight = {
@@ -39,7 +51,7 @@ export const Sight = {
     });
     Hooks.on("updateToken", (doc, changes) => {
       // A scope came down on a token the old way had changed: now it can be put back.
-      if (changes?.flags?.[MODULE_ID] && "-=scope" in changes.flags[MODULE_ID] && Compat.isActiveGM) this.release(doc).catch(() => null);
+      if (changes?.flags?.[MODULE_ID] && "-=scope" in changes.flags[MODULE_ID] && game.user?.isGM) this.release(doc).catch(() => null);
       if (changes?.flags?.[MODULE_ID]) this.refreshVision();
       haze();
     });
@@ -51,6 +63,7 @@ export const Sight = {
     this.patchDetection();
     for (const h of ["controlToken", "refreshToken", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => haze());
     Hooks.on("canvasTearDown", () => this.clearHaze());
+    this.patchLightRange();
     this._sweep = sweep;
     this._hazeSoon = haze;
   },
@@ -61,8 +74,36 @@ export const Sight = {
    */
   ready() {
     this.patchDetection();
+    this.patchLightRange();
     this._sweep?.();
     this._hazeSoon?.();
+  },
+
+  /**
+   * A token still carrying the old range on its light perception (flag `sightBase`) would have
+   * Foundry stop drawing the map there until a GM's client has put it back. Until then, every
+   * client reads that token's light perception as it was before: the limit is ours to ignore.
+   */
+  patchLightRange() {
+    try {
+      const cls = globalThis.CONFIG?.Token?.objectClass ?? globalThis.Token;
+      let proto = cls?.prototype ?? null;
+      let desc = null;
+      while (proto && !(desc = Object.getOwnPropertyDescriptor(proto, "lightPerceptionRange"))) proto = Object.getPrototypeOf(proto);
+      if (!desc?.get || desc.get._ncmSight) return !!desc?.get?._ncmSight;
+      const original = desc.get;
+      const get = function () {
+        const stale = staleLimit(this.document);
+        if (stale === null) return original.call(this);
+        return stale.enabled === false ? 0 : this.getLightRadius(stale.range ?? Infinity);
+      };
+      get._ncmSight = true;
+      Object.defineProperty(proto, "lightPerceptionRange", { ...desc, get });
+      return true;
+    } catch (err) {
+      console.debug(`${MODULE_ID} | sight range`, err);
+      return false;
+    }
   },
 
   /**
@@ -123,9 +164,13 @@ export const Sight = {
     return true;
   },
 
-  /** The scene this GM is on: every token the old way changed is put back as it was. Returns how many. */
+  /**
+   * The scene this GM is on: every token the old way changed is put back as it was. Any GM's
+   * client does it (not only the one Foundry calls active: with two GM sessions open, the other
+   * may be an old tab). Returns how many.
+   */
   async sweep(scene = canvas?.scene) {
-    if (!Compat.isActiveGM || !scene) return 0;
+    if (!game.user?.isGM || !scene) return 0;
     let n = 0;
     for (const doc of scene.tokens ?? []) if (await this.release(doc)) n++;
     return n;
@@ -191,6 +236,21 @@ export const Sight = {
       character: doc ? this.fits(doc) : null,
       lightPerception: light ? { enabled: light.enabled !== false, range: light.range ?? null } : null,
       oldRangeOnToken: !!doc?.flags?.[MODULE_ID]?.[BASE_FLAG],
+      lightRangePatched: (() => {
+        let p = (globalThis.CONFIG?.Token?.objectClass ?? globalThis.Token)?.prototype ?? null;
+        while (p) {
+          const d0 = Object.getOwnPropertyDescriptor(p, "lightPerceptionRange");
+          if (d0) return !!d0.get?._ncmSight;
+          p = Object.getPrototypeOf(p);
+        }
+        return false;
+      })(),
+      version: game.modules?.get?.(MODULE_ID)?.version ?? null,
+      foundry: game.version ?? null,
+      isGM: !!game.user?.isGM,
+      tokenSight: doc ? { range: doc.sight?.range ?? null, angle: doc.sight?.angle ?? null, enabled: doc.sight?.enabled ?? null } : null,
+      lightReachPx: Number.isFinite(Number(token?.lightPerceptionRange)) ? Math.round(token.lightPerceptionRange) : token ? "unlimited" : null,
+      globalLight: canvas?.scene?.environment?.globalLight?.enabled ?? canvas?.scene?.globalLight ?? null,
       detectionPatched: !!globalThis.CONFIG?.Canvas?.detectionModes?.lightPerception?._ncmSight,
       scope: !!doc?.flags?.[MODULE_ID]?.scope,
       range: range === null ? null : Number.isFinite(range) ? range : "unlimited",
@@ -212,6 +272,10 @@ export const Sight = {
     this.clearHaze();
     if (!this.on || !Settings.get("sightHaze") || !canvas?.ready || typeof PIXI === "undefined") return null;
     const token = this.viewer();
+    // A token still carrying the old range: a GM looking through it puts it back now.
+    if (token?.document && game.user?.isGM && staleLimit(token.document) !== null) {
+      this.release(token.document).then((did) => did && this.refreshVision()).catch((err) => console.warn(`${MODULE_ID} | sight range`, err));
+    }
     const shape = token ? this.shapeFor(token) : null;
     if (!shape) return null;
     const d = canvas.dimensions;
