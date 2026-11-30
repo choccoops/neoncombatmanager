@@ -142,7 +142,8 @@ export const Scope = {
     const modes = Array.isArray(doc.detectionModes) ? doc.detectionModes.map((m) => ({ id: m.id, enabled: m.enabled, range: m.range })) : null;
     const was = held?.was ?? { range: Number(doc.sight?.range) || 0, angle: Number(doc.sight?.angle) || 360, modes };
     // Unaided, they see as far as their eyes do in the dark or, with Sight range on, as far as they make people out.
-    const eye = lightRange(was.modes ?? []);
+    const limited = lightRange(was.modes ?? []);
+    const eye = Settings.get("sightRange") ? Math.max(1, Number(Settings.get("sightBase")) || 50) : limited;
     const range = scopedRange({ base: Number.isFinite(eye) ? Math.max(was.range, eye) : was.range, scope: src.scope, max: this._max(doc) });
     const angle = Number(Settings.get("scopeAngle")) || 0;
     const update = { "sight.range": range, [`flags.${MODULE_ID}.${SCOPE_FLAG}`]: { key: src.key, name: src.name, scope: src.scope, range, was } };

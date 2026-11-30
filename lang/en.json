@@ -1503,7 +1503,7 @@
       },
       "sightRange": {
         "name": "Sight range",
-        "hint": "Characters make out other people only as far as the naked eye reaches; past that the map is still there, hazed on their screen, but nobody on it shows until they're closer or looked at through a scope. Walls block as they always do. On, the GM's client sets that range as each character token's light perception on a scene as it opens (and on new tokens), keeping what the token had; off, every token is put back as it was."
+        "hint": "Characters make out other people only as far as the naked eye reaches. Past that the map stays in view, hazed on their screen, but nobody on it shows until they're closer or looked at through a scope. Walls block as they always do. Nothing is changed on tokens: the module answers who is in range when Foundry works out who is seen."
       },
       "sightBase": {
         "name": "Sight range: the naked eye (m/yds)",

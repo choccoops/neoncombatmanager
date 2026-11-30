@@ -2,19 +2,21 @@ import { MODULE_ID } from "../constants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { CPR } from "../cpr.js";
-import { withRange, withoutRange, lightRange, clearShape, hazeBox } from "./sight-data.js";
+import { withoutRange, clearShape, hazeBox, withinReach } from "./sight-data.js";
 import { debounce } from "../util.js";
 
 /**
  * Sight range at the table (see sight-data.js for the idea).
  *
- * - The active GM's client gives every character token on the scene the naked-eye range as its
- *   light perception, keeping what it had on the token (flag `sightBase`) so switching the
- *   feature off puts every token back exactly as it was.
- * - A scope (scripts/arsenal/scope.js) raises that range and narrows the token's vision to a
- *   cone while it's up; this module doesn't touch a token with a scope up.
+ * - Nothing is written on tokens. Foundry's "light perception" (how a token picks out others
+ *   where there's light) is asked one more question here: is the other token within the range
+ *   this one makes people out at? That range is the naked eye's (the setting), or a scope's
+ *   while one is up (scripts/arsenal/scope.js). The map itself stays in view as far as the
+ *   token's sight runs.
  * - Each client draws the haze for the token it is looking through: the one token selected, or
  *   a player's own character's.
+ * - Until 1.72.0 the range was set on each token's light perception, which made Foundry stop
+ *   drawing the map there. Tokens still carrying that (flag `sightBase`) are put back as they were.
  */
 export const BASE_FLAG = "sightBase";
 const HAZE = "ncmSightHaze";
@@ -35,16 +37,18 @@ export const Sight = {
       sweep();
       haze();
     });
-    Hooks.on("createToken", (doc) => this.on && Compat.isActiveGM && this.apply(doc).catch(() => null));
     Hooks.on("updateToken", (doc, changes) => {
-      // A scope came down: the token gets its naked-eye range back.
-      if (changes?.flags?.[MODULE_ID] && "-=scope" in changes.flags[MODULE_ID] && this.on && Compat.isActiveGM) this.apply(doc).catch(() => null);
+      // A scope came down on a token the old way had changed: now it can be put back.
+      if (changes?.flags?.[MODULE_ID] && "-=scope" in changes.flags[MODULE_ID] && Compat.isActiveGM) this.release(doc).catch(() => null);
+      if (changes?.flags?.[MODULE_ID]) this.refreshVision();
       haze();
     });
     Hooks.on(`${MODULE_ID}.sightChanged`, () => {
       sweep();
+      this.refreshVision();
       haze();
     });
+    this.patchDetection();
     for (const h of ["controlToken", "refreshToken", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => haze());
     Hooks.on("canvasTearDown", () => this.clearHaze());
     this._sweep = sweep;
@@ -56,24 +60,58 @@ export const Sight = {
    * sweep that scene's canvasReady asked for found no GM and did nothing: do it now.
    */
   ready() {
+    this.patchDetection();
     this._sweep?.();
     this._hazeSoon?.();
+  },
+
+  /**
+   * Ask Foundry's light perception our question too: is that token within the range this one
+   * makes people out at? Only tokens are held to it, so the map, lights and notes show as ever.
+   */
+  patchDetection() {
+    const mode = globalThis.CONFIG?.Canvas?.detectionModes?.lightPerception;
+    const name = mode && typeof mode._testRange === "function" ? "_testRange" : mode && typeof mode._testPoint === "function" ? "_testPoint" : null;
+    if (!name || mode._ncmSight) return !!mode?._ncmSight;
+    const original = mode[name];
+    const self = this;
+    mode[name] = function (visionSource, m, target, test) {
+      if (!original.call(this, visionSource, m, target, test)) return false;
+      return self.reaches(visionSource, target, test);
+    };
+    mode._ncmSight = true;
+    return true;
+  },
+
+  /** Is a target within the range the viewer makes people out at? Anything that isn't a token always is. */
+  reaches(visionSource, target, test) {
+    try {
+      const viewer = visionSource?.object;
+      const doc = viewer?.document;
+      if (!doc || target === viewer || target?.document?.documentName !== "Token") return true;
+      const limit = this.rangeOf(doc);
+      if (!Number.isFinite(limit)) return true;
+      const d = canvas?.dimensions ?? {};
+      const radius = typeof viewer.getLightRadius === "function" ? viewer.getLightRadius(limit) : (limit / (d.distance || 1)) * (d.size || 100);
+      return withinReach({ x: visionSource.x, y: visionSource.y }, test?.point, radius);
+    } catch (err) {
+      console.debug(`${MODULE_ID} | sight range`, err);
+      return true;
+    }
+  },
+
+  /** Have Foundry work out who is seen again (the range, the setting or a scope changed). */
+  refreshVision() {
+    try {
+      canvas?.perception?.update?.({ refreshVision: true, refreshVisionSources: true });
+    } catch {
+      /* no canvas yet */
+    }
   },
 
   /** Does this token get a sight range: a character's (a person, an animal), not a crate or a car. */
   fits(doc) {
     return !!doc?.actor && CPR.isMeat(doc.actor);
-  },
-
-  /** Give a token the naked-eye range (the GM). Its own setting is kept on it, to put back. */
-  async apply(doc) {
-    if (!this.fits(doc) || doc.flags?.[MODULE_ID]?.scope) return false;
-    const held = doc.flags?.[MODULE_ID]?.[BASE_FLAG] ?? null;
-    const saved = doc._source?.detectionModes ?? doc.detectionModes ?? [];
-    const { modes, was, changed } = withRange(saved, this.base);
-    if (held && !changed) return false;
-    await doc.update({ detectionModes: modes, [`flags.${MODULE_ID}.${BASE_FLAG}`]: { range: this.base, was: held ? held.was ?? null : was } });
-    return true;
   },
 
   /** Put a token's light perception back as it was before this feature touched it. */
@@ -85,14 +123,11 @@ export const Sight = {
     return true;
   },
 
-  /** The scene this GM is on: every character token brought to the setting (on: the range; off: as it was). */
+  /** The scene this GM is on: every token the old way changed is put back as it was. Returns how many. */
   async sweep(scene = canvas?.scene) {
     if (!Compat.isActiveGM || !scene) return 0;
     let n = 0;
-    for (const doc of scene.tokens ?? []) {
-      const did = this.on ? await this.apply(doc) : await this.release(doc);
-      if (did) n++;
-    }
+    for (const doc of scene.tokens ?? []) if (await this.release(doc)) n++;
     return n;
   },
 
@@ -110,14 +145,14 @@ export const Sight = {
   },
 
   /**
-   * How far a token makes others out, in m/yds: what its light perception is held to (the naked
-   * eye, or a scope's reach), or, for a character's token nothing has been set on yet, the
-   * naked-eye range it's about to get. Infinity for a token this feature leaves alone.
+   * How far a token makes other people out, in m/yds: a scope's reach while one is up, else the
+   * naked eye's for a character's token. Infinity for a token this feature leaves alone (a crate,
+   * a car, anyone with the feature off).
    */
   rangeOf(doc) {
-    const range = lightRange(doc?.detectionModes ?? []);
-    if (Number.isFinite(range)) return range;
-    return this.on && this.fits(doc) && !doc?.flags?.[MODULE_ID]?.scope ? this.base : Infinity;
+    const scope = doc?.flags?.[MODULE_ID]?.scope;
+    if (scope && Number(scope.range) > 0) return Number(scope.range);
+    return this.on && this.fits(doc) ? this.base : Infinity;
   },
 
   /** The clear part of the map for a token, in pixels: its range all round, or down its cone. */
@@ -155,7 +190,8 @@ export const Sight = {
       selected: canvas?.tokens?.controlled?.length ?? 0,
       character: doc ? this.fits(doc) : null,
       lightPerception: light ? { enabled: light.enabled !== false, range: light.range ?? null } : null,
-      set: !!doc?.flags?.[MODULE_ID]?.[BASE_FLAG],
+      oldRangeOnToken: !!doc?.flags?.[MODULE_ID]?.[BASE_FLAG],
+      detectionPatched: !!globalThis.CONFIG?.Canvas?.detectionModes?.lightPerception?._ncmSight,
       scope: !!doc?.flags?.[MODULE_ID]?.scope,
       range: range === null ? null : Number.isFinite(range) ? range : "unlimited",
       drawn: !!this._haze
@@ -176,11 +212,6 @@ export const Sight = {
     this.clearHaze();
     if (!this.on || !Settings.get("sightHaze") || !canvas?.ready || typeof PIXI === "undefined") return null;
     const token = this.viewer();
-    // A character's token the sweep missed (dropped on the map while no GM was on, say): the GM's client sets it now.
-    const doc = token?.document;
-    if (doc && Compat.isActiveGM && this.fits(doc) && !doc.flags?.[MODULE_ID]?.[BASE_FLAG] && !doc.flags?.[MODULE_ID]?.scope) {
-      this.apply(doc).catch((err) => console.warn(`${MODULE_ID} | sight range`, err));
-    }
     const shape = token ? this.shapeFor(token) : null;
     if (!shape) return null;
     const d = canvas.dimensions;

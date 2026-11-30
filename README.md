@@ -1234,10 +1234,11 @@ other people only as far as the naked eye reaches, 50 m/yds unless you change it
 map is still there, hazed on that player's screen, but nobody on it shows until they are closer,
 or looked at through a scope. Walls block as they always do.
 
-It works through Foundry's own detection: the GM's client gives each character token on a scene
-that range as its light perception when the scene opens (and on new tokens), keeping what the
-token had, and puts every token back as it was when the setting goes off. A token is looked
-through when it is the one selected (or, for a player with nothing selected, their character's).
+It works through Foundry's own detection without changing any token: when Foundry works out who
+a token sees by the light, the module adds one question, for tokens only: is that one within the
+range this one makes people out at? The map, lights and notes show as far as the token's sight
+runs. A token is looked through when it is the one selected (or, for a player with nothing
+selected, their character's).
 
 A scope is how you see further: see below. Settings: *Sight range*, *Sight range: the naked eye*,
 and each player's *Haze past my sight range*.

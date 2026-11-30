@@ -336,6 +336,8 @@ test("templates read their own values: a helper another module registers under t
 });
 
 test("scopes: how far each sees, read from its card; the Scope action raises a token's vision to it and puts it back", async () => {
+  // Sight range off here: a magnifying scope multiplies what the token itself sees.
+  await (await import("../scripts/settings.js")).Settings.set("sightRange", false);
   const { scopeOf, better, scopedRange, scopeLabel } = await import("../scripts/arsenal/scope-data.js");
   assert.deepEqual(scopeOf({ name: "Long Scope", description: "<p>See detail out to 100m. Two-handed Single Shots at 13–50m get +1.</p>" }), { range: 100 });
   assert.deepEqual(scopeOf({ name: "Sniping Scope", description: "See detail out to 800m/yds." }), { range: 800 });
@@ -561,7 +563,7 @@ test("ways of seeing and a torch: what gives them, switching one on, what heat s
   await Settings.set("torchAction", true);
 });
 
-test("sight range: the naked eye's reach on every character token, put back exactly when it's switched off; a scope reaches past it down a narrow cone; the haze follows", async () => {
+test("sight range: people are made out to the naked eye's reach and the map stays in view; a scope reaches past it down a narrow cone; the haze follows; old tokens are put back", async () => {
   const D = await import("../scripts/senses/sight-data.js");
   // The token's own modes, with light perception held to a range, and back.
   let r = D.withRange([], 50);
@@ -593,6 +595,7 @@ test("sight range: the naked eye's reach on every character token, put back exac
   const { Scope } = await import("../scripts/arsenal/scope.js");
   const { Settings } = await import("../scripts/settings.js");
   const M8 = "cpr-neon-combat-manager";
+  const { scopedRange: scopedRangeOf } = await import("../scripts/arsenal/scope-data.js");
   await Settings.set("sightBase", 50);
   await Settings.set("scopeVision", true);
   await Settings.set("scopeAngle", 20);
@@ -618,28 +621,49 @@ test("sight range: the naked eye's reach on every character token, put back exac
   const gm = game.user.isGM;
   game.user.isGM = true;
   await Settings.set("sightRange", true);
-  assert.equal(await Sight.apply(doc), true);
-  assert.deepEqual(doc.detectionModes, [{ id: "lightPerception", enabled: true, range: 50 }]);
-  assert.deepEqual(doc.flags[M8][BASE_FLAG], { range: 50, was: null });
-  assert.equal(await Sight.apply(doc), false, "once");
-  assert.equal(await Sight.apply(crate), false, "a crate has no eyes");
-  // The setting moves: the token follows, still remembering what it first had.
+  // Nothing is written on a token: the range is asked of the setting.
+  assert.equal(Sight.rangeOf(doc), 50);
+  assert.deepEqual([doc.detectionModes, doc.flags[M8]], [[], undefined]);
+  assert.equal(Sight.rangeOf(crate), Infinity, "a crate has no eyes");
   await Settings.set("sightBase", 80);
-  assert.equal(await Sight.apply(doc), true);
-  assert.deepEqual([doc.detectionModes[0].range, doc.flags[M8][BASE_FLAG].was], [80, null]);
+  assert.equal(Sight.rangeOf(doc), 80, "the setting moves: so does the range");
   await Settings.set("sightBase", 50);
-  await Sight.apply(doc);
 
-  // The scope up: past the naked eye, down a narrow cone; and this feature leaves a scoped token alone.
+  // Foundry's light perception is asked our question too, for tokens only.
+  const asked = [];
+  const mode = { _testRange(vs, m, target, test) { asked.push(target?.document?.name ?? "point"); return m.range === null || true; } };
+  const savedConfig = globalThis.CONFIG;
+  globalThis.CONFIG = { ...(savedConfig ?? {}), Canvas: { detectionModes: { lightPerception: mode } } };
+  assert.equal(Sight.patchDetection(), true);
+  assert.equal(Sight.patchDetection(), true, "once");
+  const savedCanvas = globalThis.canvas;
+  globalThis.canvas = { ready: true, dimensions: { size: 100, distance: 2, width: 30000, height: 30000 }, tokens: { controlled: [] } };
+  const viewer = { document: doc, getLightRadius: (m) => (m / 2) * 100 + 50 };
+  const source = { object: viewer, x: 1000, y: 1000 };
+  const other = (name) => ({ document: { documentName: "Token", name } });
+  const sees = (target, x, y) => mode._testRange(source, { range: null }, target, { point: { x, y } });
+  assert.equal(sees(other("Near"), 3400, 1000), true, "48 m off: made out");
+  assert.equal(sees(other("Far"), 4000, 1000), false, "60 m off: not made out");
+  assert.equal(sees(undefined, 20000, 1000), true, "the map itself, however far");
+  assert.equal(sees({ document: { documentName: "Note" } }, 20000, 1000), true, "a note");
+  assert.equal(sees(viewer, 1000, 1000), true, "themself");
+  assert.equal(mode._testRange({ object: { document: crate } , x: 0, y: 0 }, { range: null }, other("Far"), { point: { x: 9000, y: 0 } }), true, "a token this feature leaves alone sees as Foundry says");
+  // Foundry's own answer still comes first.
+  const real = mode._testRange;
+  const strict = { _testRange: () => false };
+  globalThis.CONFIG.Canvas.detectionModes.lightPerception = strict;
+  Sight.patchDetection();
+  assert.equal(strict._testRange(source, { range: 10 }, other("Near"), { point: { x: 1100, y: 1000 } }), false);
+  globalThis.CONFIG.Canvas.detectionModes.lightPerception = mode;
+  assert.equal(mode._testRange, real);
+
+  // The scope up: past the naked eye, down a narrow cone, and the token's own senses aren't shortened.
   const info = ui.notifications.info;
   ui.notifications.info = () => {};
   assert.equal(await Scope.toggle(actor, "zoom:sr", { token: doc }), true);
-  assert.equal(doc.detectionModes.find((m) => m.id === "lightPerception").range, 800, "they make people out as far as the scope sees");
+  assert.equal(Sight.rangeOf(doc), 800, "they make people out as far as the scope sees");
   assert.equal(doc.sight.angle, 20, "down a narrow cone");
-  assert.equal(await Sight.apply(doc), false);
-  assert.equal(await Sight.release(doc), false);
-  const savedCanvas = globalThis.canvas;
-  globalThis.canvas = { ready: true, dimensions: { size: 100, distance: 2, width: 30000, height: 30000 }, tokens: { controlled: [] } };
+  assert.equal(sees(other("Far"), 4000, 1000), true, "60 m off, through the scope");
   const tok = { document: doc, center: { x: 1000, y: 1000 }, w: 100, h: 100, isOwner: true };
   const scoped = Sight.shapeFor(tok);
   assert.deepEqual([scoped.kind, scoped.r], ["cone", 40000], "800 m on 2 m squares");
@@ -647,33 +671,42 @@ test("sight range: the naked eye's reach on every character token, put back exac
   assert.equal(D.inClear(scoped, { x: 1000, y: 5000 }), false);
   // Down again: the naked eye, the token's own cone.
   assert.equal(await Scope.toggle(actor, "zoom:sr", { token: doc }), false);
-  assert.deepEqual([doc.detectionModes.find((m) => m.id === "lightPerception").range, doc.sight.angle], [50, 160]);
+  assert.deepEqual([Sight.rangeOf(doc), doc.sight.angle, doc.detectionModes], [50, 160, []]);
   const plain = Sight.shapeFor(tok);
   assert.deepEqual([plain.kind, plain.r], ["cone", 2500], "50 m, in the token's own 160°");
-  // A character's token nothing has been set on yet (the sweep missed it): the haze still starts at the naked-eye range.
-  const fresh = Sight.shapeFor({ document: mkDoc("Free", actor), center: { x: 0, y: 0 } });
-  assert.deepEqual([fresh.kind, fresh.r], ["cone", 2500]);
-  assert.equal(Sight.rangeOf(mkDoc("Free", actor)), 50);
+  // Binoculars magnify the naked eye's range.
+  assert.equal(scopedRangeOf({ base: 50, scope: { factor: 3 } }), 150);
   // A crate has no eyes: no haze to draw. Nor has anyone with the feature off.
   assert.equal(Sight.shapeFor({ document: crate, center: { x: 0, y: 0 } }), null);
   await Settings.set("sightRange", false);
-  assert.equal(Sight.shapeFor({ document: mkDoc("Free", actor), center: { x: 0, y: 0 } }), null);
+  assert.equal(Sight.shapeFor(tok), null);
+  assert.equal(sees(other("Far"), 4000, 1000), true, "off: everyone shows");
   await Settings.set("sightRange", true);
   // The status says what it found.
   const st = Sight.status();
-  assert.deepEqual([st.on, st.nakedEye, typeof st.haze, st.drawn], [true, 50, "boolean", false]);
-  // The sweep the first scene asked for is asked for again once the world is up.
+  assert.deepEqual([st.on, st.nakedEye, typeof st.haze, st.drawn, st.detectionPatched], [true, 50, "boolean", false, true]);
+  // The tidy-up the first scene asked for is asked for again once the world is up.
   let swept = 0;
   Sight._sweep = () => swept++;
   Sight.ready();
   assert.equal(swept, 1);
-  globalThis.canvas = savedCanvas;
-  ui.notifications.info = info;
 
-  // Switched off: exactly as it was.
-  await Settings.set("sightRange", false);
-  assert.equal(await Sight.release(doc), true);
-  assert.deepEqual([doc.detectionModes, doc.flags[M8][BASE_FLAG]], [[], undefined]);
+  // A token the old way changed (light perception held to 50, what it had kept in a flag) is put back, whatever the setting.
+  const old = mkDoc("Old", actor);
+  old.detectionModes = [{ id: "basicSight", enabled: true, range: 10 }, { id: "lightPerception", enabled: true, range: 50 }];
+  old._source.detectionModes = old.detectionModes;
+  old.flags[M8] = { [BASE_FLAG]: { range: 50, was: { id: "lightPerception", enabled: true, range: null } } };
+  const none = mkDoc("OldNone", actor);
+  none.detectionModes = [{ id: "lightPerception", enabled: true, range: 50 }];
+  none._source.detectionModes = none.detectionModes;
+  none.flags[M8] = { [BASE_FLAG]: { range: 50, was: null } };
+  assert.equal(await Sight.sweep({ tokens: [old, none, doc] }), 2);
+  assert.deepEqual(old.detectionModes, [{ id: "basicSight", enabled: true, range: 10 }, { id: "lightPerception", enabled: true, range: null }]);
+  assert.deepEqual([none.detectionModes, none.flags[M8][BASE_FLAG], old.flags[M8][BASE_FLAG]], [[], undefined, undefined]);
+  assert.equal(await Sight.sweep({ tokens: [old, none, doc] }), 0, "once");
+  globalThis.canvas = savedCanvas;
+  globalThis.CONFIG = savedConfig;
+  ui.notifications.info = info;
   game.user.isGM = gm;
   await Settings.set("scopeAngle", 0);
 });

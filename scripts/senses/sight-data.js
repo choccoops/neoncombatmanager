@@ -7,9 +7,11 @@
  * still there, hazed, but nobody on it shows. A scope reaches further, down a narrow cone the way
  * it points, and gives up everything to the sides while it's up.
  *
- * How it's done: Foundry's own "light perception" detection (how far a token picks out others in
- * the light) is given that range on each character's token, so Foundry itself hides who is past
- * it and walls still block as they always did. The haze is drawn on each viewer's own screen.
+ * How it's done: Foundry's own "light perception" detection (how a token picks others out where
+ * there's light) is asked whether the other token is within that range, so Foundry itself hides
+ * who is past it and walls still block as they always did. The map stays in view: the token's
+ * own light perception isn't shortened, because Foundry stops drawing the map where that ends.
+ * The haze is drawn on each viewer's own screen.
  */
 
 /** The detection mode a token picks others out by where there's light. */
@@ -90,5 +92,13 @@ export function hazeBox(shape, { width = 0, height = 0 } = {}, margin = 200) {
   const x1 = Math.max(Number(width) || 0, (Number(shape?.x) || 0) + r);
   const y1 = Math.max(Number(height) || 0, (Number(shape?.y) || 0) + r);
   return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+
+/** Is a point within a radius of where the viewer stands? (Both in pixels.) No point to test: yes. */
+export function withinReach(from, point, radius) {
+  if (!point || !from) return true;
+  const dx = point.x - from.x;
+  const dy = point.y - from.y;
+  return dx * dx + dy * dy <= radius * radius;
 }
 
