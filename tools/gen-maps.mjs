@@ -28,7 +28,11 @@ export const BACKDROPS = [
   ["combat-zone", "Combat Zone"],
   ["badlands", "Badlands Roadside"],
   ["ripperdoc", "Ripperdoc Clinic"],
-  ["warehouse", "Dockside Warehouse"]
+  ["warehouse", "Dockside Warehouse"],
+  ["market", "Night Market"],
+  ["rooftop", "Rooftop"],
+  ["nightclub", "Nightclub"],
+  ["ncart", "NCART Station"]
 ];
 const TOM = { width: 1920, height: 1080 };
 

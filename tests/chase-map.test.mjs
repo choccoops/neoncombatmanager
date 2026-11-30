@@ -75,14 +75,14 @@ test("the Maps compendium: the highway twice, running for a chase and standing f
   assert.equal(by["highway-still"].enableScroll, false);
 });
 
-test("theater of the mind: eight backdrops with no grid, in a folder of their own", () => {
+test("theater of the mind: twelve backdrops with no grid, in a folder of their own", () => {
   const dir = path.join(root, "packs/_source/maps");
   const all = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(path.join(dir, f), "utf8")));
   const folders = all.filter((d) => d._key.startsWith("!folders!"));
   assert.deepEqual(folders.map((f) => [f.name, f.type]).sort(), [["Theater of the Mind", "Scene"], ["Vehicles & Chases", "Scene"]]);
   const tom = folders.find((f) => f.name === "Theater of the Mind");
   const scenes = all.filter((d) => d.flags?.[M]?.backdrop);
-  assert.deepEqual(scenes.map((d) => d.name).sort(), ["Back Street", "Badlands Roadside", "Combat Zone", "Corporate Lobby", "Dive Bar", "Dockside Warehouse", "Megabuilding Floor", "Ripperdoc Clinic"]);
+  assert.deepEqual(scenes.map((d) => d.name).sort(), ["Back Street", "Badlands Roadside", "Combat Zone", "Corporate Lobby", "Dive Bar", "Dockside Warehouse", "Megabuilding Floor", "NCART Station", "Night Market", "Nightclub", "Ripperdoc Clinic", "Rooftop"]);
   for (const d of scenes) {
     assert.equal(d._key, `!scenes!${d._id}`);
     assert.equal(d.folder, tom._id);
