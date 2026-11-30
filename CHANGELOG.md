@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.73.1
+
+- **Spike strips are counted.** Each Deployable Spike Strip install is one strip: dropping it uses
+  it up, the button says how many are left and greys out at none, and *Reload the spike strips*
+  (10eb each, with the vehicle stopped) brings them back. Until now the driver could drop them
+  without limit.
+
 ## 1.73.0
 
 - **Fixed: the Sight range haze stayed over a scope's view.** Through a scope the clear part is a

@@ -951,7 +951,7 @@ test("an attack between two vehicles in a chase is at the band's range", async (
 });
 
 test("aboard a vehicle outside a chase: the wheel's NOS, ramming, spike strips and locks; a seat's gun; a suit's built-in weapons", async () => {
-  const { Rides, driverKit, securityDv, ramFormula, LOCK_FLAG } = await import("../scripts/chase/rides.js");
+  const { Rides, driverKit, securityDv, ramFormula, stripsLeft, LOCK_FLAG } = await import("../scripts/chase/rides.js");
   assert.deepEqual(driverKit(["NOS", "NOS", "Combat Plow", "Deployable Spike Strip", "Security Upgrade (Advanced)", "Heavy Chassis"]), { nos: 2, plow: true, strips: 1, security: 21 });
   assert.deepEqual([securityDv(["Security Upgrade"]), securityDv(["Security Upgrade (Complex)"]), securityDv(["NOS"])], [15, 17, null]);
   assert.deepEqual([ramFormula(), ramFormula({ plow: true }), ramFormula({ plow: true, nos: true }), ramFormula({ nos: true })], ["6d6", "6d6", "8d6", "6d6"]);
@@ -1013,6 +1013,21 @@ test("aboard a vehicle outside a chase: the wheel's NOS, ramming, spike strips a
   await Run.action(doc, `ride:strip:${car.token.id}`);
   assert.match(lastCard().content, /DV17/);
   assert.match(lastCard().content, /data-formula="4d6"/);
+  // One install, one strip: it's gone until it's reloaded.
+  assert.match(lastCard().content, /0 of 1 strips left/);
+  assert.equal(car.actor.flags[M].strips.used, 1);
+  const wheel = () => catalog(doc).turn.find((e) => e.key === "ride:wheel").buttons;
+  assert.equal(wheel().find((b) => b.key.startsWith("ride:strip:")).off, true);
+  assert.match(wheel().find((b) => b.key.startsWith("ride:restrip:")).label, /10eb/);
+  const cards = chat.length;
+  assert.equal(await Rides.strip(doc, car.token.id), null, "none left");
+  assert.equal(chat.length, cards);
+  await Run.action(doc, `ride:restrip:${car.token.id}`);
+  assert.equal(car.actor.flags[M].strips.used, 0);
+  assert.match(lastCard().content, /spike strips are reloaded/);
+  assert.equal(wheel().find((b) => b.key.startsWith("ride:strip:")).off, false);
+  assert.ok(!wheel().some((b) => b.key.startsWith("ride:restrip:")));
+  assert.deepEqual([stripsLeft(2, 0), stripsLeft(2, 1), stripsLeft(2, 5), stripsLeft(0, 0)], [2, 1, 0, 0]);
   assert.equal(await Rides.lock(doc, car.token.id), true);
   assert.equal(car.actor.flags[M][LOCK_FLAG], true);
   assert.match(lastCard().content, /DV17 Electronics\/Security Tech/);
