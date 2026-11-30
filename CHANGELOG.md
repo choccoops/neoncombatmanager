@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.72.1
+
+- **Fixed: the map could still go black at 50 m after 1.72.0.** A token that carried the old range
+  on its light perception kept it until a GM's client put it back, and only the client Foundry
+  calls the active GM did that. Now any GM's client does it, as a scene opens and when that GM
+  selects the token; and until then every client reads past the old limit, so the map shows at
+  once. A limit you set on a token yourself is left alone.
+- `api.sight.status()` says more: the module and Foundry versions, the token's own sight settings,
+  how far its light perception reaches, and whether the scene has global light.
+
 ## 1.72.0
 
 - **Sight range keeps the map in view.** Past the naked eye's range the map used to go black:
