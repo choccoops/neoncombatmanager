@@ -23,6 +23,7 @@ import { Hands } from "./hands.js";
 import { EncounterMode } from "../combat/mode.js";
 import { Hack } from "../hack/hack.js";
 import { Chase } from "../chase/chase.js";
+import { Rides } from "../chase/rides.js";
 import { L, slug } from "../util.js";
 
 const { getProperty } = foundry.utils;
@@ -105,6 +106,8 @@ export function catalog(actor, { token = null, combat = game.combat } = {}) {
   out.turn.push(...Climb.entries(actor, token));
   // In a chase: Positioning and Maneuvers at the wheel, a hand for the driver from the other seats.
   out.turn.push(...Chase.entries(actor));
+  // Aboard a vehicle, chase or not: a gun on your seat, and at the wheel the NOS, ramming, spike strips and the locks.
+  out.turn.push(...Rides.entries(actor));
 
   // A gun in pieces isn't in anyone's hands: putting it together is offered on its own.
   for (const w of items.filter((i) => i.type === "weapon" && i.system?.equipped !== "equipped")) {

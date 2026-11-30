@@ -645,6 +645,14 @@ for every range band of head start; select them and start from the token control
 - **The GM's menu** (the car in the token controls, `/chase`): add vehicles, an obstacle, position
   now, take a vehicle out, refill NOS, end the chase.
 
+### Aboard a vehicle
+
+Chase or not, the Action HUD's Turn group gives whoever's aboard a vehicle (MMuton's vehicle sheet)
+what their seat allows. **At the wheel:** fire the NOS, ram the target, drop a spike strip, seal or
+open a Security Upgrade's locks. **A seat with a gun mounted on it:** that gun, with the rider's own
+Skill. **A suit's pilot:** the weapons built into its installed cyberware. Ramming and spike-strip
+damage are rolled from a button on the card and applied from Cyberpunk RED's damage card.
+
 ### The chase map
 
 *Neon Combat: Chase Highway (new scene)* (GM; `api.chaseMap.create()`) makes a scene of an elevated

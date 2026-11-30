@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.73.0
+
+- **Fixed: the Sight range haze stayed over a scope's view.** Through a scope the clear part is a
+  cone plus a small circle round the viewer's feet. They were cut out of the haze as two shapes,
+  they overlap, and overlapping cuts cancel: the haze lay over the whole cone. The clear part is
+  now cut as one outline.
+- **Aboard a vehicle, the Action HUD gives your seat's actions, chase or not** (Turn group).
+  - **At the wheel:** *Fire the NOS* (an extra Move Action; a tank is spent and counted, once a
+    day each), *Ram the target* (6d6 to each side from a Roll damage button, soaked by armor; a
+    Combat Plow spares the rammer and hits for 8d6 when the NOS fired this Round), *Drop a spike
+    strip* (DV17 for whoever's tailing, or 4d6 from the card), and *Seal / Open the locks* of a
+    Security Upgrade, with its bypass DV by grade (15, 17 or 21).
+  - **A seat with a gun on it** fires it with the rider's own Skill: Attack, Autofire, Suppressive
+    Fire, Damage. With Neon Hub 1.31.0 an Onboard Machine Gun and a Rocket Pod are such guns, on
+    the driver's seat.
+  - **A suit's pilot** (an ACPA on the vehicle sheet) gets the weapons built into its installed
+    cyberware the same way.
+  - Everyone aboard gets a button to open the vehicle's sheet.
+  - Selecting a vehicle's token gives the HUD of its driver (or the first of yours aboard), as it
+    already did in a chase.
+
 ## 1.72.1
 
 - **Fixed: the map could still go black at 50 m after 1.72.0.** A token that carried the old range

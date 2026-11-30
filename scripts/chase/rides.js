@@ -1,0 +1,246 @@
+import { MODULE_ID, LANG } from "../constants.js";
+import { CPR } from "../cpr.js";
+import { Cards } from "../combat/cards.js";
+import { Hack } from "../hack/hack.js";
+import { isVehicle, VAS } from "../cover/data.js";
+import { L, esc } from "../util.js";
+import * as Rules from "./rules.js";
+import { Chase, NOS_FLAG } from "./chase.js";
+
+const ICON = "icons/svg/wing.svg";
+/** Vehicle actor flag (under the module scope): its Security Upgrade's locks are sealed. */
+export const LOCK_FLAG = "locked";
+
+/** What an upgrade's name says a Security Upgrade's bypass DV is: Simple 15, Complex 17, Advanced 21. */
+export function securityDv(names = []) {
+  const n = names.map((x) => String(x ?? "")).find((x) => /^security (upgrade|system)/i.test(x));
+  if (!n) return null;
+  return /advanced/i.test(n) ? 21 : /complex/i.test(n) ? 17 : 15;
+}
+
+/** The upgrades by name on a vehicle that are things its driver uses: { nos, plow, strips, security }. */
+export function driverKit(names = []) {
+  const count = (re) => names.filter((n) => re.test(String(n ?? ""))).length;
+  return { nos: count(/^nos\b|nitro/i), plow: count(/^combat plow/i) > 0, strips: count(/^deployable spike strip/i), security: securityDv(names) };
+}
+
+/** Ramming outside a chase (Core Rules Ch.11): 6d6 to both, and 2d6 more off a Combat Plow when the NOS fired this Round. */
+export const ramFormula = ({ plow = false, nos = false } = {}) => (plow && nos ? "8d6" : "6d6");
+export const SPIKE = { dv: 17, damage: "4d6" };
+
+/**
+ * Aboard a vehicle, in a chase or not: what the seat you're in lets you do, on the Action HUD.
+ * The wheel fires the NOS, rams, drops spike strips and works the locks; a seat with a gun on it
+ * fires it; a suit's pilot fires the weapons built into its cyberware. (In a chase the chase's own
+ * Positioning, Maneuvers, help, seats and leaps are added by scripts/chase/chase.js.)
+ */
+export const Rides = {
+  /** The vehicles on the scene someone is aboard: [{ token, vehicle, seat, driving }]. */
+  aboard(actor) {
+    if (!actor) return [];
+    const out = [];
+    for (const token of globalThis.canvas?.tokens?.placeables ?? []) {
+      const vehicle = token?.actor;
+      if (!vehicle || vehicle === actor || !(isVehicle(vehicle) || Array.isArray(vehicle.flags?.[VAS]?.positions))) continue;
+      const seat = Chase.seatOf(vehicle, actor);
+      if (seat) out.push({ token, vehicle, seat, driving: Hack.driver(vehicle) === actor });
+    }
+    return out;
+  },
+
+  /** Who a user acts for when they pick a vehicle's token outside a chase: its driver if theirs, else the first of theirs aboard. */
+  rider(token) {
+    const vehicle = token?.actor;
+    if (!vehicle || !(isVehicle(vehicle) || Array.isArray(vehicle.flags?.[VAS]?.positions))) return null;
+    const mine = Hack.occupants(vehicle).filter((a) => a.isOwner);
+    const driver = Hack.driver(vehicle);
+    return (driver?.isOwner ? driver : null) ?? mine[0] ?? null;
+  },
+
+  _inChase(token) {
+    const chase = Chase.on ? Chase.of() : null;
+    return !!chase && !chase.ended && !!chase.vehicles?.[token.id] && !chase.vehicles[token.id].out;
+  },
+
+  _names(vehicle) {
+    return [...(vehicle?.items ?? [])].filter((i) => i.type === "itemUpgrade" && (i.flags?.[VAS]?.mounted ?? true)).map((i) => i.name);
+  },
+
+  /** The guns on a seat: mounted on it, and for whoever controls a suit, the weapons in its installed cyberware. */
+  guns(ride, actor) {
+    const items = [...(ride.vehicle.items ?? [])];
+    const mounted = items.filter((i) => i.type === "weapon" && i.flags?.[VAS]?.mountedPosition === ride.seat.id);
+    const built = ride.driving && !ride.vehicle.flags?.["cpr-neon-hub"]?.vehicle2070
+      ? items.filter((i) => i.type === "cyberware" && i.system?.isWeapon && (i.system?.isInstalled || i.flags?.[VAS]?.installed))
+      : [];
+    return [...mounted, ...built];
+  },
+
+  _fail(key, data) {
+    ui.notifications?.warn(L(`${LANG}.Ride.Error.${key}`, data));
+    return null;
+  },
+
+  card(actor, { title, lines = [], tone = "cyan", buttons = [], img = ICON }) {
+    return Cards.post({ actor, kicker: L(`${LANG}.Ride.Kicker`), title, img, tone, body: lines.filter(Boolean).map((l) => `<p>${l}</p>`).join(""), buttons, flags: { ride: true } });
+  },
+
+  /** NOS tanks: { tanks, left } (null tanks: the vehicle lists none to count). */
+  tanks(vehicle) {
+    const tanks = Chase.tanks(vehicle);
+    return { tanks, left: tanks === null ? null : Rules.nosLeft(tanks, vehicle.flags?.[MODULE_ID]?.[NOS_FLAG], Chase._now()) };
+  },
+
+  /** The Action HUD's entries for someone aboard. */
+  entries(actor) {
+    const out = [];
+    for (const ride of this.aboard(actor)) {
+      const chasing = this._inChase(ride.token);
+      const id = ride.token.id;
+      // The chase lists a seat's mounted guns itself.
+      for (const gun of this.guns(ride, actor).filter((g) => !(chasing && g.type === "weapon"))) {
+        const modes = gun.system?.fireModes ?? {};
+        const b = (mode, label, icon) => ({ key: `ride:fire:${id}:${gun.id}:${mode}`, label: L(`${LANG}.Hud.${label}`), icon });
+        out.push({
+          key: `ride:gun:${gun.id}`, label: gun.name, sub: L(`${LANG}.Chase.Hud.Mounted`, { vehicle: ride.token.name }), img: gun.img,
+          buttons: [b("attack", "Attack", "fa-solid fa-crosshairs"), ...(Number(modes.autoFire) > 0 ? [b("autofire", "Autofire", "fa-solid fa-burst")] : []), ...(modes.suppressiveFire ? [b("suppressive", "Suppressive", "fa-solid fa-wind")] : []), b("damage", "Damage", "fa-solid fa-droplet")]
+        });
+      }
+      if (ride.driving) {
+        const kit = driverKit(this._names(ride.vehicle));
+        const buttons = [];
+        if (kit.nos && !chasing) {
+          const t = this.tanks(ride.vehicle);
+          buttons.push({ key: `ride:nos:${id}`, label: L(`${LANG}.Ride.Hud.Nos`, { left: t.left ?? kit.nos, tanks: t.tanks ?? kit.nos }), icon: "fa-solid fa-fire-flame-simple", off: t.left === 0 });
+        }
+        if (!chasing) buttons.push({ key: `ride:ram:${id}`, label: L(`${LANG}.Ride.Hud.${kit.plow ? "RamPlow" : "Ram"}`), icon: "fa-solid fa-car-burst" });
+        if (kit.strips) buttons.push({ key: `ride:strip:${id}`, label: L(`${LANG}.Ride.Hud.Strip`, { dv: SPIKE.dv }), icon: "fa-solid fa-road-spikes" });
+        if (kit.security) buttons.push({ key: `ride:lock:${id}`, label: L(`${LANG}.Ride.Hud.${ride.vehicle.flags?.[MODULE_ID]?.[LOCK_FLAG] ? "Unlock" : "Lock"}`), icon: ride.vehicle.flags?.[MODULE_ID]?.[LOCK_FLAG] ? "fa-solid fa-lock-open" : "fa-solid fa-lock" });
+        if (buttons.length) out.push({ key: "ride:wheel", label: L(`${LANG}.Ride.Hud.Wheel`), sub: ride.token.name, icon: "fa-solid fa-car-side", buttons });
+      }
+      out.push({ key: `ride:sheet:${id}`, run: `ride:sheet:${id}`, label: L(`${LANG}.Ride.Hud.Sheet`, { vehicle: ride.token.name }), sub: ride.seat.name ?? "", icon: "fa-solid fa-id-card" });
+    }
+    return out;
+  },
+
+  _ride(actor, id, { driver = false } = {}) {
+    const ride = this.aboard(actor).find((r) => r.token.id === id);
+    if (!actor?.isOwner) return this._fail("NotYours");
+    if (!ride) return this._fail("NotAboard");
+    if (driver && !ride.driving) return this._fail("NotDriver", { name: ride.token.name });
+    return ride;
+  },
+
+  /** Fire a gun on your seat (or built into the suit you pilot) with your own Skill. */
+  async fire(actor, id, itemId, mode = "attack", { event = null } = {}) {
+    const ride = this._ride(actor, id);
+    const item = ride ? this.guns(ride, actor).find((i) => i.id === itemId) : null;
+    if (!ride) return null;
+    if (!item || typeof item.createRoll !== "function") return this._fail("NotYourGun");
+    const { Run } = await import("../hud/run.js");
+    const kind = ["attack", "autofire", "suppressive", "damage"].includes(mode) ? mode : "attack";
+    return Run.roll(actor, item, () => (kind === "damage" ? item.createRoll("damage", actor, { damageType: "attack" }) : item.createRoll(kind, actor)), { event, token: ride.token });
+  },
+
+  /** Fire the NOS (an Action): an extra Move Action this Turn, and a tank is spent. */
+  async nos(actor, id) {
+    const ride = this._ride(actor, id, { driver: true });
+    if (!ride) return null;
+    const t = this.tanks(ride.vehicle);
+    if (t.left === 0) return this._fail("NosEmpty", { name: ride.token.name });
+    if (t.tanks) {
+      if (!ride.vehicle.isOwner) return this._fail("NotYours");
+      const spent = ride.vehicle.flags?.[MODULE_ID]?.[NOS_FLAG] ?? null;
+      const full = t.left >= t.tanks;
+      await ride.vehicle.update({ [`flags.${MODULE_ID}.${NOS_FLAG}`]: { used: full ? 1 : (Number(spent?.used) || 0) + 1, at: full ? Chase._now() : (spent?.at ?? Chase._now()), round: game.combat?.round ?? null, combat: game.combat?.id ?? null } });
+    }
+    await this.card(actor, {
+      title: L(`${LANG}.Ride.Card.Nos`, { name: esc(ride.token.name) }),
+      lines: [L(`${LANG}.Ride.Card.NosText`, { move: CPR.stat(ride.vehicle, "move") }), t.tanks ? L(`${LANG}.Ride.Card.NosLeft`, { left: Math.max(0, t.left - 1), tanks: t.tanks }) : null],
+      img: ride.token.document?.texture?.src ?? ICON
+    });
+    return true;
+  },
+
+  /** Did this vehicle's NOS fire this Round of this encounter? */
+  _nosNow(vehicle) {
+    const f = vehicle.flags?.[MODULE_ID]?.[NOS_FLAG];
+    return !!game.combat && f?.combat === game.combat.id && f?.round === game.combat.round;
+  },
+
+  /** Ram what's targeted: the damage is the driver's to roll, from the card, for both sides (a Combat Plow spares their own). */
+  async ram(actor, id) {
+    const ride = this._ride(actor, id, { driver: true });
+    if (!ride) return null;
+    const kit = driverKit(this._names(ride.vehicle));
+    const targets = [...(game.user?.targets ?? [])].filter((t) => t.id !== id);
+    const formula = ramFormula({ plow: kit.plow, nos: this._nosNow(ride.vehicle) });
+    const hit = [...targets.map((t) => t.id), ...(kit.plow ? [] : [id])];
+    await this.card(actor, {
+      title: L(`${LANG}.Ride.Card.Ram`, { name: esc(ride.token.name), target: esc(targets.map((t) => t.name).join(", ") || L(`${LANG}.Ride.Card.Something`)) }),
+      lines: [L(`${LANG}.Ride.Card.RamText`, { formula }), L(`${LANG}.Ride.Card.${kit.plow ? "RamPlow" : "RamBoth"}`), L(`${LANG}.Ride.Card.Whiplash`)],
+      tone: "red", img: ride.token.document?.texture?.src ?? ICON,
+      buttons: [this._damageButton(L(`${LANG}.Ride.Card.RamName`), formula, hit)]
+    });
+    return { formula, targets: hit };
+  },
+
+  /** Drop a Deployable Spike Strip (an Action): whoever's tailing rolls to steer round it, or takes it in a weak point. */
+  async strip(actor, id) {
+    const ride = this._ride(actor, id, { driver: true });
+    if (!ride) return null;
+    const targets = [...(game.user?.targets ?? [])].filter((t) => t.id !== id).map((t) => t.id);
+    await this.card(actor, {
+      title: L(`${LANG}.Ride.Card.Strip`, { name: esc(ride.token.name) }),
+      lines: [L(`${LANG}.Ride.Card.StripText`, { dv: SPIKE.dv, formula: SPIKE.damage }), L(`${LANG}.Ride.Card.StripRefill`)],
+      tone: "yellow", img: ride.token.document?.texture?.src ?? ICON,
+      buttons: [this._damageButton(L(`${LANG}.Ride.Card.StripName`), SPIKE.damage, targets)]
+    });
+    return true;
+  },
+
+  /** Seal or open a Security Upgrade's locks. */
+  async lock(actor, id) {
+    const ride = this._ride(actor, id, { driver: true });
+    if (!ride) return null;
+    const dv = driverKit(this._names(ride.vehicle)).security;
+    if (!dv) return this._fail("NoSecurity", { name: ride.token.name });
+    if (!ride.vehicle.isOwner) return this._fail("NotYours");
+    const on = !ride.vehicle.flags?.[MODULE_ID]?.[LOCK_FLAG];
+    await ride.vehicle.update({ [`flags.${MODULE_ID}.${LOCK_FLAG}`]: on });
+    await this.card(actor, { title: L(`${LANG}.Ride.Card.${on ? "Locked" : "Unlocked"}`, { name: esc(ride.token.name) }), lines: [on ? L(`${LANG}.Ride.Card.LockText`, { dv }) : null], img: ride.token.document?.texture?.src ?? ICON });
+    return on;
+  },
+
+  _damageButton(title, formula, tokenIds) {
+    return { action: "ride-damage", label: L(`${LANG}.Hack.Card.DamageButton`, { formula }), icon: "fa-solid fa-dice-d6", owner: true, data: { title, formula, targets: tokenIds.filter(Boolean).join(",") } };
+  },
+
+  /** A card's Roll damage: Cyberpunk RED's damage card, armor and all, with an Apply button per token. */
+  async click(message, btn, event, actor) {
+    if (btn.dataset.ncmAction !== "ride-damage" || !actor) return null;
+    const ids = String(btn.dataset.targets ?? "").split(",").filter(Boolean);
+    const tokens = (globalThis.canvas?.tokens?.placeables ?? []).filter((t) => ids.includes(t.id));
+    return CPR.damageCard(actor, { title: btn.dataset.title, formula: btn.dataset.formula, targets: tokens, net: false });
+  },
+
+  /** Run an Action HUD entry: "ride:<what>:<vehicle token id>[:<item id>[:<mode>]]". */
+  run(actor, [what, id, arg, mode], ctx = {}) {
+    switch (what) {
+      case "fire":
+        return this.fire(actor, id, arg, mode || "attack", ctx);
+      case "nos":
+        return this.nos(actor, id);
+      case "ram":
+        return this.ram(actor, id);
+      case "strip":
+        return this.strip(actor, id);
+      case "lock":
+        return this.lock(actor, id);
+      case "sheet":
+        return this.aboard(actor).find((r) => r.token.id === id)?.vehicle?.sheet?.render?.(true) ?? null;
+      default:
+        return null;
+    }
+  }
+};
