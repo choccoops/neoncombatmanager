@@ -794,41 +794,41 @@ test("a player drives only what's theirs, and the GM's cards' buttons are the GM
 
 test("on the scene: the tokens stand where the chase says, and the GM drags one to move it", async () => {
   const { bike, car, combat } = await pursuit();
-  // A map 64 squares long, 100 px a square; the tokens anywhere on it.
+  // A road 64 squares long running up the map, 100 px a square; the tokens anywhere on it.
   const moved = [];
-  canvas.dimensions = { size: 100, sceneWidth: 6400, sceneHeight: 1800, sceneX: 0, sceneY: 0 };
+  canvas.dimensions = { size: 100, sceneWidth: 1800, sceneHeight: 6400, sceneX: 0, sceneY: 0 };
   canvas.scene.updateEmbeddedDocuments = async (type, updates, options) => {
     moved.push({ updates, options });
-    for (const u of updates) Object.assign(tokens.find((t) => t.id === u._id).document, { x: u.x });
+    for (const u of updates) Object.assign(tokens.find((t) => t.id === u._id).document, { y: u.y });
   };
-  Object.assign(bike.token.document, { id: bike.token.id, x: 3000, y: 400, width: 1 });
-  Object.assign(car.token.document, { id: car.token.id, x: 900, y: 900, width: 2 });
+  Object.assign(bike.token.document, { id: bike.token.id, x: 400, y: 3000, height: 1 });
+  Object.assign(car.token.document, { id: car.token.id, x: 900, y: 900, height: 2 });
   assert.equal(await ChaseScene.layout(combat), 2);
-  // The car is last: at the margin. The bike is 3 squares ahead: 15 map squares on.
-  assert.deepEqual([car.token.document.x, bike.token.document.x], [200, 1700]);
+  // The car is last: its tail at the margin, 2 squares up from the bottom. The bike is 3 squares ahead: 15 map squares further up.
+  assert.deepEqual([car.token.document.y, bike.token.document.y], [6000, 4600]);
   assert.equal(moved[0].options.ncmChase, true);
-  assert.equal(car.token.document.y, 900, "its lane is left alone");
+  assert.equal(car.token.document.x, 900, "its lane is left alone");
   assert.equal(await ChaseScene.layout(combat), 0, "already there");
 
   // The chase moves: the tokens follow.
   await Chase.shift(car.token.id, 2, combat);
-  assert.deepEqual([car.token.document.x, bike.token.document.x], [200, 700]);
+  assert.deepEqual([car.token.document.y, bike.token.document.y], [6000, 5600]);
 
-  // The GM drags the bike four map squares further on: that's about a chase square, and it snaps to it.
-  bike.token.document.x = 1150;
-  await ChaseScene.onTokenMoved(bike.token.document, { x: 1150 }, {});
+  // The GM drags the bike four and a half map squares further up: that's about a chase square, and it snaps to it.
+  bike.token.document.y = 5150;
+  await ChaseScene.onTokenMoved(bike.token.document, { y: 5150 }, {});
   assert.equal(square(combat, bike.token), 4);
-  assert.equal(bike.token.document.x, 1200);
-  // Our own slide isn't read back as a drag, and a move up or down the road is free.
-  assert.equal(await ChaseScene.onTokenMoved(bike.token.document, { x: 2000 }, { ncmChase: true }), null);
-  assert.equal(await ChaseScene.onTokenMoved(bike.token.document, { y: 100 }, {}), null);
+  assert.equal(bike.token.document.y, 5100);
+  // Our own slide isn't read back as a drag, and a move across the road is free.
+  assert.equal(await ChaseScene.onTokenMoved(bike.token.document, { y: 2000 }, { ncmChase: true }), null);
+  assert.equal(await ChaseScene.onTokenMoved(bike.token.document, { x: 100 }, {}), null);
   asGM(false);
-  assert.equal(await ChaseScene.onTokenMoved(bike.token.document, { x: 2000 }, {}), null, "a player's drag doesn't move the chase");
+  assert.equal(await ChaseScene.onTokenMoved(bike.token.document, { y: 2000 }, {}), null, "a player's drag doesn't move the chase");
   asGM(true);
 
-  // A chase started with no squares given reads them off the road.
-  Object.assign(bike.token.document, { x: 2700 });
-  Object.assign(car.token.document, { x: 200 });
+  // A chase started with no squares given reads them off the road: further up the map is further ahead.
+  Object.assign(bike.token.document, { y: 3600 });
+  Object.assign(car.token.document, { y: 6000 });
   assert.deepEqual(ChaseScene.squaresFor([bike.token, car.token]), { [bike.token.id]: 5, [car.token.id]: 0 });
   delete canvas.dimensions;
   delete canvas.scene.updateEmbeddedDocuments;
@@ -907,11 +907,11 @@ test("drawn on the map: range bands from whoever's Turn it is, each vehicle's Ro
   globalThis.PIXI = { Container: Node, Graphics: Node, Text: Node };
   canvas.ready = true;
   canvas.interface = new Node();
-  canvas.dimensions = { size: 100, sceneWidth: 6400, sceneHeight: 1800, sceneX: 0, sceneY: 0 };
+  canvas.dimensions = { size: 100, sceneWidth: 1800, sceneHeight: 6400, sceneX: 0, sceneY: 0 };
   Object.assign(bike.token, { w: 100, h: 100 });
   Object.assign(car.token, { w: 200, h: 200 });
-  Object.assign(bike.token.document, { id: bike.token.id, x: 1700, y: 400 });
-  Object.assign(car.token.document, { id: car.token.id, x: 200, y: 900 });
+  Object.assign(bike.token.document, { id: bike.token.id, x: 400, y: 4600, height: 1 });
+  Object.assign(car.token.document, { id: car.token.id, x: 200, y: 6000, height: 2 });
   const cb = [...combat.combatants.values()].find((c) => (c.actor ?? game.actors.get(c.actorId)) === lattice);
   cb.actor ??= lattice;
   combat.turn = combat.turns.indexOf(cb);
@@ -921,7 +921,7 @@ test("drawn on the map: range bands from whoever's Turn it is, each vehicle's Ro
   const texts = made.filter((n) => typeof n.args[0] === "string").map((n) => n.args[0]);
   assert.ok(texts.includes("▶ Lattice · Passenger Seat"), "the Turn tag, over her vehicle");
   assert.ok(texts.includes("13–25 m"), "the bike's band, measured from the car");
-  assert.ok(texts.includes("▼"), "the car's own band");
+  assert.ok(texts.includes("▶ here"), "the car's own band");
   assert.ok(texts.some((t) => /NOS 1\/1/.test(t)), "the car's tanks under it");
   assert.ok(made.some((n) => n.rect && n.rect[0] === 194), "a frame round the vehicle whose Turn it is");
   assert.equal(Chase.rideLabel(lattice, combat), "MaiMai · Passenger Seat");

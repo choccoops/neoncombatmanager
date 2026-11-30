@@ -29,11 +29,14 @@ test("the picture is the size the scene says, and its left and right edges meet"
   assert.deepEqual([b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff], [CHASE_MAP.width, CHASE_MAP.height]);
 });
 
-test("Tile Scroll's flags: the road runs past toward the left, so the vehicles drive right", () => {
-  assert.deepEqual(scrollFlags(SPEEDS.chase), { enableScroll: true, scrollSpeed: 5, scrollDirection: 0, repeatx: 1, repeaty: 1, enableRotate: false });
+test("Tile Scroll's flags: the road slides down the map, so the vehicles drive up it, and calmly", () => {
+  assert.deepEqual(scrollFlags(SPEEDS.chase), { enableScroll: true, scrollSpeed: 0.6, scrollDirection: 270, repeatx: 1, repeaty: 1, enableRotate: false });
   assert.equal(scrollFlags(0).enableScroll, false, "stopped");
   assert.equal(scrollFlags(-3).scrollSpeed, 0);
-  assert.equal(sceneData({ speed: SPEEDS.cruising }).tiles[0].flags[TILE_SCROLL].scrollSpeed, 2);
+  assert.equal(sceneData({ speed: SPEEDS.cruising }).tiles[0].flags[TILE_SCROLL].scrollSpeed, 0.3);
+  // The map's length takes more than 8 seconds to go by at chase speed, and never under 5.
+  assert.ok(10 / SPEEDS.chase > 8 && 10 / SPEEDS.flatOut > 5);
+  assert.ok(CHASE_MAP.height > CHASE_MAP.width, "the road runs up the map, like the tokens");
 });
 
 test("the GM makes the scene and changes the road's speed; a player can't", async () => {
@@ -79,7 +82,7 @@ test("theater of the mind: twelve backdrops with no grid, in a folder of their o
   const dir = path.join(root, "packs/_source/maps");
   const all = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(path.join(dir, f), "utf8")));
   const folders = all.filter((d) => d._key.startsWith("!folders!"));
-  assert.deepEqual(folders.map((f) => [f.name, f.type]).sort(), [["Theater of the Mind", "Scene"], ["Vehicles & Chases", "Scene"]]);
+  assert.deepEqual(folders.map((f) => [f.name, f.type]).sort(), [["Test Ranges", "Scene"], ["Theater of the Mind", "Scene"], ["Vehicles & Chases", "Scene"]]);
   const tom = folders.find((f) => f.name === "Theater of the Mind");
   const scenes = all.filter((d) => d.flags?.[M]?.backdrop);
   assert.deepEqual(scenes.map((d) => d.name).sort(), ["Back Street", "Badlands Roadside", "Combat Zone", "Corporate Lobby", "Dive Bar", "Dockside Warehouse", "Megabuilding Floor", "NCART Station", "Night Market", "Nightclub", "Ripperdoc Clinic", "Rooftop"]);
@@ -126,4 +129,29 @@ test("the Action HUD offers a gun that comes apart its Assemble or Break down, t
   assert.ok(!catalog(actor).weapons.some((e) => String(e.run ?? "").startsWith("modular:")));
   if (had) game.modules.set("cpr-neon-hub", had);
   asGM(false);
+});
+
+test("the Badlands test range: 768 m of road end to end, token vision on, the range marked up the side", () => {
+  const dir = path.join(root, "packs/_source/maps");
+  const all = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(path.join(dir, f), "utf8")));
+  const d = all.find((x) => x.flags?.[M]?.map === "badlands-range");
+  assert.ok(d && d.folder === all.find((x) => x.name === "Test Ranges")._id);
+  const metres = (px) => (px / d.grid.size) * d.grid.distance;
+  assert.deepEqual([metres(d.width), metres(d.height)], [72, 768]);
+  assert.deepEqual([d.grid.type, d.grid.distance, d.tokenVision, d.environment.globalLight.enabled, d.fog.exploration], [1, 2, true, true, false]);
+  // The same picture three times, end to end, covering the scene.
+  assert.equal(d.tiles.length, 3);
+  assert.deepEqual(d.tiles.map((t) => t.y), [0, 8192, 16384]);
+  assert.equal(d.tiles.reduce((n, t) => n + t.height, 0), d.height);
+  assert.ok(d.tiles.every((t) => t.width === d.width && existsSync(path.join(root, t.texture.src.replace(`modules/${M}/`, "")))));
+  assert.ok(d.tiles.every((t) => !t.flags["tile-scroll"]), "this road stands still");
+  // A line and a label for the firing line and each range from it, the 700 m one still on the map.
+  const labels = d.drawings.filter((x) => x.text).map((x) => x.text);
+  assert.deepEqual(labels, ["FIRING LINE", "25 m", "50 m", "100 m", "150 m", "200 m", "300 m", "400 m", "500 m", "600 m", "700 m"]);
+  const lines = d.drawings.filter((x) => !x.text);
+  const from = lines[0].y + 3;
+  assert.deepEqual(lines.map((l) => Math.round(metres(from - (l.y + 3)))), [0, 25, 50, 100, 150, 200, 300, 400, 500, 600, 700]);
+  assert.ok(lines.every((l) => l.y > 0 && l.y < d.height));
+  for (const x of d.drawings) assert.equal(x._key, `!scenes.drawings!${d._id}.${x._id}`);
+  assert.ok(existsSync(path.join(root, d.thumb.replace(`modules/${M}/`, ""))));
 });

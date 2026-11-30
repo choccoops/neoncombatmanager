@@ -617,15 +617,15 @@ Quickhacks are the Programs Neon At Home's compendium ships, slotted in the deck
 ### Chases
 
 A chase between vehicles (2070 Core Rules ch.11, Hot Pursuit) is played on the scene, with the
-vehicles' own tokens. Put them on the road, pursuers behind (to the left), five map squares back
+vehicles' own tokens. Put them on the road nose up, pursuers behind (lower on the map), five map squares back
 for every range band of head start; select them and start from the token controls (the car), with
 `/chase`, or with `api.chase.start()`.
 
 - **Everyone aboard is in the fight.** Whoever sits in the vehicles' seats (MMuton's vehicle
   sheet) joins the Initiative order and rolls, whether or not they have a token on the scene.
 - **The tokens keep the distances**: a band of five map squares for every chase square. They slide
-  when the chase moves, and the last vehicle always stands at the back of the map. The GM drags a
-  vehicle along the road to move it a square; lanes are free.
+  when the chase moves, and the last vehicle always stands near the bottom of the map. The GM drags
+  a vehicle up or down the road to move it a square; lanes (left and right) are free.
 - **On someone's Turn** their vehicle is framed and tagged with their name and seat, the range
   bands are marked along the road from it, and the carousel shows their vehicle and seat.
 - **Actions by seat** (Action HUD, Turn group): the wheel gets *Positioning* and *Chase Maneuver*
@@ -650,7 +650,7 @@ for every range band of head start; select them and start from the token control
 *Neon Combat: Chase Highway (new scene)* (GM; `api.chaseMap.create()`) makes a scene of an elevated
 Night City highway whose road runs past under the tokens, using theripper93's
 [Tile Scroll](https://github.com/theripper93/tile-scroll) (optional: without it the road stands
-still). Vehicles face the right of the map. *Chase Highway: road speed* (`api.chaseMap.speed(...)`)
+still). The road runs up the map, the way vehicle tokens are drawn. *Chase Highway: road speed* (`api.chaseMap.speed(...)`)
 sets how fast it runs: stopped, cruising, chase or flat out.
 
 The same highway is in the **Neon Combat Manager: Maps** compendium, ready to import: once with
@@ -660,6 +660,9 @@ It also holds twelve **theater of the mind** backdrops (a back street, a dive ba
 lobby, a megabuilding floor, the Combat Zone, a Badlands roadside, a ripperdoc clinic, a dockside
 warehouse, a night market, a rooftop, a nightclub and an NCART station): a picture, no grid, for a
 scene nobody planned.
+
+Under *Test Ranges* there is a **Badlands long range**: 768 m of straight desert road in daylight
+with the range marked every so often, for trying scopes and how far tokens see.
 
 Automated Animations isn't involved: it plays on a weapon's attack roll, and a quickhack isn't one,
 so the module draws every beat itself with Sequencer, timed from JB2A's clips (all of them in the

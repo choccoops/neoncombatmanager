@@ -9,9 +9,10 @@ const INK = { line: 0x05d9e8, turn: 0xf3e600, warn: 0xff2a6d, dim: 0x9aa4b2 };
 /**
  * The chase, on the map. There is no window: the vehicles' own tokens are the chase.
  *
+ * - The road runs up the map, the way vehicle tokens are drawn (nose up): forward is toward the top.
  * - The GM's client keeps every vehicle a band of map squares ahead of the one a chase square
- *   behind it (Rules.columns), and slides the tokens when the chase moves. Up and down the road is
- *   free: a lane is the GM's and the drivers' to pick.
+ *   behind it (Rules.columns), and slides the tokens when the chase moves. Left and right is free:
+ *   a lane is the GM's and the drivers' to pick.
  * - The GM drags a vehicle forward or back along the road to set its square.
  * - Every client draws what the map can't say by itself: the range bands, measured from the
  *   vehicle whose Turn it is; under each vehicle, where it stands this Round; and over the vehicle
@@ -34,28 +35,40 @@ export const ChaseScene = {
 
   redraw() {},
 
-  /** The map's width in squares, and the squares the biggest vehicle takes. */
+  /** The map's length in squares (bottom to top), and the squares the longest vehicle takes. */
   _fit(tokens = []) {
     const d = globalThis.canvas?.dimensions ?? {};
     const size = Number(d.size) || Number(globalThis.canvas?.grid?.size) || 100;
-    const width = Math.floor((Number(d.sceneWidth ?? d.width) || 0) / size);
-    const room = Math.max(1, ...tokens.map((t) => Math.ceil(Number(t?.document?.width ?? 1) || 1)));
-    return { size, width, room, left: Number(d.sceneX) || 0 };
+    const height = Number(d.sceneHeight ?? d.height) || 0;
+    const top = Number(d.sceneY) || 0;
+    const room = Math.max(1, ...tokens.map((t) => Math.ceil(Number(t?.document?.height ?? 1) || 1)));
+    // `width` is what Rules.columns calls the length of the road it has to fit the chase on.
+    return { size, width: Math.floor(height / size), room, left: Number(d.sceneX) || 0, top, bottom: top + height, across: Number(d.sceneWidth ?? d.width) || 0 };
   },
 
   _tokens(chase) {
     return Rules.active(chase).map(([id]) => this.chase.token(id)).filter((t) => t?.document);
   },
 
-  /** A token's column on the map, in squares. */
+  /** How long a token is, in squares. */
+  _long(doc) {
+    return Math.max(1, Number(doc?.height) || 1);
+  },
+
+  /** How far up the road a token's tail is from the bottom of the map, in squares. */
   _col(doc, fit) {
-    return ((Number(doc?.x) || 0) - fit.left) / fit.size;
+    return (fit.bottom - (Number(doc?.y) || 0)) / fit.size - this._long(doc);
+  },
+
+  /** Where a token's top edge goes to stand that far up the road. */
+  _y(doc, col, fit) {
+    return Math.round(fit.bottom - (col + this._long(doc)) * fit.size);
   },
 
   /** The squares a chase starts with, from where the tokens stand along the road. */
   squaresFor(tokens) {
     const fit = this._fit(tokens);
-    const placed = tokens.filter((t) => Number.isFinite(Number(t?.document?.x)));
+    const placed = tokens.filter((t) => Number.isFinite(Number(t?.document?.y)));
     return Rules.squaresFrom(Object.fromEntries(placed.map((t) => [t.id, this._col(t.document, fit)])));
   },
 
@@ -69,15 +82,15 @@ export const ChaseScene = {
     if (!fit.width) return 0;
     const { cols } = Rules.columns(chase, fit);
     const updates = tokens
-      .map((t) => ({ _id: t.id, x: Math.round(fit.left + cols[t.id] * fit.size) }))
-      .filter((u) => Math.abs(u.x - (Number(this.chase.token(u._id)?.document?.x) || 0)) > 1);
+      .map((t) => ({ _id: t.id, y: this._y(t.document, cols[t.id], fit) }))
+      .filter((u) => Math.abs(u.y - (Number(this.chase.token(u._id)?.document?.y) || 0)) > 1);
     if (updates.length) await scene.updateEmbeddedDocuments("Token", updates, { ncmChase: true });
     return updates.length;
   },
 
   /** The GM dragged a vehicle along the road: that's its square now. */
   async onTokenMoved(doc, changed, options = {}) {
-    if (options?.ncmChase || !("x" in (changed ?? {})) || !Compat.isActiveGM) return null;
+    if (options?.ncmChase || !("y" in (changed ?? {})) || !Compat.isActiveGM) return null;
     const combat = game.combat;
     const chase = this.chase?.of(combat);
     const v = chase?.vehicles?.[doc.id];
@@ -132,27 +145,27 @@ export const ChaseScene = {
       layer.eventMode = "none";
       parent[LAYER] = layer;
       const fit = this._fit(tokens);
-      const d = canvas.dimensions;
-      const top = Number(d.sceneY) || 0;
-      const height = Number(d.sceneHeight ?? d.height) || 0;
       const turn = this.chase.turn();
       const focus = chase.vehicles[turn?.info?.id] ? turn.info.id : tokens.find((t) => t.controlled)?.id ?? null;
       const { band, cols, back } = Rules.columns(chase, fit);
 
-      // The range bands, as the vehicle in focus measures them.
+      // The range bands across the road, as the vehicle in focus measures them.
       if (focus && cols[focus] !== undefined) {
         const g = layer.addChild(new PIXI.Graphics());
         const mine = chase.vehicles[focus].square;
         const first = back - 1;
         const last = Math.max(...Rules.active(chase).map(([, v]) => v.square)) + 1;
         for (let sq = first; sq <= last; sq++) {
-          const x = fit.left + (Rules.MARGIN + (sq - back) * band) * fit.size;
-          g.lineStyle(2, INK.line, 0.22).moveTo(x - (band * fit.size) / 2 + fit.size / 2, top).lineTo(x - (band * fit.size) / 2 + fit.size / 2, top + height);
+          // The tail line of a vehicle in this square; the band's edge is half a band behind its middle.
+          const tail = fit.bottom - (Rules.MARGIN + (sq - back) * band) * fit.size;
+          const edge = tail + (band * fit.size) / 2 - fit.size / 2;
+          g.lineStyle(2, INK.line, 0.22).moveTo(fit.left, edge).lineTo(fit.left + fit.across, edge);
           const gap = Math.abs(sq - mine);
           const b = Rules.band(gap);
           const label = sq === mine ? L(`${LANG}.Chase.Scene.Here`) : b ? L(`${LANG}.Chase.Scene.Band`, { min: b.min, max: b.max }) : L(`${LANG}.Chase.Scene.Gone`);
           const t = layer.addChild(this._text(label, { size: Math.max(14, fit.size * 0.3), fill: sq === mine ? INK.turn : b ? INK.line : INK.warn }));
-          t.position.set(x + fit.size / 2, top + 6);
+          t.anchor.set(0, 0.5);
+          t.position.set(fit.left + 8, tail - fit.size / 2);
         }
       }
 
