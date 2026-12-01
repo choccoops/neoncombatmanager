@@ -385,15 +385,17 @@ export const Hack = {
   /**
    * A link ends on its own (Core Rules ch.10: "You stay connected until ejected, out of range, you
    * leave, or they die"): it's gone, with a card for the Netrunner, and for the table when the
-   * target knew they were in. Not an Eject: no lockout.
+   * target knew they were in. Out of range, or the cord out, is being booted some other way than
+   * your own Jack Out: an unsafe Jack Out, and no hacking them again for an hour (as an Eject).
    */
   async _drop(actor, me, l, { why, reach }) {
     HackFx.send("jackOut", { runner: me?.id, target: l.token.id, ghosted: !!l.link.ghost });
-    await this._write(actor, { [`${PATH}.links.-=${l.id}`]: null });
+    const unsafe = why !== "dead";
+    await this._write(actor, { [`${PATH}.links.-=${l.id}`]: null, ...(unsafe ? { [`${PATH}.lockouts.${l.id}`]: game.time.worldTime + Rules.LOCKOUT_SECONDS } : {}) });
     this._warned.delete(`${actor.id}:${l.id}`);
     await this.card(actor, {
       title: L(`${LANG}.Hack.Card.Dropped`, { name: esc(actor.name), target: esc(this._calledOf(l)) }),
-      lines: [L(`${LANG}.Hack.Card.Dropped${why === "dead" ? "Dead" : why === "cord" ? "Cord" : "Range"}`, { target: esc(this._calledOf(l)), distance: metres(reach?.distance), range: metres(reach?.range), over: metres(reach?.over) })],
+      lines: [L(`${LANG}.Hack.Card.Dropped${why === "dead" ? "Dead" : why === "cord" ? "Cord" : "Range"}`, { target: esc(this._calledOf(l)), distance: metres(reach?.distance), range: metres(reach?.range), over: metres(reach?.over) }), unsafe ? L(`${LANG}.Hack.Card.DroppedUnsafe`, { target: esc(this._calledOf(l)), minutes: Math.round(Rules.LOCKOUT_SECONDS / 60) }) : null],
       tone: "pink",
       secret: !l.link.aware || !!l.link.ghost
     });
