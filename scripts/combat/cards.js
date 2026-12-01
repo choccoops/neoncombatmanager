@@ -5,6 +5,7 @@ import { CPR } from "../cpr.js";
 import { Conditions } from "../conditions/engine.js";
 import { Registry } from "../conditions/registry.js";
 import { L, esc, pageLabel } from "../util.js";
+import { unnamed } from "../chase/occupants-data.js";
 
 /**
  * Chat cards: condition notices, Death Save prompts, hazard damage (fire, drowning, Critical
@@ -41,6 +42,12 @@ export const Cards = {
     });
     const data = { content, speaker: actor ? ChatMessage.getSpeaker({ actor }) : { alias: L(`${LANG}.Title`) }, flags: { [MODULE_ID]: { card: true, ...flags } } };
     if (whisper?.length) data.whisper = whisper;
+    // Someone aboard a vehicle, concealed: a card that reaches anyone who may not know them is their vehicle and seat's.
+    const mask = actor ? CPR.masker?.(actor) ?? null : null;
+    if (mask && (!whisper?.length || whisper.some((id) => mask.hide.includes(id)))) {
+      data.speaker = { alias: mask.alias };
+      data.content = unnamed(content, actor.name, mask.alias);
+    }
     return ChatMessage.create(data);
   },
 

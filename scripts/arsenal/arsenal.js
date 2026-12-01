@@ -806,7 +806,7 @@ export const Arsenal = {
     // A damage card for someone aboard a vehicle: the card's entry for the vehicle's token (and its Apply button) is theirs.
     if (p.tag.kind === "damage" && p.tag.occupants) {
       let content = String(message.content ?? "");
-      for (const [id, o] of Object.entries(p.tag.occupants)) if (o.world) content = retargetCard(content, id, { actorId: o.id, name: `${o.name} (${o.ride})` });
+      for (const [id, o] of Object.entries(p.tag.occupants)) if (o.world) content = retargetCard(content, id, { actorId: o.id, name: String(o.name).startsWith(o.ride) ? o.name : `${o.name} (${o.ride})` });
       if (content !== message.content) update.content = content;
     }
     message.updateSource(update);

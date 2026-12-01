@@ -8,8 +8,11 @@ import { Ladder } from "../roller/ladder.js";
 import { Humanity } from "../humanity/humanity.js";
 import { Conditions } from "../conditions/engine.js";
 import { Registry } from "../conditions/registry.js";
-import { L, esc, slug } from "../util.js";
+import { L, esc, slug, debounce } from "../util.js";
 import { squaresBetween } from "../arsenal/timing.js";
+import { Dv } from "../arsenal/dv.js";
+import { Far } from "../senses/far.js";
+import { Levels } from "../senses/levels.js";
 import { isVehicle, VAS } from "../cover/data.js";
 import { hasNewDash, isSuit, jackInBlock, LINK_DRIVE } from "../chase/newdash.js";
 import { Occupants } from "../chase/occupants.js";
@@ -17,11 +20,13 @@ import { linkKey, parseLinkKey } from "../chase/occupants-data.js";
 import * as Rules from "./rules.js";
 import { arrival } from "./fx-plan.js";
 import { HackFx } from "./fx.js";
+import { RANGE_MODES, edgeDistance, linkEnds, metres, nearPoint, portRangeOf, reachVerdict } from "./range-data.js";
 
 /**
  * Actor flag (under the module scope): { links: { <link key>: link }, cooldowns: { <item id>: cd },
  * lockouts: { <link key>: until } }. A link key is the target's token id; for someone aboard a
  * vehicle with no token of their own it's "<vehicle token id>~<actor id>" (occupants-data.js).
+ * A link made plugged in to the vehicle the Netrunner rides (a direct connection) says `direct`.
  */
 export const HACK_FLAG = "hack";
 const PATH = `flags.${MODULE_ID}.${HACK_FLAG}`;
@@ -39,8 +44,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
  * it; what happens to the target (conditions, damage) and a target kicking them out goes through
  * the GM.
  *
- * Left to the table: range and line of sight, counting NET Actions, a quickhack's Needs, vehicles,
- * a Cybersuite's built-in quickhacks, Pathfinder bonuses, and Self-ICE: Defender's uses an hour.
+ * Range and line of sight (the "Reach" section below): Jack In, Breach and a quickhack each need the
+ * target within the deck's range and in sight, measured to its token (someone aboard a vehicle
+ * with no token of their own: to the vehicle's); a link whose target leaves range, or dies, drops.
+ * The world setting `hackRange` enforces it, only warns, or leaves it to the table.
+ *
+ * Left to the table: counting NET Actions, a direct connection by cord to someone on foot, sight
+ * between floors, Pathfinder bonuses, and Self-ICE: Defender's uses an hour.
  */
 export const Hack = {
   /** Tests shorten the wait for the upload to arrive. */
@@ -87,6 +97,21 @@ export const Hack = {
       const aboard = this.occupants(vehicle).map((a) => a.id);
       const mine = (canvas?.tokens?.placeables ?? []).filter((t) => t.actor === vehicle).map((t) => t.id);
       if (mine.length) this._prune((k) => k.occupant && mine.includes(k.tokenId) && !aboard.includes(k.actorId));
+    });
+    // A link ends when its target is out of range or dead, or the cord comes out: looked at as tokens move, as seats change, as someone dies.
+    const soon = debounce(() => this.sweep().catch((err) => console.warn(`${MODULE_ID} | quickhack range`, err)), 300);
+    this.sweepSoon = soon;
+    Hooks.on("updateToken", (doc, changed) => {
+      if (["x", "y", "elevation"].some((k) => changed?.[k] !== undefined)) soon();
+    });
+    Hooks.on("updateActor", (actor, changed) => {
+      if (changed?.flags?.[VAS] !== undefined) soon();
+    });
+    Hooks.on("createActiveEffect", (effect) => {
+      if (effect?.statuses?.has?.("dead")) soon();
+    });
+    Hooks.on("updateCombat", (combat, changed) => {
+      if (changed?.turn !== undefined || changed?.round !== undefined) soon();
     });
   },
 
@@ -154,7 +179,7 @@ export const Hack = {
 
   /**
    * The Neuroports this character is in (on this scene): [{ id (the link's key), link, token,
-   * actor, name, occupant }]. For someone aboard a vehicle with no token of their own, `token` is
+   * actor, name (what this user calls them), occupant }]. For someone aboard a vehicle with no token of their own, `token` is
    * the vehicle's (what range is measured to and the animations are drawn to) and `actor` is them;
    * once they're out of it, the link no longer shows (and Jack Out clears it).
    */
@@ -164,7 +189,9 @@ export const Hack = {
         const k = parseLinkKey(id);
         const token = canvas?.tokens?.get?.(k.tokenId) ?? null;
         const who = !k.occupant ? token?.actor ?? null : token?.actor ? this.occupants(token.actor).find((a) => a.id === k.actorId) ?? null : null;
-        return { id, link, token, actor: who, name: k.occupant ? link?.name ?? who?.name ?? "" : token?.name ?? "", occupant: k.occupant };
+        // (someone aboard: what this user calls them now, not what the link was made under)
+        const name = !k.occupant ? token?.name ?? "" : (who && token && Occupants.on ? Occupants.label(token, who) : "") || link?.name || who?.name || "";
+        return { id, link, token, actor: who, name, occupant: k.occupant };
       })
       .filter((l) => l.link && l.token && (!l.occupant || l.actor));
   },
@@ -186,6 +213,19 @@ export const Hack = {
       }
     }
     return out;
+  },
+
+  /**
+   * What a card open to the table calls someone: for someone aboard a vehicle and concealed from
+   * anyone, their vehicle and seat (whoever posts the card); else the name given, or their own.
+   */
+  _called(actor, name = null) {
+    return (actor ? Occupants.alias(actor) : null) ?? name ?? actor?.name ?? "";
+  },
+
+  /** The same for a link's target. */
+  _calledOf(l) {
+    return l.occupant ? this._called(l.actor, l.name) : l.name;
   },
 
   /** The token an animation is drawn from or to for one of the above. */
@@ -234,6 +274,187 @@ export const Hack = {
 
   _squares(a, b) {
     return a && b ? squaresBetween(a.center, b.center, canvas.grid.size) : 0;
+  },
+
+  /* ---------------------------------------- */
+  /*  Reach: range and line of sight          */
+  /* ---------------------------------------- */
+
+  /** The world's word on range and line of sight: "enforce", "warn" or "off". */
+  get rangeMode() {
+    const m = String(Settings.get("hackRange") ?? "enforce");
+    return RANGE_MODES.includes(m) ? m : "enforce";
+  },
+
+  /**
+   * How far the Netrunner's deck reaches to a Neuroport or vehicle, in metres (Core Rules ch.10,
+   * Range by Connection). Neon At Home's answer when it's on (it knows how the deck is connected);
+   * else the same rule from what's here: a Cybersuite installed, the deck's Hardware.
+   */
+  reach(actor, rig = this.rig(actor)) {
+    try {
+      const home = game.modules?.get?.(Rules.HOME_ID);
+      const port = home?.active ? Number(home.api?.rig?.(actor)?.range?.port) : NaN;
+      if (Number.isFinite(port) && port > 0) return port;
+    } catch (err) {
+      console.warn(`${MODULE_ID} | couldn't read the deck's range`, err);
+    }
+    const suite = !!Rules.suiteOf(actor?.items ?? []) || [...(actor?.items ?? [])].some((i) => i.type === "cyberware" && i.system?.isInstalled && /cybersuite/i.test(i.name ?? ""));
+    return portRangeOf(suite ? "suite" : "hand", rig.hardware);
+  },
+
+  /** Metres between two tokens' nearest edges, as the arsenal measures (heights, floors, a chase's range bands). */
+  _metres(a, b) {
+    const half = (Number(canvas?.grid?.size) || 100) / 2;
+    const box = (t) => {
+      const w = Number(t.w) || half * 2;
+      const h = Number(t.h) || half * 2;
+      return { x: t.center.x - w / 2, y: t.center.y - h / 2, w, h };
+    };
+    const pb = nearPoint(box(b), a.center, half);
+    const pa = nearPoint(box(a), pb, half);
+    return edgeDistance(Dv.distance(a, b), Compat.measure(a.center, b.center), Compat.measure(pa, nearPoint(box(b), pa, half)));
+  },
+
+  /** Does a wall stand between two tokens? To the target's middle, or to its nearest edge. On another floor or in a linked area, the map's walls aren't between them. */
+  _walled(a, b) {
+    try {
+      if (Levels.apart(a, b) || Far.distance(a, b) !== null) return false;
+      if (typeof CONFIG?.Canvas?.polygonBackends?.sight?.testCollision !== "function") return false;
+      const hit = (to) => !!CONFIG.Canvas.polygonBackends.sight.testCollision(a.center, to, { type: "sight", mode: "any" });
+      if (!hit(b.center)) return false;
+      const half = (Number(canvas?.grid?.size) || 100) / 2;
+      const w = Number(b.w) || half * 2;
+      const h = Number(b.h) || half * 2;
+      return w <= half * 2 && h <= half * 2 ? true : hit(nearPoint({ x: b.center.x - w / 2, y: b.center.y - h / 2, w, h }, a.center, half));
+    } catch {
+      return false;
+    }
+  },
+
+  /**
+   * Can the Netrunner's deck reach a token from where they act: { ok, why: "range"|"sight"|null,
+   * over, distance, range, same }. Aboard the vehicle itself, or aboard with the target, they're in
+   * range and in sight (`same`); with no token to measure from or to, nothing's refused.
+   */
+  reachTo(actor, me, tt, rig = this.rig(actor)) {
+    const range = this.reach(actor, rig);
+    if (!me?.center || !tt?.center) return { ok: true, why: null, over: 0, distance: null, range, same: false };
+    if (me.id === tt.id) return { ok: true, why: null, over: 0, distance: 0, range, same: true };
+    const distance = this._metres(me, tt);
+    return { ...reachVerdict({ distance, range, sight: !this._walled(me, tt) }), distance, range, same: false };
+  },
+
+  /** A reach as the HUD says it: "12 m / 6 m", and what's wrong with it. */
+  _reachText(r) {
+    if (!r || r.same || r.distance === null) return "";
+    const at = L(`${LANG}.Hack.Hud.Reach`, { distance: metres(r.distance), range: metres(r.range) });
+    return r.ok ? at : `${at} · ${L(`${LANG}.Hack.Hud.${r.why === "range" ? "OutOfRange" : "NoSight"}`)}`;
+  },
+
+  /**
+   * A step that needs the target in range and in sight (Jack In, and sight for a Breach or a
+   * quickhack): out of either, a card to the Netrunner saying which and by how much, and no roll.
+   * In the "warn" setting the card warns and it goes ahead; the GM can run it anyway.
+   * @returns {Promise<boolean>} true when the step goes ahead
+   */
+  async _reaches(actor, r, names) {
+    if (r.ok || this.rangeMode === "off") return true;
+    const warn = this.rangeMode === "warn";
+    const go = warn || !!game.user?.isGM;
+    await this.card(actor, {
+      title: L(`${LANG}.Hack.Card.${r.why === "range" ? "OutOfRange" : "NoSight"}`, names),
+      lines: [
+        r.why === "range" ? L(`${LANG}.Hack.Card.OutOfRangeText`, { distance: metres(r.distance), range: metres(r.range), over: metres(r.over) }) : L(`${LANG}.Hack.Card.NoSightText`, names),
+        L(`${LANG}.Hack.Card.${warn ? "ReachWarned" : go ? "ReachGm" : "ReachRefused"}`)
+      ],
+      tone: "pink",
+      secret: true
+    });
+    return go;
+  },
+
+  /** What ends this link now, if anything: { why: "dead"|"cord"|"range"|null, reach }. */
+  _ends(actor, me, l, rig = this.rig(actor)) {
+    const reach = this.reachTo(actor, me, l.token, rig);
+    const off = this.rangeMode === "off";
+    const why = linkEnds({ dead: !!l.actor && Conditions.has("dead", l.actor), direct: !off && !!l.link.direct, plugged: !!me && me.id === l.token.id, reach: off ? null : reach });
+    return { why, reach };
+  },
+
+  /**
+   * A link ends on its own (Core Rules ch.10: "You stay connected until ejected, out of range, you
+   * leave, or they die"): it's gone, with a card for the Netrunner, and for the table when the
+   * target knew they were in. Not an Eject: no lockout.
+   */
+  async _drop(actor, me, l, { why, reach }) {
+    HackFx.send("jackOut", { runner: me?.id, target: l.token.id, ghosted: !!l.link.ghost });
+    await this._write(actor, { [`${PATH}.links.-=${l.id}`]: null });
+    this._warned.delete(`${actor.id}:${l.id}`);
+    await this.card(actor, {
+      title: L(`${LANG}.Hack.Card.Dropped`, { name: esc(actor.name), target: esc(this._calledOf(l)) }),
+      lines: [L(`${LANG}.Hack.Card.Dropped${why === "dead" ? "Dead" : why === "cord" ? "Cord" : "Range"}`, { target: esc(this._calledOf(l)), distance: metres(reach?.distance), range: metres(reach?.range), over: metres(reach?.over) })],
+      tone: "pink",
+      secret: !l.link.aware || !!l.link.ghost
+    });
+    return true;
+  },
+
+  /** The links a warning has gone out for (the "warn" setting says it once, till they're back in range). */
+  _warned: new Set(),
+
+  /**
+   * Before a link is used (a Breach, a quickhack): one that has ended is dropped (dead, the cord
+   * out, out of range; in the "warn" setting out of range only warns), and one out of sight is
+   * refused till sight is back (the book ends no link for that).
+   * @returns {Promise<boolean>} true when the step goes ahead
+   */
+  async _holds(actor, me, l, names, rig) {
+    const end = this._ends(actor, me, l, rig);
+    if (end.why === "dead" || (end.why && this.rangeMode === "enforce")) return (await this._drop(actor, me, l, end), false);
+    // (the "warn" setting: the cord's out, or they're out of range, and it goes ahead)
+    if (end.why === "cord") return (await this.card(actor, { title: L(`${LANG}.Hack.Card.OutOfRange`, names), lines: [L(`${LANG}.Hack.Card.DroppedCord`, names), L(`${LANG}.Hack.Card.ReachWarned`)], tone: "pink", secret: true }), true);
+    return this._reaches(actor, end.reach, names);
+  },
+
+  /**
+   * The GM's look at every link on the scene, as tokens move, seats change and people die: the
+   * ones that have ended are dropped. In the "warn" setting a link out of range gets its warning
+   * once; with the setting off, only the dead end links.
+   * @returns {Promise<number>} how many dropped
+   */
+  async sweep() {
+    if (!this.on || !Compat.isActiveGM) return 0;
+    const mode = this.rangeMode;
+    const seen = new Set();
+    let n = 0;
+    for (const r of this._runners()) {
+      if (seen.has(r.actor)) continue;
+      seen.add(r.actor);
+      const links = this.links(r.actor);
+      if (!links.length) continue;
+      const rig = this.rig(r.actor);
+      const me = this._token(r.actor, null);
+      for (const l of links) {
+        const end = this._ends(r.actor, me, l, rig);
+        const key = `${r.actor.id}:${l.id}`;
+        if (!end.why) this._warned.delete(key);
+        else if (end.why === "dead" || mode === "enforce") {
+          await this._drop(r.actor, me, l, end);
+          n++;
+        } else if (!this._warned.has(key)) {
+          this._warned.add(key);
+          const names = { name: esc(r.actor.name), target: esc(this._calledOf(l)) };
+          await this.card(r.actor, {
+            title: L(`${LANG}.Hack.Card.OutOfRange`, names),
+            lines: [end.why === "cord" ? L(`${LANG}.Hack.Card.DroppedCord`, names) : L(`${LANG}.Hack.Card.OutOfRangeText`, { distance: metres(end.reach.distance), range: metres(end.reach.range), over: metres(end.reach.over) }), L(`${LANG}.Hack.Card.LinkWarned`)],
+            tone: "pink",
+            secret: true
+          });
+        }
+      }
+    }
+    return n;
   },
 
   /* ---------------------------------------- */
@@ -532,7 +753,11 @@ export const Hack = {
     const now = this.now();
     const locked = Number(st.lockouts[linkId]) || 0;
     if (locked > now.time) return this._fail("LockedOut", { target: esc(aim.name), minutes: Math.ceil((locked - now.time) / 60) });
-    const names = { name: esc(actor.name), target: esc(aim.name) };
+    // (the cards are the table's to read: someone aboard and concealed goes by their vehicle and seat)
+    const names = { name: esc(actor.name), target: esc(aim.occupant ? this._called(victim, aim.name) : aim.name) };
+    // In range and in sight, at the moment of the Jack In: else no roll, and no NET Action spent.
+    const reach = this.reachTo(actor, me, tt, rig);
+    if (!(await this._reaches(actor, reach, names))) return null;
     // A vehicle's NewDash: none, and there's nothing to jack in to; a driver on the Personal Link is in the way.
     if (isVehicle(victim) && (await this._dashRefuses(actor, tt, names))) return null;
 
@@ -564,7 +789,7 @@ export const Hack = {
     }
     const ramLeft = driver ? await this._ramAfter(actor, out.won) : null;
     const walls = vehicle ? Rules.driveIce(victim.items) : Rules.passwalls(victim.items);
-    const link = { scene: canvas?.scene?.id ?? null, name: aim.name, ghost: out.ghosted, aware: out.aware, walls, total: walls, at: null, vehicle, hacked: false, ...(aim.occupant ? { occupant: victim.uuid } : {}) };
+    const link = { scene: canvas?.scene?.id ?? null, name: aim.name, ghost: out.ghosted, aware: out.aware, walls, total: walls, at: null, vehicle, hacked: false, ...(aim.occupant ? { occupant: victim.uuid } : {}), ...(reach.same ? { direct: true } : {}) };
     await this._write(actor, { [`${PATH}.links.${linkId}`]: link });
 
     const key = ghost ? (out.ghosted ? "Ghosted" : "GhostFail") : out.won ? "JackedIn" : "JackedInKnown";
@@ -576,7 +801,7 @@ export const Hack = {
       title: L(`${LANG}.Hack.Card.${key}`, names),
       lines: [
         driver ? L(`${LANG}.Hack.Card.${defense.netrunner ? "VsInterface" : "VsWill"}`, { attack, defense: defense.total }) : L(`${LANG}.Hack.Card.Parked`),
-        vehicle && driver ? L(`${LANG}.Hack.Card.Driver`, { name: esc(driver.name) }) : null,
+        vehicle && driver ? L(`${LANG}.Hack.Card.Driver`, { name: esc(this._called(driver)) }) : null,
         defense.watchdog ? L(`${LANG}.Hack.Card.Watchdog`, { n: defense.watchdog }) : null,
         L(`${LANG}.Hack.Card.Cost`, { n: ghost ? 2 : 1 }),
         walls ? L(`${LANG}.Hack.Card.Walls`, { n: walls, dv: Rules.breachDv(walls) }) : L(`${LANG}.Hack.Card.NoWalls`),
@@ -615,7 +840,7 @@ export const Hack = {
     if (!why) return false;
     if (why === "noDash") await this._noDash(actor, names);
     else {
-      const who = { ...names, driver: esc(driver?.name ?? "") };
+      const who = { ...names, driver: esc(driver ? this._called(driver) : "") };
       await this.card(actor, { title: L(`${LANG}.Hack.Card.ViaDriver`, who), lines: [L(`${LANG}.Hack.Card.ViaDriverText`, who), L(`${LANG}.Hack.Card.ViaDriverPlug`, who)], tone: "pink", secret: true });
     }
     return true;
@@ -655,9 +880,11 @@ export const Hack = {
     const rig = this.rig(actor);
     const l = this._link(actor, targetId);
     if (!l) return null;
-    const names = { name: esc(actor.name), target: esc(l.name) };
-    if (!(l.link.walls > 0)) return this._fail("NoWalls", names);
+    const names = { name: esc(actor.name), target: esc(this._calledOf(l)) };
+    if (!(l.link.walls > 0)) return this._fail("NoWalls", { ...names, target: esc(l.name) });
     const me = this._token(actor, token);
+    // A link that has ended drops here; out of sight, no roll.
+    if (!(await this._holds(actor, me, l, names, rig))) return null;
     const vehicle = !!l.link.vehicle;
     if (vehicle && !hasNewDash(l.actor)) return (await this._noDash(actor, names), null);
     const ice = vehicle ? Rules.vehicleIce(l.actor.items) : null;
@@ -726,6 +953,7 @@ export const Hack = {
     if (!q) return this._fail("NotSlotted");
     const l = this._link(actor, targetId);
     if (!l) return null;
+    // (`names` is for this user's own warnings; `said`, further down, for the cards the table reads)
     const names = { name: esc(actor.name), target: esc(l.name), hack: esc(q.name) };
     const now = this.now();
     const left = Rules.cooldownLeft(this.state(actor).cooldowns[q.id], now);
@@ -740,9 +968,12 @@ export const Hack = {
     // Vehicle quickhacks run on vehicles, the rest on Neuroports.
     const vehicle = !!l.link.vehicle;
     if (q.vehicle !== vehicle) return this._fail(vehicle ? "NeedsVehicleHack" : "NeedsVehicle", names);
-    if (vehicle && !hasNewDash(l.actor)) return (await this._noDash(actor, names), null);
-
+    const said = { ...names, target: esc(this._calledOf(l)) };
     const me = this._token(actor, token);
+    // A link that has ended drops here; out of sight, no roll and no Cooldown.
+    if (!(await this._holds(actor, me, l, said, rig))) return null;
+    if (vehicle && !hasNewDash(l.actor)) return (await this._noDash(actor, said), null);
+
     const victim = l.actor;
     // What it Needs and the target plainly lacks: it fails before it starts, with no Cooldown. The GM can run it anyway.
     const has = q.needs ? (vehicle ? Rules.vehicleNeed(q.key, this._vehicle(victim)) : Rules.meetsNeed(q.key, victim.items)) : null;
@@ -820,8 +1051,8 @@ export const Hack = {
       lines.push(L(`${LANG}.Hack.Card.Gridlock`, { total: again, dv: gdv }), thrown ? L(`${LANG}.Hack.Card.IceDisconnect`) : null);
     }
     if (out.hit) {
-      if (shield) lines.push(L(`${LANG}.Hack.Card.Shielded`, { target: names.target, item: esc(shield) }));
-      if (condition) lines.push(L(`${LANG}.Hack.Card.Gains`, { target: names.target, condition: esc(condition.name) }));
+      if (shield) lines.push(L(`${LANG}.Hack.Card.Shielded`, { target: said.target, item: esc(shield) }));
+      if (condition) lines.push(L(`${LANG}.Hack.Card.Gains`, { target: said.target, condition: esc(condition.name) }));
       if (condition && burnAtStart) lines.push(L(`${LANG}.Hack.Card.BurnAtStart`, { item: esc(gear.bioconductor) }));
       if (q.damage) {
         const hot = rig.overclock && Rules.OVERCLOCKED.includes(q.key);
@@ -855,7 +1086,7 @@ export const Hack = {
       // Neuro-Spike: the linked driver resists, or it's 3d6 to them.
       if (q.key === "neurospike") {
         if (mind) {
-          lines.push(L(`${LANG}.Hack.Card.Spike`, { name: esc(mind.name), dv: Rules.NEURO_SPIKE.dv }));
+          lines.push(L(`${LANG}.Hack.Card.Spike`, { name: esc(this._called(mind)), dv: Rules.NEURO_SPIKE.dv }));
           buttons.push({ action: "hack-spike", label: L(`${LANG}.Hack.Card.SpikeButton`, { dv: Rules.NEURO_SPIKE.dv }), icon: "fa-solid fa-brain", owner: true, data: { actor: mind.uuid } });
         } else lines.push(L(`${LANG}.Hack.Card.NoDriver`));
       }
@@ -871,7 +1102,7 @@ export const Hack = {
         if (others.length) lines.push(L(`${LANG}.Hack.Card.Spread`, { list: others.map((t) => esc(t.name)).join(", ") }));
       }
       const trace = Rules.traceBack(victim.items);
-      if (trace && (out.aware || broken)) lines.push(L(`${LANG}.Hack.Card.TraceBack`, { item: esc(trace), target: names.target }));
+      if (trace && (out.aware || broken)) lines.push(L(`${LANG}.Hack.Card.TraceBack`, { item: esc(trace), target: said.target }));
       if (q.key === "cyberpsychosis" && condition) lines.push(L(`${LANG}.Hack.Card.PsychosisAfter`));
       if (q.key === "scannerz") secrets.push(...this._scan(victim));
       if (q.key === "poisonpointers") {
@@ -889,7 +1120,7 @@ export const Hack = {
       } else if (ghosted) lines.push(L(`${LANG}.Hack.Card.${out.ghostBroken ? "GhostBroken" : "QuietGlitch"}`));
     }
     if (q.needs) {
-      lines.push(L(`${LANG}.Hack.Card.${has === false ? "NeedsMissing" : "Needs"}`, { needs: esc(q.needs), target: names.target }));
+      lines.push(L(`${LANG}.Hack.Card.${has === false ? "NeedsMissing" : "Needs"}`, { needs: esc(q.needs), target: said.target }));
     }
     const cd = Rules.cooled(q.cooldown, rig.heatSink);
     lines.push(L(`${LANG}.Hack.Card.${cd === q.cooldown ? "Cooldown" : "CooldownSink"}`, { cooldown: esc(typeof cd === "number" ? L(`${LANG}.Hack.Rounds`, { n: cd }) : cd) }));
@@ -898,7 +1129,7 @@ export const Hack = {
     HackFx.send("upload", { runner: me?.id, target: l.token.id, hit: out.hit, family: q.family, key: q.key, ghosted: unseen, condition: !!condition });
     const known = out.hit && (out.aware || broken);
     await this.card(actor, {
-      title: L(`${LANG}.Hack.Card.${out.hit ? "Hit" : "Miss"}`, names),
+      title: L(`${LANG}.Hack.Card.${out.hit ? "Hit" : "Miss"}`, said),
       lines,
       tone: out.hit ? (q.family === "combat" || q.family === "ultimate" ? "red" : "cyan") : "pink",
       img: this._img(actor, q),
@@ -909,7 +1140,7 @@ export const Hack = {
     if (thrown) await this._write(actor, { [`${PATH}.links.-=${l.id}`]: null });
 
     // What only the Netrunner learns (Scannerz): theirs and the GM's alone.
-    if (secrets.length) await this.card(actor, { title: L(`${LANG}.Hack.Card.Scan`, names), lines: secrets, img: this._img(actor, q), secret: true });
+    if (secrets.length) await this.card(actor, { title: L(`${LANG}.Hack.Card.Scan`, said), lines: secrets, img: this._img(actor, q), secret: true });
 
     if (out.hit) {
       // What it does lands as the upload arrives.
@@ -953,7 +1184,7 @@ export const Hack = {
     // Someone with no token gets an entry of their own on the card: their name, their actor (the card applies by actor id when there's no token).
     for (const uuid of String(actors).split(",").filter(Boolean)) {
       const who = await fromUuid(uuid);
-      if (who) tokens.push({ id: "", name: who.name, actor: who });
+      if (who) tokens.push({ id: "", name: this._called(who), actor: who });
     }
     const mods = Number(soak) ? [{ value: -Math.abs(Number(soak)), source: L(`${LANG}.Hack.Card.DefenderMod`) }] : [];
     return CPR.damageCard(actor, { title: L(`${LANG}.Hack.Roll.Damage`, { hack: title }), formula, targets: tokens, mods, rerollLowest: !!reroll, secret: !!secret, critOn: String(crit ?? "").split("").map(Number).filter((f) => f >= 1 && f <= 6) });
@@ -980,7 +1211,7 @@ export const Hack = {
     for (const l of links) HackFx.send("jackOut", { runner: me?.id, target: l.token.id, ghosted: !!l.link.ghost });
     await this._write(actor, Object.fromEntries([...links.map((l) => l.id), ...stale].map((id) => [`${PATH}.links.-=${id}`, null])));
     for (const l of links) {
-      await this.card(actor, { title: L(`${LANG}.Hack.Card.JackedOut`, { name: esc(actor.name), target: esc(l.name) }), secret: !!l.link.ghost });
+      await this.card(actor, { title: L(`${LANG}.Hack.Card.JackedOut`, { name: esc(actor.name), target: esc(this._calledOf(l)) }), secret: !!l.link.ghost });
     }
     return links.length;
   },
@@ -1009,7 +1240,8 @@ export const Hack = {
     // A KRASH Barrier in the Netrunner's deck: they can't be forced out, whatever the dice say.
     const barrier = Rules.holdsOn(theirRig.hardware);
     const ejected = !barrier && Rules.eject({ target: mineTotal, runner: theirs }).ejected;
-    const names = { name: esc(runner.name), target: esc(target.name) };
+    // (either may be aboard a vehicle and concealed: the card's the table's to read)
+    const names = { name: esc(runner.ride ? this._called(runner.actor, runner.name) : runner.name), target: esc(this._called(target)) };
     if (ejected) {
       HackFx.send("eject", { runner: this._fxId(runner), target: parseLinkKey(key).tokenId });
       await this._write(runner.actor, {
@@ -1071,7 +1303,7 @@ export const Hack = {
     const formula = ok ? null : Rules.NEURO_SPIKE.damage;
     const mine = tokensOf(driver)[0] ?? null;
     await this.card(driver, {
-      title: L(`${LANG}.Hack.Card.${ok ? "SpikeHeld" : "Spiked"}`, { name: esc(driver.name) }),
+      title: L(`${LANG}.Hack.Card.${ok ? "SpikeHeld" : "Spiked"}`, { name: esc(this._called(driver)) }),
       lines: [L(`${LANG}.Hack.Card.VsSpike`, { total, dv: Rules.NEURO_SPIKE.dv }), ok ? null : L(`${LANG}.Hack.Card.Damage`, { formula })],
       tone: ok ? "cyan" : "red",
       // (a driver with no token of their own takes it by actor)
@@ -1093,16 +1325,31 @@ export const Hack = {
       const now = this.now();
       const links = this.links(actor);
       const cds = this.state(actor).cooldowns;
+      // With a target picked: how far it is and how far the deck reaches.
+      const ranged = this.rangeMode !== "off";
+      const me = ranged ? this._token(actor, token) : null;
+      let aimed = "";
+      try {
+        const aim = ranged ? this._aim() : null;
+        if (aim?.actor && aim.actor !== actor && aim.token && !this.state(actor).links[aim.key]) aimed = this._reachText(this.reachTo(actor, me, aim.token, rig));
+      } catch {
+        aimed = "";
+      }
+      const far = (l) => {
+        if (!ranged) return "";
+        const end = this._ends(actor, me, l, rig);
+        return end.why === "dead" ? "" : end.why ? L(`${LANG}.Hack.Hud.OutOfRange`) : end.reach.ok ? "" : L(`${LANG}.Hack.Hud.NoSight`);
+      };
       out.push(
-        { key: "hack:jackIn", label: L(`${LANG}.Hack.Hud.JackIn`), icon: "fa-solid fa-plug", sub: L(`${LANG}.Hack.Hud.NetActions`, { n: Rules.netActions(rig.rank) }) },
+        { key: "hack:jackIn", label: L(`${LANG}.Hack.Hud.JackIn`), icon: "fa-solid fa-plug", sub: [L(`${LANG}.Hack.Hud.NetActions`, { n: Rules.netActions(rig.rank) }), aimed].filter(Boolean).join(" · ") },
         { key: "hack:ghost", label: L(`${LANG}.Hack.Hud.Ghost`), icon: "fa-solid fa-ghost" }
       );
       for (const l of links) {
         const name = l.name;
         if (l.link.walls > 0) {
-          out.push({ key: "hack:breach", run: `hack:breach:${l.id}`, label: L(`${LANG}.Hack.Hud.Breach`, { target: name }), icon: "fa-solid fa-shield-halved", sub: `DV${Rules.breachDv(l.link.total ?? l.link.walls)} ×${l.link.walls}`, alert: true });
+          out.push({ key: "hack:breach", run: `hack:breach:${l.id}`, label: L(`${LANG}.Hack.Hud.Breach`, { target: name }), icon: "fa-solid fa-shield-halved", sub: [`DV${Rules.breachDv(l.link.total ?? l.link.walls)} ×${l.link.walls}`, far(l)].filter(Boolean).join(" · "), alert: true });
         }
-        out.push({ key: "hack:out", run: `hack:out:${l.id}`, label: L(`${LANG}.Hack.Hud.JackOut`, { target: name }), icon: "fa-solid fa-plug-circle-xmark", sub: l.link.ghost ? L(`${LANG}.Hack.Hud.Ghosted`) : "" });
+        out.push({ key: "hack:out", run: `hack:out:${l.id}`, label: L(`${LANG}.Hack.Hud.JackOut`, { target: name }), icon: "fa-solid fa-plug-circle-xmark", sub: [l.link.ghost ? L(`${LANG}.Hack.Hud.Ghosted`) : "", far(l)].filter(Boolean).join(" · ") });
       }
       const ready = links.some((l) => !(l.link.walls > 0));
       for (const q of rig.hacks) {
@@ -1119,7 +1366,7 @@ export const Hack = {
       out.push({ key: "hack:reboot", run: `hack:reboot:${t.id}`, label: L(`${LANG}.Hack.Hud.Reboot`, { name: t.name }), sub: `DV${Rules.REBOOT.dv}`, icon: "fa-solid fa-power-off", alert: true });
     }
     for (const x of isVehicle(actor) ? [] : this.intruders(null, this.keysOf(actor, token))) {
-      out.push({ key: "hack:eject", run: `hack:eject:${x.runner.id}`, label: L(`${LANG}.Hack.Hud.Eject`, { name: x.runner.name }), icon: "fa-solid fa-user-slash", alert: true });
+      out.push({ key: "hack:eject", run: `hack:eject:${x.runner.id}`, label: L(`${LANG}.Hack.Hud.Eject`, { name: x.runner.ride && Occupants.on ? Occupants.label(x.runner.ride, x.runner.actor) : x.runner.name }), icon: "fa-solid fa-user-slash", alert: true });
     }
     return out;
   },

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.82.0
+
+- **Quickhacks have a range and need a line of sight.** A hand-held deck reaches 6 m (8 m with a Range Upgrade), a
+  deck in a Cybersuite 50 m, plus 10 m for each Sigbooster. Distance is measured to the target's token, or to their
+  vehicle's when they ride with no token of their own; riding the same vehicle is always in range. Jack In, Breach
+  and every quickhack check it as they're used: too far, or a wall in the way, gets a card saying by how much, with no
+  roll and no Cooldown. The Jack In entry shows the distance against your reach.
+  - **Out of range, the connection drops**, as the rules say, when either side moves away; so does a link to someone
+    who has died, and a direct connection when one of you leaves the vehicle. Losing sight doesn't drop a link you
+    hold; it stops you using it until you can see them again.
+  - A world setting, **Quickhack range and line of sight**: enforce (default), warn only, or off. The GM can run a
+    refused Jack In anyway.
+- **A concealed occupant stays unnamed on their own rolls.** When someone in a vehicle is concealed from you, their
+  WILL, Evasion and Resist cards reach you with the same dice under "Vehicle · Seat"; their owners and the GM get the
+  real card. The module's own cards and labels use the same name. (Foundry sends whispers to every client, so this
+  keeps the name off the screen, not out of a determined player's reach.)
+
 ## 1.81.0
 
 - **Who's in the car.** Hover a vehicle (or select or target it) and a row of small portraits shows everyone aboard,

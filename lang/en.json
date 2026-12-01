@@ -1221,7 +1221,11 @@
       },
       "hackFlow": {
         "name": "Quickhacking on the Action HUD",
-        "hint": "The Netrunning group gets Jack In, Ghost Jack In, Breach, the quickhacks slotted in the deck and Jack Out; someone being hacked gets Eject. Each rolls by the 2070 rules (Core Rules ch.10) and posts a card. Range, line of sight, NET Actions and a quickhack's Needs stay with the table."
+        "hint": "The Netrunning group gets Jack In, Ghost Jack In, Breach, the quickhacks slotted in the deck and Jack Out; someone being hacked gets Eject. Each rolls by the 2070 rules (Core Rules ch.10) and posts a card. Counting NET Actions stays with the table."
+      },
+      "hackRange": {
+        "name": "Quickhack range and line of sight",
+        "hint": "A Jack In, a Breach and a quickhack need the target within the deck's range (6 m hand-held, 8 m with a Range Upgrade, 50 m from a Cybersuite, +10 m a Sigbooster) and in sight, measured to its token; someone aboard a vehicle is reached through the vehicle's token. Enforce: out of range or sight there's no roll, and a link whose target leaves range drops. Warn only: the card says so and it goes ahead. Off: left to the table. The GM can always run it anyway."
       },
       "actionHud": {
         "name": "Action HUD",
@@ -1344,7 +1348,12 @@
       },
       "occupantsShown": {
         "name": "Who's aboard: what players see",
-        "hint": "What a player sees of the people in a vehicle that isn't theirs and that none of theirs is aboard. Shown: portraits (names as each one's token would show them). Silhouettes: how many are aboard and in which seats, no faces or names. The GM only: nothing. The eye at the end of a row (the GM's) conceals or shows one vehicle's occupants whatever this says."
+        "hint": "What a player sees of the people in a vehicle that isn't theirs and that none of theirs is aboard. Shown: portraits (names as each one's token would show them). Silhouettes: how many are aboard and in which seats, no faces or names. The GM only: nothing. The eye at the end of a row (the GM's) conceals or shows one vehicle's occupants whatever this says. Someone concealed stays unnamed in chat too: their rolls and cards go to those players under the vehicle and the seat, with the same dice."
+      },
+      "HackRange": {
+        "enforce": "Enforce",
+        "warn": "Warn only",
+        "off": "Off"
       },
       "OccupantsShown": {
         "shown": "Shown",
@@ -2906,6 +2915,9 @@
         "CoolingTime": "{n} min",
         "Burned": "burned out",
         "JackInFirst": "Jack In first",
+        "Reach": "{distance} m / {range} m",
+        "OutOfRange": "out of range",
+        "NoSight": "no line of sight",
         "Reboot": "Manual System Reboot: {name}",
         "None": "No quickhacks in the deck"
       },
@@ -3033,6 +3045,18 @@
         "Needs": "Needs: {needs}. Without it the quickhack fails, with no Cooldown.",
         "Cooldown": "Cooldown: {cooldown}.",
         "JackedOut": "{name} jacks out of {target}",
+        "OutOfRange": "{target} is out of {name}'s range",
+        "OutOfRangeText": "{distance} m away, and the deck reaches {range} m: {over} m too far.",
+        "NoSight": "{name} has no line of sight to {target}",
+        "NoSightText": "A wall stands between them. A quickhack needs the target in sight.",
+        "ReachRefused": "No roll, no NET Action spent, no Cooldown.",
+        "ReachWarned": "A warning only, by the world's setting: it goes ahead.",
+        "ReachGm": "The GM runs it anyway.",
+        "LinkWarned": "By the book the connection would drop. A warning only, by the world's setting: the link stays.",
+        "Dropped": "{name} loses the connection to {target}",
+        "DroppedRange": "Out of range: {distance} m away, and the deck reaches {range} m. The link is gone; Jack In again once they're close enough.",
+        "DroppedCord": "The direct connection came out: they're no longer aboard the same vehicle.",
+        "DroppedDead": "{target} is dead: there's no Neuroport left to be in.",
         "Ejected": "{target} kicks {name} out",
         "EjectFail": "{target} can't shake {name}",
         "Lockout": "An unsafe Jack Out: no hacking them for 60 minutes.",

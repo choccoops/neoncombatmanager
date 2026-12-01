@@ -923,6 +923,208 @@ test("the defender is the one aboard: their Evade or Tank, their Evasion, and co
   assert.equal(typeof Stakes.pickInjury, "function");
 });
 
+/* ---------------------------------------- */
+/*  A concealed occupant in chat            */
+/* ---------------------------------------- */
+
+test("who someone aboard is a stranger to: never the GM or their own players; a card's text without their name", () => {
+  assert.equal(D.concealedFrom({ gm: true, mode: "silhouettes" }), false);
+  assert.equal(D.concealedFrom({ owner: true, mode: "gm" }), false);
+  assert.equal(D.concealedFrom({ mode: "shown" }), false);
+  assert.equal(D.concealedFrom({ mode: "silhouettes" }), true);
+  assert.equal(D.concealedFrom({ mode: "gm" }), true, "no row at all is no name either");
+  assert.equal(D.concealedFrom({ mode: "silhouettes", knows: true }), false, "aboard with them, or the vehicle's theirs");
+  assert.equal(D.concealedFrom({ mode: "shown", concealed: true }), true, "the GM's word on that vehicle");
+  assert.equal(D.concealedFrom({ mode: "silhouettes", concealed: false }), false);
+  assert.equal(D.concealedFrom({ mode: "shown", hidden: true }), true);
+
+  const alias = "Thorton Galena · Driver's Seat";
+  assert.equal(D.unnamed("<b>Doc Mags</b> dodges; Doc Mags's turn", "Doc Mags", alias), "<b>Thorton Galena · Driver&#39;s Seat</b> dodges; Thorton Galena · Driver&#39;s Seat's turn");
+  assert.equal(D.unnamed('<a data-name="Al">Al</a> Also Al.', "Al", "X"), '<a data-name="Al">X</a> Also X.', "whole words, and never inside a tag");
+  assert.equal(D.unnamed("<p>O&#39;Neil rolls</p>", "O'Neil", "Car · Seat"), "<p>Car · Seat rolls</p>", "as the card escaped it");
+  assert.equal(D.unnamed("<p>nothing</p>", "", alias), "<p>nothing</p>");
+});
+
+test("the mask: who a concealed occupant is hidden from, and what they're called", async () => {
+  const doc = person("Doc Mags");
+  const meat = person("Meat", [], { owners: [testUsers.player.id] });
+  const car = ride("Thorton Galena", [doc]);
+  assert.equal(Occupants.mask(doc), null, "shown: everyone may know them");
+  await Settings.set("occupantsShown", "silhouettes");
+  assert.deepEqual(Occupants.mask(doc), { alias: "Thorton Galena · Driver's Seat", hide: ["pl1"], show: ["gm1"], token: car.token });
+  assert.equal(Occupants.alias(doc), "Thorton Galena · Driver's Seat");
+  // The GM's word on the one vehicle, either way.
+  await Occupants.setConcealed(car.actor, false);
+  assert.equal(Occupants.mask(doc), null);
+  await Settings.set("occupantsShown", "shown");
+  await Occupants.setConcealed(car.actor, true);
+  assert.deepEqual(Occupants.mask(doc).hide, ["pl1"]);
+  // One of the player's own aboard: they know who's in it.
+  car.actor.flags[VAS].positions[1].occupants = [meat.uuid];
+  assert.equal(Occupants.mask(doc), null);
+  assert.equal(Occupants.mask(meat), null, "and their own is never a stranger to them");
+  car.actor.flags[VAS].positions[1].occupants = [];
+  // A token of their own on the scene: chat names it as Foundry does.
+  const own = makeToken(doc, 900);
+  assert.equal(Occupants.mask(doc), null);
+  tokens.splice(tokens.indexOf(own), 1);
+  assert.ok(Occupants.mask(doc));
+  // Out of the vehicle: no one to conceal.
+  car.actor.flags[VAS].positions[0].occupants = [];
+  assert.equal(Occupants.mask(doc), null);
+  assert.equal(Occupants.mask(person("Bystander")), null);
+});
+
+test("a concealed occupant's roll: the real card for those who know them, the same dice under the vehicle and seat for the rest", async () => {
+  const { Socket } = await import("../scripts/socket.js");
+  const doc = person("Doc Mags");
+  const car = ride("Thorton Galena", [doc]);
+  await Settings.set("occupantsShown", "silhouettes");
+
+  // Posted by someone who knows them (the GM here): both cards are theirs to post.
+  await CPR.showPlain(doc, { title: "WILL against the Jack In", base: 5, faces: [7], total: 12 });
+  assert.equal(chat.length, 2);
+  const [real, twin] = chat;
+  assert.deepEqual([real.speaker.alias, real.whisper], ["Doc Mags", ["gm1"]]);
+  assert.deepEqual([twin.speaker, twin.whisper], [{ alias: "Thorton Galena · Driver's Seat" }, ["pl1"]]);
+  assert.equal(twin.content, real.content, "the same dice and total");
+  assert.match(twin.content, /5 \+ 1d10 .*7.* = <b>12<\/b>/);
+  assert.deepEqual([real.flags[M].maskedRoll, twin.flags[M].maskedRoll, twin.flags[M].plainRoll], ["real", "alias", true]);
+
+  // A system roll card that names them: the second card doesn't.
+  chat.length = 0;
+  await CPR.say(doc, { content: "<div class=\"rollcard\">Evasion <span>Doc Mags</span> 17</div>", speaker: ChatMessage.getSpeaker({ actor: doc }) });
+  assert.match(chat[0].content, /Doc Mags/);
+  assert.equal(chat[1].content, "<div class=\"rollcard\">Evasion <span>Thorton Galena · Driver&#39;s Seat</span> 17</div>");
+
+  // A secret roll was the GM's and their players' alone: one card, as before.
+  chat.length = 0;
+  await CPR.showPlain(doc, { title: "Interface against the Ghost", base: 5, faces: [7], total: 12, secret: true });
+  assert.equal(chat.length, 1);
+  assert.deepEqual([chat[0].speaker.alias, chat[0].whisper], ["Doc Mags", ["gm1"]]);
+
+  // Posted from the client of someone they're concealed from (a Netrunner's player rolls the target's WILL):
+  // Foundry shows a whisper to whoever posts it, so the real card is the GM's to post.
+  chat.length = 0;
+  asGM(false);
+  const request = Socket.request;
+  const asked = [];
+  Socket.request = async (action, data) => (asked.push(action), Socket.handlers.get(action)(data, "pl1"));
+  await CPR.showPlain(doc, { title: "WILL against the Jack In", base: 5, faces: [7], total: 12 });
+  assert.deepEqual(asked, ["maskedRoll"]);
+  assert.deepEqual(chat.map((m) => [m.speaker.alias, m.whisper]), [["Doc Mags", ["gm1"]], ["Thorton Galena · Driver's Seat", ["pl1"]]]);
+  // The GM's client posts nothing but this module's own whisper.
+  assert.equal(await Socket.handlers.get("maskedRoll")({ content: "x", flags: {} }, "pl1"), false);
+  assert.equal(await Socket.handlers.get("maskedRoll")({ content: "x", whisper: [], flags: { [M]: { maskedRoll: "real" } } }, "pl1"), false);
+  // No GM on: the dice go to everyone under the vehicle and seat, and no one posts the name.
+  chat.length = 0;
+  Socket.request = async () => {
+    throw new Error("no GM");
+  };
+  const warn = console.warn;
+  console.warn = () => {};
+  await CPR.showPlain(doc, { title: "WILL against the Jack In", base: 5, faces: [7], total: 12 });
+  console.warn = warn;
+  Socket.request = request;
+  assert.equal(chat.length, 1);
+  assert.deepEqual([chat[0].speaker, chat[0].whisper], [{ alias: "Thorton Galena · Driver's Seat" }, undefined]);
+  asGM(true);
+
+  // Revealed: the next roll is one card, in their name; the old ones are as they were.
+  chat.length = 0;
+  await Occupants.setConcealed(car.actor, false);
+  await CPR.showPlain(doc, { title: "WILL against the Jack In", base: 5, faces: [7], total: 12 });
+  assert.equal(chat.length, 1);
+  assert.deepEqual([chat[0].speaker.alias, chat[0].whisper], ["Doc Mags", undefined]);
+  // Someone shown, or on foot, never gets a second card.
+  chat.length = 0;
+  await CPR.showPlain(person("Guard"), { title: "WILL", base: 5, faces: [7], total: 12 });
+  assert.equal(chat.length, 1);
+});
+
+test("a Jack In on a concealed occupant: their WILL roll and every card the table reads go by the vehicle and seat", async () => {
+  const run = netrunner();
+  const doc = person("Doc Mags", [{ _id: "conc", name: "Concentration", type: "skill", system: { level: 4, stat: "will" } }]);
+  const car = ride("Thorton Galena", [doc]);
+  await Settings.set("occupantsShown", "silhouettes");
+  await Occupants.pick(car.token, doc);
+  dice.push(2, 9); // 8 against 14: they know
+  const inn = await Hack.jackIn(run.actor, { token: run.token });
+  assert.equal(inn.aware, true);
+  const k = key(car.token, doc);
+  // The Netrunner's own roll, then theirs twice (real, and under the seat), then the card.
+  assert.deepEqual(chat.map((m) => [m.speaker.alias, m.whisper ?? null]), [
+    ["Lattice", null],
+    ["Doc Mags", ["gm1"]],
+    ["Thorton Galena · Driver's Seat", ["pl1"]],
+    ["Lattice", null]
+  ]);
+  const open = chat.filter((m) => !m.whisper || m.whisper.includes("pl1"));
+  assert.ok(open.every((m) => !/Doc Mags/.test(m.content) && !/Doc Mags/.test(m.speaker.alias)), "nothing the player reads names them");
+  assert.match(lastCard().content, /Thorton Galena · Driver&#39;s Seat/);
+  // The HUD is each user's own: the GM's says who.
+  assert.equal(Hack.links(run.actor)[0].name, "Doc Mags");
+
+  // They kick the Netrunner out: the card is theirs, under the seat.
+  chat.length = 0;
+  const real = CPR.skillCheck;
+  CPR.skillCheck = async () => ({ total: 30 });
+  assert.equal((await Hack.eject(doc, run.token.id, { token: car.token })).ejected, true);
+  CPR.skillCheck = real;
+  assert.deepEqual(lastCard().speaker, { alias: "Thorton Galena · Driver's Seat" });
+  assert.match(lastCard().content, /Thorton Galena · Driver&#39;s Seat kicks Lattice out/);
+  assert.ok(chat.filter((m) => !m.whisper || m.whisper.includes("pl1")).every((m) => !/Doc Mags/.test(m.content)));
+  assert.ok(Hack.state(run.actor).lockouts[k] > 0);
+
+  // Neuro-Spike's Resist card, and the damage entry made for them by actor.
+  chat.length = 0;
+  CPR.skillCheck = async () => ({ total: 3 });
+  await Hack.spike(doc, null);
+  CPR.skillCheck = real;
+  assert.deepEqual(lastCard().speaker, { alias: "Thorton Galena · Driver's Seat" });
+  assert.ok(!/Doc Mags/.test(lastCard().content));
+
+  // Shown again: their name, as it was before any of this.
+  chat.length = 0;
+  await Occupants.setConcealed(car.actor, false);
+  CPR.skillCheck = async () => ({ total: 3 });
+  await Hack.spike(doc, null);
+  CPR.skillCheck = real;
+  assert.equal(lastCard().speaker.alias, "Doc Mags");
+  assert.match(lastCard().content, /Doc Mags/);
+});
+
+test("an attack on a concealed occupant: the cards name the seat, whoever attacks; whispered to those who know them, the name stays", async () => {
+  const doc = person("Doc Mags", [], { system: { stats: { ref: { value: 8 } } } });
+  const car = ride("Thorton Galena", [doc], { x: 500 });
+  await Settings.set("occupantsShown", "silhouettes");
+  await Occupants.pick(car.token, doc);
+  // The GM attacks (and sees who it is): what the attack carries into its cards is the seat.
+  assert.equal(Occupants.target().name, "Doc Mags");
+  const aboard = Occupants.forTargets([car.token], null);
+  assert.equal(aboard[car.token.id].name, "Thorton Galena · Driver's Seat");
+
+  const base = { target: car.token.document.uuid, occupant: doc.uuid, name: aboard[car.token.id].name, attack: 17 };
+  assert.equal(await Defense.resolve(null, { ...base, evasion: 19 }), "dodged");
+  assert.deepEqual(lastCard().speaker, { alias: "Thorton Galena · Driver's Seat" });
+  assert.ok(!/Doc Mags/.test(lastCard().content));
+  // The result kept to the GM and their players: it's theirs, in their name.
+  await Settings.set("arsenalDefenseVisibility", "gm");
+  await Defense.resolve(null, { ...base, evasion: 19 });
+  assert.equal(lastCard().speaker.alias, "Doc Mags");
+  await Settings.set("arsenalDefenseVisibility", "public");
+  // The Evade or Tank prompt goes to their players and the GM alone.
+  await Defense.prompt(doc, car.token, { ...base, dv: 13 });
+  assert.equal(lastCard().speaker.alias, "Doc Mags");
+  assert.deepEqual(lastCard().whisper, ["gm1"]);
+  // A condition's card, when those go to everyone.
+  await Settings.set("conditionChat", "all");
+  await Arsenal.conditionsAsGM({ scene: "scene1", tokens: [car.token.id], ids: ["prone"], occupants: aboard });
+  const gained = chat.filter((m) => /Prone/i.test(m.content)).at(-1);
+  assert.ok(gained && !/Doc Mags/.test(gained.content) && gained.speaker.alias === "Thorton Galena · Driver's Seat");
+  await Settings.set("conditionChat", "off");
+});
+
 test("every string the feature uses is in the language file", () => {
   const mine = [...missingKeys].filter((k) => /Occupants|occupant/i.test(k));
   assert.deepEqual(mine, []);

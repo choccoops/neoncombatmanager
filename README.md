@@ -609,7 +609,14 @@ Quickhacks are the Programs Neon At Home's compendium ships, slotted in the deck
   everyone, or not at all). Quiet (◆) quickhacks keep the Ghost; a failed Breach or a Quiet hit on
   a Netrunner gives the target a roll to notice; anything else breaks it, and from then on
   everyone sees.
-- **Left to the table:** range and line of sight, counting NET Actions (the card names the cost),
+- **Range and line of sight.** A Jack In, a Breach and a quickhack need the target within the
+  deck's range (6 m hand-held, 8 m with a Range Upgrade, 50 m from a Cybersuite, +10 m a
+  Sigbooster) and in sight, measured to its token's nearest edge; someone aboard a vehicle is
+  reached through the vehicle's token, and a Netrunner aboard it is plugged in. Out of either: a
+  card to the Netrunner, no roll, no Cooldown. A link whose target leaves range, or dies, drops;
+  one out of sight is kept and can't be used till sight is back. Setting *Quickhack range and
+  line of sight*: enforce, warn only, or off; the GM can always run it anyway.
+- **Left to the table:** counting NET Actions (the card names the cost),
   a quickhack's Needs (the card names them; `api.hack.reset(actor)` clears a Cooldown that
   shouldn't have started), vehicles, a Cybersuite's built-in quickhacks, Pathfinder bonuses, and
   how many times an hour Self-ICE: Defender has soaked.
