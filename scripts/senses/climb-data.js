@@ -159,17 +159,20 @@ export const FALL_PER_TURN = 40;
 export const LEGS_MAX = 30;
 export const BROKEN_LEG_DV = 15;
 export const DFA_DV = 15;
+/** Soft Landing (a Jump Booster enhancement): falls of this much or less deal nothing. */
+export const SOFT_MAX = 10;
 
 /**
  * What a fall does on landing.
  * @param {object} o - height fallen; legs: two Cyberlegs; shorter: what gear takes off the fall
- *   (Skydrivers: 4).
- * @returns {{ counted: number, dice: string, spared: ""|"short"|"legs" }}
+ *   (Skydrivers: 4); soft: Soft Landing on both Jump Boosters (a fall of 10 or less does nothing).
+ * @returns {{ counted: number, dice: string, spared: ""|"short"|"legs"|"soft" }}
  */
-export function fallPlan({ height = 0, legs = false, shorter = 0 } = {}) {
+export function fallPlan({ height = 0, legs = false, shorter = 0, soft = false } = {}) {
   const counted = Math.max(0, Math.round(((Number(height) || 0) - (Number(shorter) || 0)) * 10) / 10);
   const dice = fallDice(counted);
   if (!dice) return { counted, dice: "", spared: "short" };
+  if (soft && counted <= SOFT_MAX) return { counted, dice: "", spared: "soft" };
   if (legs && counted <= LEGS_MAX) return { counted, dice: "", spared: "legs" };
   return { counted, dice, spared: "" };
 }

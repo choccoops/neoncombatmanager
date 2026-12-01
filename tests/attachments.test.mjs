@@ -78,7 +78,7 @@ test("the table knows the pack's names, whatever the case, a quality in front or
   assert.equal(attachmentDef("Slice ’Em Up").id, "sliceEmUp", "a curly quote");
   assert.equal(attachmentDef("K.O. (Poor)").id, "ko");
   assert.equal(attachmentName("  Poor   Zenith "), "zenith");
-  for (const n of ["Angled Foregrip", "Silencer", "Slice 'N Dice", "Pyrotechnic Launcher", "Kobold Grip", "Smartgun Link", "Zenithal Sight", ""]) assert.equal(attachmentDef(n), null, n);
+  for (const n of ["Tangled Foregrip", "Silencer", "Slice 'N Dice", "Pyrotechnic Launcher", "Kobold Grip", "Smartgun Link", "Zenithal Sight", ""]) assert.equal(attachmentDef(n), null, n);
   // Every reminder has its words.
   for (const d of ATTACHMENTS) for (const r of d.rules) {
     for (const x of r.set.remind ?? []) assert.notEqual(game.i18n.localize(`NEONCOMBAT.Arsenal.Attachment.${x.key}`), `NEONCOMBAT.Arsenal.Attachment.${x.key}`, x.key);
@@ -199,7 +199,7 @@ test("what's fitted inside a holder counts, however deep, and once", () => {
   assert.deepEqual(list.map((u) => [u.name, u.inside ?? null]), [["Magrail Kit", null], ["Zenith", "Magrail Kit"], ["Variable Scope Mount", "Magrail Kit"], ["Sniping Scope", "Variable Scope Mount"], ["Bleedout", null]]);
   assert.equal(list.find((u) => u.name === "Sniping Scope").tier, "Upgraded");
   const sp = Attachments.specials(solo.items.get("w1"), solo);
-  assert.deepEqual(sp, { critBonus: 5, firstShot: 1 }, "the one in the kit, the one on the gun; not the one in the bag");
+  assert.deepEqual(sp, { critBonus: 5, firstShot: 1, bands: [{ min: 51, modes: ["single", "aimed"], group: "far", value: 1, scope: true, name: "Sniping Scope" }] }, "the one in the kit, the one on the gun, the scope in the mount; not the one in the bag");
   assert.equal(Attachments.specials(crew("Bare", [weapon("w1", "Lexington")]).items.get("w1")), null);
 });
 

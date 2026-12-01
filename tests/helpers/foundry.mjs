@@ -190,7 +190,7 @@ globalThis.Roll = class Roll {
       }
       this.dice.push({ faces: Number(d), results });
       return String(sum);
-    }).split(/(?=[+-])/).reduce((a, b) => a + Number(b), 0);
+    }).replace(/\s+/g, "").split(/(?=[+-])/).reduce((a, b) => a + Number(b), 0);
     return this;
   }
   evaluateSync() {

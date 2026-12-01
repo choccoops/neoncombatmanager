@@ -12,6 +12,7 @@ import { Landing } from "./landing.js";
 import { Chrome, tintOf } from "./chrome.js";
 import { Tactile } from "./tactile.js";
 import { Switches } from "./switches.js";
+import { Enhancements } from "./enhancements.js";
 import { Screen } from "./screen.js";
 import { Interrupt } from "./interrupt.js";
 import { OS } from "./os.js";
@@ -71,6 +72,7 @@ export const NeonFX = {
     Chrome.init();
     Tactile.init();
     Switches.init();
+    Enhancements.init();
     Screen.init();
     Interrupt.init();
     OS.init();

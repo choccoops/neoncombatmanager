@@ -6,7 +6,8 @@ import { Conditions } from "../conditions/engine.js";
 import { classify } from "./kinds.js";
 import { Rebuilds, traitsOf } from "./rebuilds.js";
 import { loadedAmmo } from "./aa.js";
-import { specialsOf, strainOf } from "./specials.js";
+import { strainOf } from "./specials.js";
+import { Attachments } from "./attachments.js";
 import { CPR } from "../cpr.js";
 
 /**
@@ -63,6 +64,13 @@ export function flavorsInHand(actor, keysOfItem = null) {
  */
 /** The condition for holding a weapon without the BODY for it; its numbers come from the weapon's card. */
 export const STRAIN = "weaponStrain";
+/** The condition for a weapon in hand whose attachments make its holder quicker off the mark (a Race Build, a Reflex Sight, Low Latency). */
+export const EDGE = "weaponEdge";
+
+/** The Initiative a character's weapons in hand give: the best one counts (each weapon's attachments add up). */
+export function edgeOf(values = []) {
+  return Math.max(0, ...values.map((v) => Number(v) || 0));
+}
 
 export const Equipped = {
   _pending: new Map(),
@@ -117,6 +125,22 @@ export const Equipped = {
     }
     if (stale.length) await actor.deleteEmbeddedDocuments("ActiveEffect", stale, QUIET);
     await this.syncStrain(actor);
+    await this.syncEdge(actor);
+  }
+
+  /**
+   * Quick on the Draw follows the weapons in hand as well: Initiative from what's fitted to the
+   * best of them, as an Active Effect, gone when the weapon is stowed or the attachment comes off.
+   */
+  ,async syncEdge(actor) {
+    if (Registry.get(EDGE)?.disabled) return 0;
+    const value = Settings.get("arsenalRebuildConditions") ? edgeOf([...(actor.items ?? [])].filter(inHand).map((i) => Attachments.specials(i, actor)?.initiative)) : 0;
+    const mine = Conditions.effects(actor, EDGE).filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === MANAGED);
+    const had = mine.length === 1 ? Number((mine[0].changes ?? []).find((c) => c.key === "bonuses.initiative")?.value) || 0 : null;
+    if (had === value || (!value && !mine.length)) return value;
+    if (mine.length) await actor.deleteEmbeddedDocuments("ActiveEffect", mine.map((e) => e.id), QUIET);
+    if (value) await Conditions.add(EDGE, actor, { managed: MANAGED, changes: [{ key: "bonuses.initiative", value }] });
+    return value;
   }
 
   /**
@@ -126,7 +150,7 @@ export const Equipped = {
    */
   ,async syncStrain(actor) {
     if (Registry.get(STRAIN)?.disabled) return null;
-    const rules = Settings.get("arsenalRebuildConditions") ? [...(actor.items ?? [])].filter(inHand).map((i) => specialsOf(i)?.heldPenalty) : [];
+    const rules = Settings.get("arsenalRebuildConditions") ? [...(actor.items ?? [])].filter(inHand).map((i) => Attachments.specials(i, actor)?.heldPenalty) : [];
     const arms = [...(actor.items ?? [])].filter((i) => i.type === "cyberware" && i.system?.type === "cyberArm" && i.system?.isInstalled).length;
     const mine = Conditions.effects(actor, STRAIN).filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === MANAGED);
     // The stats as they'd be without the strain already on them (for a card's "(min 4)").

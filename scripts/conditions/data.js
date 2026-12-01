@@ -183,6 +183,8 @@ export const CONDITIONS = [
   { id: "improvedSmart", category: "combat", img: `${A}/improved-smart.svg`, page: "2070", mirror: "rebuild", hud: false },
   // Holding a weapon without the BODY its card asks for: the numbers come from the weapon (scripts/arsenal/equipped.js).
   { id: "weaponStrain", category: "combat", img: `${A}/weapon-strain.svg`, page: "2070", mirror: "rebuild", hud: false },
+  // A weapon in hand whose attachments add to Initiative (a Race Build, a Reflex Sight, Low Latency): the number comes from the weapon.
+  { id: "weaponEdge", category: "combat", img: `${A}/smart-rebuild.svg`, page: "2070", mirror: "rebuild", hud: false, changes: [init(1)] },
 
   /* ------------------------------------------------------------------ */
   /*  Raising the Stakes (2070): the Plot Die. Each rides one Check.    */
@@ -256,6 +258,10 @@ export const CONDITIONS = [
   { id: "chromeFalconMove", category: "chrome", img: `${A}/sandevistan.svg`, page: "2070", hud: false, changes: [{ key: "system.stats.move.value", value: 2 }] },
   { id: "chromeFalconEvasion", category: "chrome", img: `${A}/sandevistan.svg`, page: "2070", hud: false, changes: [{ key: "bonuses.evasion", value: 4, situational: true, onByDefault: false }] },
   // A Kerenzikov runs from the day it's installed (scripts/neonfx/switches.js keeps it on); the +2 Initiative is its Boost System's.
+  // Enhancements with a rule of their own (scripts/neonfx/enhancements.js, os.js).
+  { id: "defenzikov", category: "combat", img: `${A}/qh-speedware.svg`, page: "2070", hud: false, duration: 3, changes: [{ key: "bonuses.universalDamageReduction", value: 2 }] },
+  { id: "painducer", category: "combat", img: `${A}/chrome-running.svg`, page: "2070", hud: false, changes: [{ key: "bonuses.allActions", value: 2 }, { key: "system.stats.move.value", value: 6 }] },
+  { id: "rageCrash", category: "combat", img: `${A}/berserk.svg`, page: "2070", duration: R3, changes: [{ key: "bonuses.allActions", value: -2 }] },
   { id: "chromeKerenzikov", category: "chrome", img: `${A}/qh-speedware.svg`, page: "2070", hud: false, changes: [init(2), { key: "bonuses.perception", value: 2, situational: true, onByDefault: false }] },
   // Chrome switched on from the Action HUD or the Token HUD, with nothing a roll key can carry: the hint says what it does.
   { id: "chromeOpticalCamo", category: "chrome", img: `${A}/chrome-running.svg`, page: "2070", duration: R20 },

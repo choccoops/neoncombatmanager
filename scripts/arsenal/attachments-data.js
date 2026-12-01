@@ -23,6 +23,12 @@
  *   variant    the choice made on the attachment (its name, or a `variant` flag)
  *   with / without   another attachment on the weapon, or none such (source of a RegExp against its name)
  *   hostHas    a key the weapon's own card already has
+ *   sw         one of the weapon's switches is on (its id; on a damage roll, one that rode the attack too)
+ *   mode       the fire mode: "single" | "aimed" | "autofire" | "suppressive" (a string or a list)
+ *   gripped    held in two hands: a weapon that needs both, or the Two hands switch
+ *   steady     the shooter is Prone, or the weapon's Bipod is deployed
+ *   skilled    Skill 7+ in the weapon's Skill
+ *   itemType   the host: "weapon" | "cyberware"
  *
  * `set` (how each folds into the weapon's rules):
  *   attackMod, aimedMod, autofireMod, critBonus, firstShot, aimedDodge   added
@@ -36,6 +42,31 @@
  *   throughCover, noAimed, ap, noPowerBonus   switched on
  *   bodyReqAdd       added to the card's BODY requirement
  *   check / effect   the card's, when it has none (else they come up as a reminder)
+ *   switch           { id, once?, pinned?, untilTurn?, needs?, card? }: a switch of the weapon's own on the
+ *                    Action HUD (its label: Arsenal.Switch.<id>). What it does is a rule gated on `sw`.
+ *                    once: it goes off with the roll it rode (an attack's carries to that attack's damage);
+ *                    pinned: no Move Action and no dodging ranged attacks while on; untilTurn: off at the
+ *                    holder's next Turn; needs "firedLast": only after firing it last Round; card: says so in chat
+ *   band             { min?, max?, modes?, hands?, ammoVariety?, group, value, held?, scope? }: an attack
+ *                    modifier by the distance to the target (metres), fire mode and grip. One per group
+ *                    counts (the best), so two short-range sights don't add. held: the value while the Held
+ *                    Action switch is on; scope: a scope's band (a Steadied Scope widens its modes)
+ *   bandModes        fire modes added to every scope band on the weapon
+ *   relief           { value, aimed?, of, within? }: that much of the roll's penalties given back, never
+ *                    more than there is. of: "all", or a list of "armor" | "wound" | "injury"
+ *   retry            { base?, within?, ap? }: an Improved Smart retry's number, its reach, Armor-Piercing on a retried hit
+ *   noLinkBonus      the Smart Rebuild's (or a Smartgun Link's) +1 is given up
+ *   initiative       added to Initiative while the weapon is in hand (the best weapon counts)
+ *   dice             more damage dice (not on Autofire)
+ *   capAdd           added to the Autofire rating
+ *   autofireD10      one Autofire damage d6 is a d10 that stays out of Critical Injuries
+ *   ammoAs           the ammo type the damage card goes by
+ *   halfSP           the damage halves the target's SP
+ *   critSwap         { effect }: a Critical Injury's Bonus Damage is traded for that condition
+ *   lowDie           a 2 on the attack die counts +1, a 1 counts +2 (after the fumble)
+ *   equalizer        a button on the damage card: one more d6 for a hit that didn't beat the SP
+ *   coverBreach      metres: a ×2 button for cover hit within that range
+ *   mounted, throughThick   switched on
  *   remind           [{ on, key }]: a line from the language file on the roll that triggers it.
  *                    on: "attack", "autofire", "suppressive" (attack cards); "damage",
  *                    "aimedDamage" (damage cards); "crit", "headCrit" (a Critical Injury)
@@ -96,6 +127,100 @@ export const ATTACHMENTS = [
   { id: "modifiedPlating", match: "modified plating", rules: [
     { when: { variant: "thermal" }, set: { ablate: { extra: 1 } } },
     { when: { variant: null }, set: { remind: [{ on: "damage", key: "modifiedPlating" }] } }
+  ] },
+  /* ---------------------------------------- */
+  /*  Switches: a choice made on the HUD      */
+  /* ---------------------------------------- */
+  { id: "airburstLink", match: "airburst link", rules: [
+    { when: { explosive: true }, set: { switch: { id: "airburst", once: true } } },
+    { when: { explosive: true, sw: "airburst" }, set: { attackMod: -4, remind: [{ on: "crit", key: "airburst" }] } }
+  ] },
+  { id: "airstrike", match: "airstrike", rules: [
+    { when: { ranged: false }, set: { switch: { id: "airstrike", once: true } } },
+    { when: { ranged: false, sw: "airstrike" }, set: { dice: 1, effect: { id: "prone", dv: 13, skill: "Athletics", crit: true }, remind: [{ on: "crit", key: "airstrike" }] } }
+  ] },
+  { id: "bipod", match: "bipod", rules: [
+    { when: { ranged: true }, set: { switch: { id: "deployed", pinned: true } } },
+    { when: { ranged: true, sw: "deployed" }, set: { attackMod: 1, mounted: true } }
+  ] },
+  { id: "cockingLever", match: "cocking lever", rules: [
+    { set: { switch: { id: "cocked", once: true } } },
+    { when: { sw: "cocked" }, set: { dice: 1, ablate: { extra: 1 } } }
+  ] },
+  // Folded, the weapon is concealable: that's the weapon's own field, which Neon Hub keeps.
+  { id: "foldingStructure", match: "folding structure", rules: [
+    { set: { switch: { id: "folded" } } },
+    { when: { sw: "folded" }, set: { attackMod: -2 } }
+  ] },
+  { id: "recoilPadding", match: "recoil padding", rules: [
+    { set: { switch: { id: "padded", untilTurn: true, needs: "firedLast", card: true } } },
+    { when: { sw: "padded" }, set: { attackMod: 1 } }
+  ] },
+  // The rounds act as Rubber ammo: the card goes by it, and the line says what that means (the system has no rule for Rubber).
+  { id: "pax", match: "pax", rules: [
+    { when: { ranged: true, explosive: false }, set: { switch: { id: "pax", once: true } } },
+    { when: { ranged: true, explosive: false, sw: "pax" }, set: { ammoAs: "rubber", remind: [{ on: "damage", key: "pax" }] } }
+  ] },
+  { id: "heavyBarrel", match: "heavy barrel", rules: [
+    { set: { switch: { id: "heavy" } } },
+    { when: { sw: "heavy", mode: "autofire" }, set: { attackMod: -2, autofireD10: true, remind: [{ on: "autofire", key: "heavyBarrel" }] } }
+  ] },
+  // Thrown is the thrower's word: the system has no throw of its own for a melee weapon.
+  { id: "javelin", match: "javelin", rules: [
+    { when: { ranged: false }, set: { switch: { id: "thrown", once: true } } },
+    { when: { ranged: false, sw: "thrown" }, set: { halfSP: true, remind: [{ on: "attack", key: "javelin" }] } }
+  ] },
+  /* ---------------------------------------- */
+  /*  Bands: by the distance to the target    */
+  /* ---------------------------------------- */
+  { id: "shortScope", match: "short scope", rules: [{ set: { band: { max: 12, modes: ["single"], hands: 2, group: "short", value: 1, scope: true } } }] },
+  { id: "glowSights", match: "glow sights?", rules: [{ set: { band: { max: 12, modes: ["single"], hands: 2, group: "short", value: 1 } } }] },
+  { id: "longScope", match: "(?:jue )?long scope", rules: [{ set: { band: { min: 13, max: 50, modes: ["single"], hands: 2, group: "long", value: 1, scope: true } } }] },
+  { id: "snipingScope", match: "sniping scope", rules: [{ set: { band: { min: 51, modes: ["single", "aimed"], group: "far", value: 1, scope: true } } }] },
+  { id: "kanetsugu", match: "kanetsugu(?: short scope)?", rules: [
+    { set: { band: { max: 12, modes: ["single"], hands: 2, group: "short", value: 1, held: 2, scope: true }, switch: { id: "held", once: true } } }
+  ] },
+  { id: "saika", match: "saika(?: long scope)?", rules: [
+    { set: { band: { min: 13, max: 50, modes: ["single"], hands: 2, group: "long", value: 1, held: 2, scope: true }, switch: { id: "held", once: true } } }
+  ] },
+  { id: "chainsawGrip", match: "chainsaw grip", rules: [
+    { set: { noAimed: true, band: { max: 12, modes: ["autofire"], group: "chainsaw", value: 1 } } },
+    { set: { band: { max: 12, ammoVariety: "shotgunShell", group: "chainsaw", value: 1 } } }
+  ] },
+  { id: "steadiedScope", match: "steadied scope", rules: [{ set: { bandModes: ["autofire"] } }] },
+  { id: "sawnOff", match: "sawn[- ]off", rules: [{ set: { attackMod: -2, bodyReqAdd: 3, band: { min: 51, group: "sawnOff", value: -2 } } }] },
+  { id: "rapidFire", match: "rapid fire", rules: [{ set: { attackMod: -2, bodyReqAdd: 3 } }] },
+  /* ---------------------------------------- */
+  /*  Initiative while in hand, and the link  */
+  /* ---------------------------------------- */
+  { id: "raceBuild", match: "race build", rules: [{ when: { ranged: true }, set: { initiative: 2 } }] },
+  { id: "reflexSight", match: "reflex sight", rules: [{ when: { ranged: true }, set: { initiative: 1 } }] },
+  { id: "lowLatency", match: "low latency", rules: [{ set: { initiative: 2, noLinkBonus: true } }] },
+  { id: "panorama", match: "panorama", rules: [{ when: { flavor: "smart" }, set: { noLinkBonus: true, retry: { within: 7 } } }] },
+  { id: "gambiteer", match: "gambiteer", rules: [{ when: { flavor: "smart" }, set: { retry: { base: 10, ap: true } } }] },
+  /* ---------------------------------------- */
+  /*  Tech charges                            */
+  /* ---------------------------------------- */
+  { id: "spinetickler", match: "spinetickler", rules: [
+    { when: { flavor: "tech", charged: true }, set: { critSwap: { effect: "emp" }, remind: [{ on: "crit", key: "spinetickler" }] } },
+    { when: { flavor: "tech", charged: true, ammoType: "emp" }, set: { remind: [{ on: "damage", key: "spineticklerEmp" }] } }
+  ] },
+  { id: "wallpuncher", match: "wallpuncher", rules: [
+    { when: { flavor: "tech", charged: true }, set: { ablate: { extra: 2 }, throughThick: true, capAdd: 1 } },
+    { when: { flavor: "tech", charged: true, mode: ["single", "aimed"] }, set: { dice: 1 } }
+  ] },
+  /* ---------------------------------------- */
+  /*  One of a kind                           */
+  /* ---------------------------------------- */
+  { id: "angledForegrip", match: "angled foregrip", rules: [
+    { when: { ranged: true, gripped: true, skilled: true, without: "^foregrip" }, set: { relief: { value: 1, aimed: 2, of: ["armor", "wound", "injury"] } } }
+  ] },
+  { id: "rubberGrip", match: "rubber grip", rules: [{ when: { ranged: true, itemType: "weapon" }, set: { relief: { value: 1, of: "all", within: 50 } } }] },
+  { id: "equalizer", match: "equalizer", rules: [{ when: { ranged: true, explosive: false }, set: { equalizer: true } }] },
+  { id: "precisionStock", match: "precision stock", rules: [{ when: { steady: true, mode: "single" }, set: { lowDie: true } }] },
+  { id: "breachingMuzzle", match: "breaching muzzle", rules: [
+    { set: { coverBreach: 2, remind: [{ on: "attack", key: "breachingMuzzle" }] } },
+    { when: { ammoVariety: "shotgunShell" }, set: { throughCover: true } }
   ] }
 ];
 
@@ -150,6 +275,9 @@ export function gateHolds(when = {}, ctx = {}, upgrade = null) {
       case "hands":
         if (Number(ctx.hands) !== Number(want)) return false;
         break;
+      case "sw":
+        if (!asList(want).some((id) => (ctx.sw ?? []).includes(id))) return false;
+        break;
       default:
         if (want === true) {
           if (ctx[k] !== true) return false;
@@ -177,8 +305,14 @@ export function attachmentRules(upgrades = [], ctx = {}, list = ATTACHMENTS) {
     const def = attachmentDef(u?.name, list);
     if (!def) continue;
     for (const r of def.rules) {
-      if (gateHolds(r.when, moment, u)) rules.push({ id: def.id, name: u.name, set: r.set });
-      else if (r.when?.twoHands && gateHolds(r.when, { ...moment, twoHands: true }, u)) twoHandSwitch = true;
+      const holds = gateHolds(r.when, moment, u);
+      if (holds) rules.push({ id: def.id, name: u.name, set: r.set });
+      // What waits on the grip: the switch is offered (and stays there to be let go of). A weapon that
+      // needs both hands is gripped already.
+      const strict = !!r.when?.twoHands;
+      const grip = !!r.when?.gripped && Number(moment.hands) < 2;
+      if ((strict || grip) && gateHolds(r.when, { ...moment, twoHands: true, gripped: true }, u)) twoHandSwitch = true;
+      if (holds && [r.set?.band].flat().some((b) => b?.hands === 2) && Number(moment.hands) < 2) twoHandSwitch = true;
     }
   }
   return { rules, twoHandSwitch };
@@ -197,6 +331,7 @@ export function mergeSpecials(base, rules = [], text = (key) => key, { twoHandSw
   if (base?.twoHanded) out.twoHanded = { ...base.twoHanded };
   if (base?.reload) out.reload = { ...base.reload };
   if (base?.bodyReq) out.bodyReq = { ...base.bodyReq };
+  for (const k of ["recoil", "recoilAuto", "heldPenalty"]) if (base?.[k]) out[k] = { ...base[k] };
   out.remind = [...(base?.remind ?? [])];
   let aimedDice = 0;
   const later = [];
@@ -210,7 +345,33 @@ export function mergeSpecials(base, rules = [], text = (key) => key, { twoHandSw
         case "firstShot":
         case "aimedDodge":
         case "mixed":
+        case "initiative":
+        case "dice":
+        case "capAdd":
           out[k] = (Number(out[k]) || 0) + Number(v);
+          break;
+        case "switch":
+          out.switches ??= [];
+          if (!out.switches.some((x) => x.id === v.id)) out.switches.push({ ...v, name });
+          break;
+        case "band":
+          (out.bands ??= []).push({ ...v, name });
+          break;
+        case "bandModes":
+          out.bandModes = [...new Set([...(out.bandModes ?? []), ...v])];
+          break;
+        case "relief":
+          (out.relief ??= []).push({ ...v, name });
+          break;
+        case "retry":
+          out.retry = { ...(out.retry ?? {}), ...v, name };
+          break;
+        case "ammoAs":
+        case "coverBreach":
+          out[k] = v;
+          break;
+        case "critSwap":
+          out.critSwap = { ...v, name };
           break;
         case "aimedDice":
           aimedDice = Math.max(aimedDice, Number(v) || 0);
@@ -243,13 +404,22 @@ export function mergeSpecials(base, rules = [], text = (key) => key, { twoHandSw
         case "noAimed":
         case "ap":
         case "noPowerBonus":
+        case "noLinkBonus":
+        case "mounted":
+        case "throughThick":
+        case "lowDie":
+        case "equalizer":
+        case "autofireD10":
+        case "halfSP":
           if (v) out[k] = true;
           break;
         case "bodyReqAdd":
+          // Every BODY the card asks for: to fire it, to fire it unhurt, to hold it.
           if (out.bodyReq) {
             out.bodyReq.body += Number(v);
             if (out.bodyReq.proneBody) out.bodyReq.proneBody += Number(v);
           }
+          for (const key of ["recoil", "recoilAuto", "heldPenalty"]) if (out[key]?.body) out[key].body += Number(v);
           break;
         case "check":
           if (!out.check && !out.effect?.dv) out.check = { dv: v.dv, skill: v.skill, text: text(v.key, name), fitted: true };
@@ -275,6 +445,91 @@ export function mergeSpecials(base, rules = [], text = (key) => key, { twoHandSw
   }
   if (twoHandSwitch) out.twoHandSwitch = true;
   if (!out.remind.length) delete out.remind;
-  for (const k of ["attackMod", "aimedMod", "autofireMod", "critBonus", "firstShot", "aimedDodge"]) if (!out[k]) delete out[k];
+  for (const k of ["attackMod", "aimedMod", "autofireMod", "critBonus", "firstShot", "aimedDodge", "initiative", "dice", "capAdd"]) if (!out[k]) delete out[k];
   return Object.keys(out).length ? out : null;
+}
+
+/* ---------------------------------------- */
+/*  Switches, bands, relief: the sums       */
+/* ---------------------------------------- */
+
+/**
+ * Is a switch on? `true` is; one flipped for a while ({ combat, round }: until the holder's next
+ * Turn) is for the rest of that Round, and in the next until their Turn comes up.
+ * @param {object} now - { combat, round, turn, myTurn }: the fight, its Round, whose Turn it is and the holder's place in the order
+ */
+export function switchLive(v, now = {}) {
+  if (!v) return false;
+  if (v === true) return true;
+  if (!v.combat || v.combat !== now.combat) return false;
+  if (now.round === v.round) return true;
+  return now.round === v.round + 1 && Number.isFinite(now.myTurn) && Number(now.turn) < now.myTurn;
+}
+
+/** The ids of a weapon's switches that are on; for a damage roll, those that rode its attack too. */
+export function liveSwitches(state = {}, now = {}, { damage = false } = {}) {
+  const out = Object.entries(state?.sw ?? {}).filter(([, v]) => switchLive(v, now)).map(([id]) => id);
+  if (damage) for (const [id, v] of Object.entries(state?.swFired ?? {})) if (v && !out.includes(id)) out.push(id);
+  return out;
+}
+
+/**
+ * What a weapon's bands give an attack: { value, parts: [{ name, value }] }. Each band asks for a
+ * distance (no target, no band), and may ask for a fire mode, both hands or a kind of ammo; of a
+ * group, the one that gives most counts.
+ * @param {object} shot - { distance, mode, gripped, ammoVariety, held, extraModes }
+ */
+export function bandMod(bands = [], { distance = null, mode = "single", gripped = false, ammoVariety = "", held = false, extraModes = [] } = {}) {
+  const out = { value: 0, parts: [] };
+  if (distance === null || distance === undefined || !Number.isFinite(Number(distance))) return out;
+  const d = Math.max(0, Math.round(Number(distance)));
+  const best = new Map();
+  (bands ?? []).forEach((b, i) => {
+    const modes = b.modes ? [...b.modes, ...(b.scope ? extraModes ?? [] : [])] : null;
+    if (modes && !modes.includes(mode)) return;
+    if (b.hands === 2 && !gripped) return;
+    if (b.ammoVariety && b.ammoVariety !== ammoVariety) return;
+    if (d < (b.min ?? 0) || d > (b.max ?? Infinity)) return;
+    const value = Number(held && b.held ? b.held : b.value) || 0;
+    const key = b.group ?? `#${i}`;
+    const had = best.get(key);
+    if (!had || Math.abs(value) > Math.abs(had.value)) best.set(key, { name: b.name ?? "", value });
+  });
+  for (const p of best.values()) {
+    if (!p.value) continue;
+    out.value += p.value;
+    out.parts.push(p);
+  }
+  return out;
+}
+
+/**
+ * How much of a roll's penalties a weapon's grips give back, never more than the penalties they
+ * answer to, nor than the roll carries in all.
+ * @param {object[]} mods - the roll's modifiers ({ value })
+ * @param {object[]} reliefs - { value, aimed?, of, within? }
+ * @param {object} shot - { aimed, distance, kindOf: mod -> "armor" | "wound" | "injury" | "other" }
+ */
+export function reliefOf(mods = [], reliefs = [], { aimed = false, distance = null, kindOf = () => "other" } = {}) {
+  const neg = (mods ?? []).filter((m) => Number(m?.value) < 0);
+  const all = neg.reduce((sum, m) => sum - Number(m.value), 0);
+  let given = 0;
+  for (const r of reliefs ?? []) {
+    if (r.within !== undefined && r.within !== null && !(distance !== null && Number.isFinite(Number(distance)) && Math.round(Number(distance)) <= r.within)) continue;
+    const pool = r.of === "all" ? all : neg.filter((m) => r.of.includes(kindOf(m))).reduce((sum, m) => sum - Number(m.value), 0);
+    const want = Number(aimed && r.aimed ? r.aimed : r.value) || 0;
+    given += Math.max(0, Math.min(want, pool, all - given));
+  }
+  return given;
+}
+
+/** A Precision Stock's low die: a 2 counts +1, a 1 counts +2. */
+export const lowDieBonus = (die) => ({ 1: 2, 2: 1 }[Number(die)] ?? 0);
+
+/** An Autofire damage formula with one d6 rolled as a d10 (which stands apart, so it can't make a Critical Injury): "2d6" -> "1d6 + 1d10". */
+export function heavyFormula(formula) {
+  const m = /^(\d+)d6(dl\d+)?$/.exec(String(formula ?? "").trim());
+  if (!m) return formula;
+  const n = Number(m[1]) - 1;
+  return n > 0 ? `${n}d6${m[2] ?? ""} + 1d10` : "1d10";
 }

@@ -61,8 +61,12 @@ export function weaponsOf(actor) {
   } catch {
     /* an older system: read the items */
   }
-  return (actor.items ?? []).filter((i) => (i.type === "weapon" && i.system?.equipped === "equipped")
-    || (i.type === "cyberware" && i.system?.isWeapon && (i.system?.isInstalled || i.system?.isInstalledInActor)));
+  const held = (i) => (i.type === "weapon" && i.system?.equipped === "equipped")
+    || (i.type === "cyberware" && i.system?.isWeapon && (i.system?.isInstalled || i.system?.isInstalledInActor));
+  // And an attachment set up as a second weapon (an underbarrel), on a weapon that's in hand.
+  const under = (i) => i.type === "itemUpgrade" && i.system?.modifiers?.secondaryWeapon?.configured
+    && (actor.items ?? []).some((h) => held(h) && (h.system?.installedItems?.list ?? []).includes(i.id));
+  return (actor.items ?? []).filter((i) => held(i) || under(i));
 }
 
 /** Neon Hub's guns that come apart (api.items.modular), when it's there. */
@@ -142,6 +146,8 @@ export function catalog(actor, { token = null, combat = game.combat } = {}) {
     if (own?.mixed) buttons.push({ key: `rnd:${w.id}`, label: L(`${LANG}.Arsenal.Mixed.Button`), icon: "fa-solid fa-shuffle", sub: Iconics.chambered(actor, w)?.name ?? "", on: !!Rebuilds.state(actor, w).round });
     if (own?.twoHanded || own?.twoHandSwitch) buttons.push({ key: `2h:${w.id}`, label: L(`${LANG}.Arsenal.TwoHands`), icon: "fa-solid fa-hands", on: !!Rebuilds.state(actor, w).twoHands });
     buttons.push(...Rebuilds.buttons(actor, w, traits).filter((b) => !(own?.noRicochet && b.key.startsWith("rico:"))));
+    // The switches its attachments bring: a Bipod deployed, a stock folded, a lever cocked.
+    buttons.push(...Attachments.buttons(w, actor, own));
     // A Tech gun's scope: target whoever it shows behind thin cover (each press, the next one).
     if (traits.active.includes("charge") && Xray.on) {
       const seen = Xray.drawn.size;

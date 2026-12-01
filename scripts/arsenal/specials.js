@@ -187,7 +187,7 @@ export function parseSpecials(html) {
     if (id && !out.effect) out.effect = { id, dv: Number(chk[1]), skill: chk[2], own: true };
   }
   // Explosives that burst in an area of their own.
-  const area = t.match(/(?:explosives|grenades|rockets) burst in a (\d+)×\1m area/i);
+  const area = t.match(/(?:explosives|grenades|rockets)\b[^.;]*?\bburst in a (\d+)×\1m area/i);
   if (area) out.area = Number(area[1]);
   // Rules that remember the fight: what the weapon did last Round, the first roll of a fight, a streak.
   const firstDmg = t.match(/Its first (damage roll each fight|attack each Round) counts (\d)s as 6s/i);

@@ -118,13 +118,17 @@ export function traitsOf(flavor, upgrades = [], list = RebuildRegistry.all()) {
 /**
  * Modifiers for an attack roll: [{ id, value, source }].
  * @param {object} t - traitsOf
- * @param {object} ctx - { ranged, aimed, ricochet, linked, baked }; baked: the weapon's own
- *   attack modifier already holds the bonus (Neon Hub's Smart guns), so without a link it comes off
+ * @param {object} ctx - { ranged, aimed, ricochet, linked, baked, givenUp }; baked: the weapon's own
+ *   attack modifier already holds the bonus (Neon Hub's Smart guns), so without a link it comes off;
+ *   givenUp: an attachment traded the bonus away
  */
-export function attackMods(t, { ranged = true, aimed = false, ricochet = false, linked = true, baked = false } = {}, localize = L) {
+export function attackMods(t, { ranged = true, aimed = false, ricochet = false, linked = true, baked = false, givenUp = false } = {}, localize = L) {
   const out = [];
   if (ranged && t.attackMod) {
-    if (baked && t.needsLink && !linked) out.push({ id: `${MODULE_ID}-smart`, value: -t.attackMod, source: localize(`${LANG}.Arsenal.Mod.noLink`) });
+    // Given up for something else (Low Latency, Panorama): a baked +1 comes off, linked or not; another never goes on.
+    if (givenUp) {
+      if (baked) out.push({ id: `${MODULE_ID}-smart`, value: -t.attackMod, source: localize(`${LANG}.Arsenal.Mod.linkGivenUp`) });
+    } else if (baked && t.needsLink && !linked) out.push({ id: `${MODULE_ID}-smart`, value: -t.attackMod, source: localize(`${LANG}.Arsenal.Mod.noLink`) });
     else if (!baked && (!t.needsLink || linked)) out.push({ id: `${MODULE_ID}-smart`, value: t.attackMod, source: localize(`${LANG}.Arsenal.Mod.smart`) });
   }
   if (ricochet && !aimed) out.push({ id: `${MODULE_ID}-ricochet`, value: RICOCHET_PENALTY + (t.ricochetBonus || 0), source: localize(`${LANG}.Arsenal.Mod.ricochet`) });

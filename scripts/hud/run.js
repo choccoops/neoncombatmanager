@@ -67,6 +67,12 @@ export const Run = {
         const { Arsenal } = await import("../arsenal/arsenal.js");
         return Arsenal.toggle(actor, item, { rico: "ricochet", chg: "charge", "2h": "twoHands", rnd: "round" }[kind], { token });
       }
+      case "sw": {
+        // One of a weapon's own switches (what's fitted to it): "sw:<weapon>:<switch>".
+        if (!item || !rest[1]) return null;
+        const { Arsenal } = await import("../arsenal/arsenal.js");
+        return Arsenal.toggle(actor, item, "switch", { token, id: rest[1] });
+      }
       case "sense": {
         const { Senses } = await import("../senses/senses.js");
         if (id === "target") return (await import("../arsenal/xray.js")).Xray.cycle();

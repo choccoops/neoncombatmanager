@@ -681,6 +681,22 @@
         "name": "Weapon Strain",
         "hint": "Holding a weapon without the BODY (or the paired cyberarms) its card asks for: the penalties to REF, DEX or MOVE the card gives, for as long as it's in hand. Stow it and they go; whether it's mounted is the GM's call."
       },
+      "weaponEdge": {
+        "name": "Quick on the Draw",
+        "hint": "A weapon in hand whose attachments make its holder quicker off the mark (a Race Build, a Reflex Sight, Low Latency): their Initiative bonus for as long as it stays in hand. The best weapon in hand counts. Stow it and the bonus goes."
+      },
+      "defenzikov": {
+        "name": "Defenzikov",
+        "hint": "A Defenzikov in a Kerenzikov, in the first Round of a fight: damage that gets past armor is 2 less (the armor still ablates). It counts when the damage dialog's Active Effect reduction box is ticked, and goes when the Round is over."
+      },
+      "painducer": {
+        "name": "Painducer",
+        "hint": "A Painducer in a Pain Editor, while Mortally Wounded: only the Seriously Wounded penalties apply, so 2 of the −4 come back and MOVE is whole. Death Saves and the automatic Critical Injuries are as ever. It follows the Wound State."
+      },
+      "rageCrash": {
+        "name": "Rage Crash",
+        "hint": "A Berserk with a Rage Governor has just stopped: −2 to all Checks for 3 Rounds."
+      },
       "improvedSmart": {
         "name": "Improved Smart Loaded",
         "hint": "Improved Smart Ammunition in a Smart gun in hand. Its attacks ignore every visual obscurement penalty (Low Light, Darkness, Obscured, smoke, pop-ups, weather's sight penalties): they come off the roll before its dialog opens, and the card says how much. A miss by 5 or less gets a second try at 14 + 1d10 (+ LUCK). The gun's own +1 shows on the roll as Smart weapon."
@@ -3002,6 +3018,7 @@
         "EachTurn": "A choice at the start of each of their Turns: a card asks.",
         "Cooldown": "Cooldown once it stops: {span}.",
         "CoolingNow": "Cooling down for {span}.",
+        "RageCrash": "The Rage Governor's crash: −2 to all Checks for 3 Rounds.",
         "EarlyNext": "Starting it again before then costs {n} Humanity Loss.",
         "Healed": "{n} HP back as it stops.",
         "TurnTitle": "{name}: this Turn's choice",
@@ -3099,13 +3116,44 @@
       "Mod": {
         "smart": "Smart weapon",
         "ricochet": "Ricochet",
-        "noLink": "Smart weapon without a link"
+        "noLink": "Smart weapon without a link",
+        "linkGivenUp": "Link bonus given up"
       },
       "Ricochet": "Ricochet",
       "TableButton": "Roll this weapon's 1d{die}",
       "TableTitle": "{weapon}: {total}",
       "EffectButton": "{effect}: the {count} targeted",
       "NoCapacity": "{name} takes no capacity attachments: {upgrade} doesn't belong on it.",
+      "Rangefinder": "Rangefinder",
+      "Switch": {
+        "airburst": "Airburst",
+        "airstrike": "Airstrike",
+        "deployed": "Bipod",
+        "cocked": "Cocked",
+        "folded": "Folded",
+        "padded": "Braced",
+        "pax": "Pax",
+        "heavy": "Heavy Barrel",
+        "thrown": "Thrown",
+        "held": "Held Action"
+      },
+      "SwitchNeeds": {
+        "firedLast": "{weapon}: {name} only works the Round after the weapon was fired."
+      },
+      "SwitchCard": {
+        "padded": {
+          "Title": "{name} braces {weapon}",
+          "Body": "That's the Move Action, given up as the Turn starts: +1 to this weapon's attacks until their next Turn."
+        }
+      },
+      "AmmoAs": {
+        "rubber": "Rubber"
+      },
+      "Equalizer": {
+        "Button": "Equalizer: 1d6 more",
+        "Flavor": "Equalizer · {damage} + {die} = {total}. If that beats the SP, it deals damage and ablates as normal. This die never counts toward a Critical Injury."
+      },
+      "RetryAp": "these rounds are Armor-Piercing",
       "AmmoOnly": {
         "smart": "Improved Smart Ammunition",
         "armorPiercing": "Armor-Piercing ammo",
@@ -3138,6 +3186,16 @@
         "burstShortDamage": "A short burst: the last {rounds} in the magazine, for {damage}.",
         "autofireRounds": "This weapon's Autofire spends {rounds}.",
         "specialMod": "This weapon's own rule: {value} to the attack.",
+        "switches": "Switched on: {list}.",
+        "lowDie": "Precision Stock: the low die counts +{bonus}, so this attack comes to {total}.",
+        "smartGivenUp": "The Smart weapon's +1 is given up for what's fitted to it.",
+        "moreDice": "+{dice}d6 from what's fitted.",
+        "heavyBarrel": "Heavy Barrel: one d6 was rolled as a d10. It's in the total, and it can't count toward a Critical Injury.",
+        "capAdd": "Charged: the Autofire multiplier can go {value} higher.",
+        "ammoAs": "These rounds act as {ammo} ammo.",
+        "halfSP": "Thrown: the target's SP counts for half.",
+        "springJoints": "Spring Joints: 1 more SP ablated (once a Round).",
+        "critSwap": "This Critical Injury's Bonus Damage is traded away for {effect}; the injury and the damage still land.",
         "shortBurstDamage": "Fired short of a full burst: {damage}.",
         "dropLowest": "This weapon rolls {formula} and drops the lowest.",
         "aimedDice": "Aimed Shot with this weapon: +{dice}d6.",
@@ -3458,7 +3516,15 @@
         "cyclone": "{name}: if you moved more than 8m since your last Turn began and this is its second damage to the same target this Turn, they take 3 more straight to HP.",
         "improvedSilencer": "{name}: silenced. Hearing the shot takes −2 to Perception (−4 with Subsonic ammo).",
         "elegantSpeed": "{name}: with your speedware running, LUCK spent on this attack (not a throw) counts +1 more.",
-        "modifiedPlating": "{name}: if its Thermal plating was chosen, this ablates 1 extra SP."
+        "modifiedPlating": "{name}: if its Thermal plating was chosen, this ablates 1 extra SP.",
+        "airburst": "{name}: the round burst overhead. Roll its Critical Injuries on the Head table.",
+        "airstrike": "{name}: struck out of a jump. The target beats DV13 Athletics or goes Prone.",
+        "pax": "{name}: these rounds act as Rubber ammo. Its battery is spent now: swap it (an Action) or give it an hour to recharge.",
+        "heavyBarrel": "{name}: this burst fires double the rounds. Take as many again out of the magazine.",
+        "javelin": "{name}: thrown. Its damage halves the target's SP, and the throw can be half of a ROF2 attack.",
+        "spinetickler": "{name}: in place of the Bonus Damage, the target is hit as if by EMP ammo. They roll its usual Cybertech Check; the button is for the one who fails it.",
+        "spineticklerEmp": "{name}: this attack already causes EMP, so the target's Cybertech Check against it takes −4.",
+        "breachingMuzzle": "{name}: a shot at cover within 2m hits it without a roll and deals it double damage."
       }
     },
     "Ruler": {
@@ -3524,6 +3590,7 @@
       "Behind": "Behind {cover} ({hp} HP): the shot hits the cover, and at 0 HP the cover soaks this whole shot.",
       "Shooting": "That's cover: {cover} ({hp} HP) takes the shot.",
       "HitButton": "Hit the cover: {cover} ({name})",
+      "BreachButton": "Breach: double damage to {cover} (within {metres}m)",
       "Shielded": "shielded by {cover}",
       "Through": "the blast goes through {cover}",
       "AreaHint": "Cover in the area, and cover between it and anyone inside, takes the damage (a rocket's double). Untick what it doesn't reach."
@@ -3730,6 +3797,7 @@
         "Still": "{name} falls {fell} {unit}. {left} {unit} still to go.",
         "Hurt": "{name} falls {height} {unit} and hits the ground.",
         "Short": "{name} drops {height} {unit}: under 10, so no damage from the fall.",
+        "Soft": "{name} drops {height} {unit} onto Soft Landing boosters: 10 or less, so no damage from the fall.",
         "Legs": "{name} falls {height} {unit} and lands on two Cyberlegs: no damage and no Broken Leg, as the fall is no more than 30 (corebook pg. 181).",
         "Shorter": "Their gear takes {shorter} {unit} off the fall: it counts as {counted} {unit}.",
         "Damage": "{dice} = <b>{total}</b> damage, soaked by body armor, which is ablated if any gets through (corebook pg. 181, 186).",

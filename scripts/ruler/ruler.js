@@ -6,6 +6,7 @@ import { Conditions } from "../conditions/engine.js";
 import { reach, legs, squaresAlong, label, bandOf, moveCheck, movementLeft, ranThisTurn, reachTaken, RUN_FLAG, COLORS } from "./ruler-core.js";
 import { Cards } from "../combat/cards.js";
 import { L } from "../util.js";
+import { Attachments } from "../arsenal/attachments.js";
 
 export const DRAG_RULER_ID = "drag-ruler";
 
@@ -82,7 +83,8 @@ export const NeonRuler = {
     return reach(CPR.stat(actor, "move"), {
       prone: Conditions.has("prone", actor),
       grappled: Conditions.has("grappled", actor),
-      noMove: !!cb?.flags?.[MODULE_ID]?.[PATH_FLAG]?.noMove
+      // Behind a deployed Bipod there's no Move Action either.
+      noMove: !!cb?.flags?.[MODULE_ID]?.[PATH_FLAG]?.noMove || Attachments.pinned(actor)
     });
   },
 
