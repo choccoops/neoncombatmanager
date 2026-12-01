@@ -1768,7 +1768,9 @@ test("a link whose target leaves range drops, as tokens move and when it's used;
   assert.match(lastCard().content, /Lattice loses the connection to Guard/);
   assert.match(lastCard().content, /Out of range: 10 m away, and the deck reaches 6 m/);
   assert.ok(lastCard().whisper?.length);
-  assert.deepEqual(Hack.state(actor).lockouts, {}, "not an Eject: no lockout");
+  assert.match(lastCard().content, /An unsafe Jack Out: no hacking Guard again for 60 min/);
+  assert.equal(Object.keys(Hack.state(actor).lockouts).length, 1, "booted some other way than their own Jack Out: an hour's lockout, as an Eject");
+  await actor.update({ [`flags.cpr-neon-combat-manager.hack.lockouts`]: {} }); // (the rest of this test jacks in again)
 
   // A target who knew: the table reads the card. And the hook: a token's move looks again.
   moveTo(guard.token, 3);
@@ -1785,6 +1787,7 @@ test("a link whose target leaves range drops, as tokens move and when it's used;
 
   // Used from the player's side once out of range: it drops there too, with no roll.
   moveTo(guard.token, 3);
+  await actor.update({ [`flags.cpr-neon-combat-manager.hack.lockouts`]: {} }); // (the hour passes)
   dice.push(9, 1);
   await Hack.run(actor, ["jackIn"], { token });
   moveTo(guard.token, 5);
@@ -1799,6 +1802,7 @@ test("a link whose target leaves range drops, as tokens move and when it's used;
 
   // They die: the link goes, whatever the setting says about range.
   moveTo(guard.token, 3);
+  await actor.update({ [`flags.cpr-neon-combat-manager.hack.lockouts`]: {} }); // (the hour passes)
   dice.length = 0;
   dice.push(9, 1);
   await Hack.run(actor, ["jackIn"], { token });
@@ -1808,6 +1812,7 @@ test("a link whose target leaves range drops, as tokens move and when it's used;
   await Hack.sweep();
   assert.deepEqual(Hack.state(actor).links, {});
   assert.ok(chat.some((m) => /Guard is dead/.test(m.content)));
+  assert.deepEqual(Hack.state(actor).lockouts, {}, "the dead lock no one out");
 });
 
 test("a quickhack out of sight: refused before the roll, and no Cooldown runs", async () => {

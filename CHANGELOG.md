@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.82.1
+
+- **Losing a connection to range is an unsafe Jack Out.** A link that drops because its target went out of range, or
+  because a direct connection came out, locks the Netrunner out of that target for 60 minutes, the same as being
+  ejected. A link to someone who died just ends.
+
 ## 1.82.0
 
 - **Quickhacks have a range and need a line of sight.** A hand-held deck reaches 6 m (8 m with a Range Upgrade), a
