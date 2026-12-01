@@ -580,3 +580,145 @@ test("what the bearer does: a flash, a detox, Rocket Boosters, a shield in the w
   assert.equal(await Gear.run(skin, ["fleshweave"]), null, "without it, nothing to mend");
   assert.equal(missingKeys.size, 0, [...missingKeys].join(", "));
 });
+
+test("skin armor by what hit it: a RangeGuard is told of a ranged hit, a ThermaSkin halves fire or keeps it from catching", async () => {
+  asGM(true);
+  const { thermaRule, halved, sayHit, isFire } = await import("../scripts/neonfx/chrome-armor.js");
+  assert.deepEqual([isFire({ ammoType: "incendiary" }), isFire({ weapon: "flamethrower" }), isFire({ kind: "flamethrower" }), isFire({ ammoType: "basic", weapon: "pistol" }), isFire(null)], [true, true, true, false, false]);
+  assert.deepEqual([halved(9), halved(8), halved(1), halved(0)], [5, 4, 1, 0], "half, rounded up");
+  const skin = crew("Skin");
+  // Without Neon Hub nothing is known of the armor: no rule.
+  assert.equal(thermaRule(skin), null);
+  assert.equal(sayHit(skin, { ranged: true })(), 0);
+  const said = [];
+  let fire = null;
+  let cut = 1;
+  game.modules.set("cpr-neon-hub", { active: true, api: { items: { chromeArmor: {
+    sp: () => ({ head: 11, body: 11 }), fire: () => fire,
+    hit: (actor, what) => { const rec = { ...what, used: 0, done: () => said.push(["done", rec.used]) }; said.push(["hit", what.ranged, what.acid]); rec.used = cut; return rec; }
+  } } } });
+  const calls = [];
+  skin.applied = (...a) => Defence.applyDamage(skin, async (...b) => { calls.push(b.slice(0, 5)); }, a);
+  const form = { useShield: false };
+  const cards = new Map();
+  const getMessage = game.messages.get;
+  game.messages.get = (id) => cards.get(id) ?? getMessage?.call(game.messages, id);
+  const card = (arsenal) => { const id = `m${cards.size}`; cards.set(id, { id, flags: { [M]: { arsenal } } }); Defence.source = { messageId: id, at: Date.now() }; };
+  // A ranged hit from a damage card: Neon Hub is told before the damage is applied, and told it's over after.
+  chat.length = 0;
+  card({ ranged: true, melee: false, ammoType: "basic", weapon: "pistol" });
+  await skin.applied(12, 0, "body", 1, "heavyPistol", 0, 0, true, form);
+  assert.deepEqual(said.splice(0), [["hit", true, false], ["done", 1]]);
+  assert.deepEqual(calls.pop(), [12, 0, "body", 1, "heavyPistol"], "the damage itself isn't touched: the armor's own ablation is");
+  assert.match(String(chat.at(-1)?.content), /RangeGuard: a ranged hit ablates the subdermal armor 1 less/);
+  // Acid is said to be acid; a melee hit, and damage with no card behind it, say nothing.
+  card({ ranged: true, ammoType: "acid" });
+  await skin.applied(12, 0, "body", 1, "heavyPistol", 0, 0, true, form);
+  assert.deepEqual(said.splice(0), [["hit", true, true], ["done", 1]]);
+  card({ ranged: false, melee: true });
+  await skin.applied(12, 0, "body", 1, "", 0, 0, true, form);
+  Defence.setSource(null);
+  await skin.applied(12, 0, "body", 1, "heavyPistol", 0, 0, true, form);
+  assert.deepEqual(said, [], "melee, or nothing known of the attack: the armor ablates in full");
+  // An area is a ranged hit. No RangeGuard on the armor: nothing was cut, nothing is said.
+  cut = 0;
+  chat.length = 0;
+  Defence.setSource({ tokenId: "atk", explosive: true, ranged: true, ammoType: "basic", kind: "grenade" });
+  await skin.applied(20, 0, "body", 1, "grenade", 0, 0, true, form);
+  assert.deepEqual(said.splice(0), [["hit", true, false], ["done", 0]]);
+  assert.equal(chat.length, 0);
+
+  // ThermaSkin on armor of SP11 or lower: fire damage is halved before armor. Only fire, and only what a card or area says is fire.
+  fire = "halve";
+  calls.length = 0;
+  card({ ranged: true, ammoType: "incendiary", weapon: "shotgunShell" });
+  await skin.applied(9, 0, "body", 1, "shotgunShell", 0, 0, true, form);
+  assert.equal(calls.pop()[0], 5);
+  assert.match(String(chat.at(-1)?.content), /ThermaSkin: fire damage is halved before armor \(9 to 5\)/);
+  Defence.setSource({ tokenId: "atk", ranged: true, ammoType: "incendiary", kind: "flamethrower" });
+  await skin.applied(10, 0, "body", 1, "shotgunShell", 0, 0, true, form);
+  assert.equal(calls.pop()[0], 5, "a flamethrower's cone");
+  card({ ranged: true, ammoType: "basic", weapon: "pistol" });
+  await skin.applied(9, 0, "body", 1, "heavyPistol", 0, 0, true, form);
+  assert.equal(calls.pop()[0], 9, "not fire");
+  Defence.setSource(null);
+  await skin.applied(9, 0, "body", 1, "shotgunShell", 0, 0, true, form);
+  assert.equal(calls.pop()[0], 9, "typed in by hand: nothing says it's fire");
+  // It still catches fire, and the burn at the end of the Turn is halved (on a card, with its button).
+  assert.equal(Defence.fireStop(skin, 30), null);
+  await Conditions.add("onFireStrong", skin);
+  assert.ok(Conditions.has("onFireStrong", skin));
+  const combat = makeCombat([skin], { round: 1 });
+  game.combat = combat;
+  chat.length = 0;
+  await Turns.turnEnd(combat, combat.turns[0]);
+  const burn = chat.find((m) => /ThermaSkin: 4 halved to 2/.test(String(m.content)));
+  assert.ok(burn, "the burn's card says what the ThermaSkin did");
+  assert.match(String(burn.content), /data-amount="2"/);
+  await Conditions.remove(["onFireStrong"], skin);
+  game.combat = null;
+
+  // SP12 or more: nothing sets them On Fire, whatever tries; a fire weapon's damage counts in full.
+  fire = "immune";
+  assert.equal(Defence.fireStop(skin, 30), "thermaSkin");
+  assert.equal(Defence.fireCatches(skin, null), false);
+  assert.equal(Conditions.immune(skin, Registry.get("onFireDeadly")), true);
+  assert.equal(Conditions.immune(skin, Registry.get("prone")), false);
+  await Conditions.add("onFireMild", skin);
+  assert.equal(Conditions.has("onFireMild", skin), false);
+  card({ ranged: true, ammoType: "incendiary", weapon: "shotgunShell" });
+  await skin.applied(9, 0, "body", 1, "shotgunShell", 0, 0, true, form);
+  assert.equal(calls.pop()[0], 9, "fire weapons still hurt");
+  chat.length = 0;
+  canvas.scene.tokens.set("tk", { id: "tk", actor: skin });
+  game.scenes.set?.("sc1", canvas.scene);
+  await Arsenal.conditionsAsGM({ scene: "sc1", tokens: ["tk"], ids: ["onFireMild", "prone"], damage: 30 });
+  assert.match(chat.map((m) => String(m.content)).join(" "), /Skin's ThermaSkin holds/);
+  assert.equal(Conditions.has("onFireMild", skin), false);
+  assert.ok(Conditions.has("prone", skin), "the rest of what the hit does still lands");
+  game.modules.delete("cpr-neon-hub");
+  game.messages.get = getMessage;
+  Defence.setSource(null);
+  assert.equal(Defence.fireStop(skin, 30), null);
+  assert.equal(missingKeys.size, 0, [...missingKeys].join(", "));
+});
+
+test("a weapon in a popup mount: listed with the weapons while it's stowed, tagged, and the mount on the HUD asks which weapon it holds", async () => {
+  asGM(true);
+  const { weaponsOf, popupMountOf } = await import("../scripts/hud/catalog.js");
+  const HUB = "cpr-neon-hub";
+  const blade = (id, name, equipped, flags = {}) => ({ _id: id, name, type: "weapon", system: { isRanged: false, weaponType: "medMelee", damage: "2d6", handsReq: 1, equipped, installedItems: { list: [] } }, flags });
+  const borg = crew("Popup", [
+    chrome("arm", "Cyberarm", ["m"]), chrome("m", "Popup Melee Weapon", [], { flags: { [HUB]: { popup: "k" } } }), chrome("m2", "Popup Ranged Weapon"),
+    blade("k", "Katana", "carried", { [HUB]: { popupOf: "m" } }), blade("b", "Baton", "carried"), blade("s", "Sword", "equipped"), blade("x", "Loose", "carried", { [HUB]: { popupOf: "gone" } })
+  ]);
+  // Without Neon Hub running its flags are still read: the mount has to be there, installed, and hold this weapon.
+  assert.equal(popupMountOf(borg.items.get("k"), borg)?.name, "Popup Melee Weapon");
+  assert.equal(popupMountOf(borg.items.get("b"), borg), null);
+  assert.equal(popupMountOf(borg.items.get("x"), borg), null, "a mount that's gone holds nothing");
+  assert.deepEqual(weaponsOf(borg).map((w) => w.name).sort(), ["Katana", "Sword"], "stowed in its mount it's still at hand; a weapon merely carried isn't");
+  const listed = catalog(borg).weapons.filter((w) => String(w.key).startsWith("weapon:"));
+  assert.deepEqual(listed.map((w) => [w.label, w.tag ?? null, w.sub]), [["Sword", null, "2d6"], ["Katana", "popup", "Popup · 2d6"]]);
+  assert.deepEqual(listed[1].popup, { mount: "Popup Melee Weapon", stowed: true });
+  assert.ok(listed[1].buttons.some((b) => b.key === "atk:k"), "it attacks from the mount: drawing it is free");
+  borg.items.get("k").system.equipped = "equipped";
+  assert.deepEqual(catalog(borg).weapons.find((w) => w.label === "Katana").popup, { mount: "Popup Melee Weapon", stowed: false });
+  borg.items.get("m").system.isInstalled = false;
+  assert.equal(popupMountOf(borg.items.get("k"), borg), null, "the mount is out");
+  borg.items.get("m").system.isInstalled = true;
+  // With Neon Hub: its word on the link, and each installed mount on the HUD, the empty one standing out.
+  const asked = [];
+  game.modules.set(HUB, { active: true, api: { items: { popupMounts: {
+    of: (w) => (w.id === "k" ? borg.items.get("m") : null),
+    mounts: () => [{ mount: borg.items.get("m"), kind: "melee", limb: "arm", weapon: borg.items.get("k") }, { mount: borg.items.get("m2"), kind: "ranged", limb: "arm", weapon: null }],
+    pick: async (mount) => { asked.push(mount.id); return borg.items.get("b"); }
+  } } } });
+  assert.equal(popupMountOf(borg.items.get("k"), borg).id, "m");
+  const hud = catalog(borg).chrome.filter((e) => String(e.key).startsWith("gear:popup:"));
+  assert.deepEqual(hud.map((e) => [e.key, e.label, e.sub, !!e.alert]), [["gear:popup:m", "Popup Melee Weapon", "Katana", false], ["gear:popup:m2", "Popup Ranged Weapon", "Empty: pick a weapon", true]]);
+  assert.equal((await Gear.run(borg, ["popup", "m2"]))?.name, "Baton");
+  assert.deepEqual(asked, ["m2"]);
+  game.modules.delete(HUB);
+  assert.deepEqual(catalog(borg).chrome.filter((e) => String(e.key).startsWith("gear:popup:")), [], "the mounts are Neon Hub's to know");
+  assert.equal(missingKeys.size, 0, [...missingKeys].join(", "));
+});

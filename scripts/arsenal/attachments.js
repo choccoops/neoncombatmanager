@@ -167,6 +167,10 @@ export const Attachments = {
       ui.notifications?.warn(L(`${LANG}.Arsenal.SwitchNeeds.recentHit`, { weapon: item.name, name: def.name }));
       return null;
     }
+    if (on && def.needs === "loaded" && (Number(item.system?.magazine?.value) || 0) < (Number(def.rounds) || 1)) {
+      ui.notifications?.warn(L(`${LANG}.Arsenal.SwitchNeeds.loaded`, { weapon: item.name, name: def.name, rounds: Number(def.rounds) || 1 }));
+      return null;
+    }
     if (on && def.fight && !Uses.plan(actor, fightKey(id), FIGHT).ready) {
       ui.notifications?.warn(L(`${LANG}.Arsenal.SwitchNeeds.fight`, { weapon: item.name, name: def.name }));
       return null;

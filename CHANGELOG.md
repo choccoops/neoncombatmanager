@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.77.0
+
+The six entries 1.76.0 left out. With Neon Hub 1.36.0. Untested at a live table.
+
+- **Launch Capacity Override.** With the Combat Software chip set to it, a Popup Grenade Launcher or Projectile Launch
+  System holding 5 has a **Full Launch** switch: the next shot empties the magazine over a 14 m by 14 m area, at −2 to
+  dodge, and the cards say to roll damage per target. Reloading takes one Action more.
+- **RangeGuard.** A ranged hit ablates the skin armor it's fitted to by 1 less. Like ProxiShield, this needs the
+  attack, so it applies to damage applied from a damage card or an area.
+- **ThermaSkin.** Below SP12, damage from Incendiary ammo or a flamethrower and the On Fire burn are halved; from
+  SP12 the wearer can't be set On Fire. Fire damage applied with no card behind it isn't recognised.
+- **Popup weapon mounts.** A weapon stowed in a Popup Melee or Ranged Weapon mount is in the HUD's weapon list with a
+  Popup tag, and each mount is a Chrome entry that opens Neon Hub's "which weapon goes in it" picker.
+
 ## 1.76.0
 
 Fitted gear does what its entry says. An audit of the Item Compendium's attachments, upgrades, cyberware and

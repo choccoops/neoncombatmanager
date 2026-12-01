@@ -2435,6 +2435,7 @@
       "ChangeAmmo": "Change Ammo",
       "Equip": "Equip / Change Weapon",
       "BareHands": "Bare Hands",
+      "Popup": "Popup",
       "HandsFree": "{free}/{total} free",
       "NoCombat": "There's no encounter to roll Initiative in.",
       "NotInCombat": "{name} isn't in the encounter: select their token and roll again.",
@@ -3212,12 +3213,14 @@
         "leap": "Spatial Mapping",
         "tunnel": "Data Tunnelling",
         "weakSpot": "Weak Spot",
-        "fury": "Blazing Fury"
+        "fury": "Blazing Fury",
+        "volley": "Full Launch"
       },
       "SwitchNeeds": {
         "firedLast": "{weapon}: {name} only works the Round after the weapon was fired.",
         "recentHit": "{weapon}: {name} charges only after a hit with it in the last 2 Rounds.",
-        "fight": "{weapon}: {name} has been used this fight."
+        "fight": "{weapon}: {name} has been used this fight.",
+        "loaded": "{weapon}: {name} fires all {rounds} at once. Load it full first."
       },
       "SwitchCard": {
         "padded": {
@@ -3227,6 +3230,10 @@
         "gunShield": {
           "Title": "{name} swings out the shield on {weapon}",
           "Body": "An Action (or done while stowing the gun or setting its Bipod). The Gun Shield fitted to the mount covers them like a Bulletproof Shield while the gun is in both hands and they've moved 4 m or less this Round. It can't be hidden while it's out. Track the shield's HP on the shield itself."
+        },
+        "volley": {
+          "Title": "{name} charges {weapon}",
+          "Body": "Charging it is an Action. Their next Action has to be a ROF 1 attack with it: all 5 go as one explosion over 14×14 m, damage is rolled for each target, and dodging it takes −2."
         },
         "limiter": {
           "Title": "{name} takes the limiters off {weapon}",
@@ -3286,6 +3293,8 @@
         "ricochet": "Ricochet (−4): bounced off cover at a target the shooter knows is there. It can't be dodged, unless the target can follow the bounce (speedware that's on, or low-light, IR or UV optics in the dark): then at −4 (2070 Core Rules, Ch07, Ricochets in Play).",
         "burst": "A {rounds}-round burst.",
         "burstShort": "A short burst: the last {rounds} in the magazine.",
+        "volley": "Full launch: all {rounds} as one explosion over {size}×{size} m. Dodging it takes {penalty}.",
+        "volleyShort": "The charge fizzled: only {had} of {rounds} loaded. An ordinary shot.",
         "burstShortDamage": "A short burst: the last {rounds} in the magazine, for {damage}.",
         "autofireRounds": "This weapon's Autofire spends {rounds}.",
         "specialMod": "This weapon's own rule: {value} to the attack.",
@@ -3362,6 +3371,7 @@
       "AreaRules": "One damage roll for everyone in it, body armor only, and it ablates. Cover in the area takes it first; anyone who can dodge bullets and beats the roll gets out (2070 Core Rules, Ch07, Firing Modes).",
       "BlastTitle": "{name}'s {weapon}: the blast",
       "ConeTitle": "{name}'s {weapon}: the spread",
+      "Volley": "Launch Capacity Override: {rounds} rounds as one explosion over {size}×{size} m. Dodging it takes {penalty}; roll the damage for each target.",
       "ShellAutofire": "Shotgun Automatic Control Group: the shell attack is rolled with the Autofire Skill for 4 shells, and dodging it takes {penalty}. Its damage is the shells', not multiplied.",
       "ApplyArea": "Apply to the area",
       "ApplyEffects": "Apply the effects",
@@ -3407,6 +3417,7 @@
         "WhyChrome": "({chrome} lets you dodge bullets.)",
         "RicochetDodge": "It's a ricochet you can follow: Evade takes {penalty}.",
         "WeaponDodge": "This weapon's Aimed Shots are hard to dodge: Evade takes {penalty}.",
+        "VolleyDodge": "It's a launcher's whole load at once (a Launch Capacity Override): Evade takes {penalty}.",
         "ShellDodge": "It's a Shotgun Automatic Control Group's shell attack: Evade takes {penalty}.",
         "Evade": "Evade",
         "Tank": "Tank",
@@ -3646,6 +3657,7 @@
         "gunShield": "{name}: the shield is out. It covers like a Bulletproof Shield only with the gun in both hands and 4 m or less moved this Round.",
         "dataTunnelling": "{name}: this hit is a direct line into the target's Neuroport. A Netrunner gets one free NET Action this Turn, for the quickhack loaded in the wire and nothing else.",
         "weakSpotAutofire": "{name}: on Autofire the 2d6 are added after the multiplier. Roll them and add them to the total.",
+        "launchVolley": "{name}: all 5 went at once. Roll this damage again for each target in the area.",
         "weakSpotCrit": "{name}: roll this Critical Injury three times and choose.",
         "blazingFury": "{name}: on a miss, their next Action goes to recovering. On a hit it counts as two hits for Martial Arts moves that ask for them.",
         "blazingFuryDamage": "{name}: halve this damage (round up), then multiply it by how much the attack beat the Evasion by, up to half the Skill used (round up)."
@@ -4301,6 +4313,11 @@
       "Scar": "{name}'s Scar Coalescer closes up: damage past armor is 2 less until the end of their next Turn. That's its use for the day.",
       "DragonSkin": "{name}'s Dragon Skin holds: the damage didn't beat the SP by 4, so nothing catches fire.",
       "DragonSkinShort": "Dragon Skin: no fire",
+      "ThermaSkin": "{name}'s ThermaSkin holds: on armor of SP12 or more, nothing sets them On Fire. The damage still counts.",
+      "ThermaSkinShort": "ThermaSkin: no fire",
+      "ThermaHalved": "ThermaSkin: fire damage is halved before armor ({from} to {to}).",
+      "ThermaBurn": "{condition} (ThermaSkin: {from} halved to {to})",
+      "RangeGuard": "RangeGuard: a ranged hit ablates the subdermal armor 1 less.",
       "Sealed": "sealed in: the gas stays outside"
     },
     "Gear": {
@@ -4327,6 +4344,7 @@
         "Pick": "{name}: choose its chrome",
         "Rocket": "Rocket Boosters",
         "Software": "Combat Software",
+        "PopupEmpty": "Empty: pick a weapon",
         "Porcupine": "Porcupine Hands",
         "PorcupineReload": "Porcupine Hands: reloaded",
         "Breach": "Breach cover (3d6)",

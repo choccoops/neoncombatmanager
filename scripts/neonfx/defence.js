@@ -9,6 +9,7 @@ import { isVehicle, VAS } from "../cover/data.js";
 import { L, esc } from "../util.js";
 import { Uses, roundMark } from "./uses.js";
 import { critPlan, proxiPlan, shieldRelief, isExplosive, wornUpgrades, wearing, hasChrome, COUNTERSHELL_REFUND } from "./gear-data.js";
+import { thermaRule, halved, sayHit, isFire } from "./chrome-armor.js";
 
 /**
  * What chrome and armor upgrades do for whoever wears them when something is done to them (2070
@@ -19,7 +20,9 @@ import { critPlan, proxiPlan, shieldRelief, isExplosive, wornUpgrades, wearing, 
  * rules that change a hit ride that call: it and _ablateArmor are wrapped once, the same way Neon
  * Arsenal wraps the roll. Which card the Apply button was pressed on says who the attacker was
  * (how far away, whether the shot was charged); a hit applied with no card behind it has no
- * attacker, and the rules that need one leave it alone.
+ * attacker, and the rules that need one leave it alone. That goes for what the card knows of the
+ * attack too: whether it was ranged, whether the round was acid or fire. Damage typed in by hand, or
+ * applied from a card this module didn't tag, is neither ranged nor fire to these rules.
  */
 export const SCAR = "scarCoalescer";
 /** Daily and per-fight uses, as scripts/neonfx/uses.js keeps them. */
@@ -116,7 +119,10 @@ export const Defence = {
     this.source = source ? { ...source, at: Date.now() } : null;
   },
 
-  /** What's known of the attack behind the damage being applied to someone: { distance, charged }, or null. */
+  /**
+   * What's known of the attack behind the damage being applied to someone, or null:
+   * { distance, charged, explosive, ranged (null when the source doesn't say), acid, fire }.
+   */
   sourceFor(actor) {
     const s = this.source;
     if (!s || Date.now() - s.at > SOURCE_MS) return null;
@@ -132,7 +138,8 @@ export const Defence = {
         distance = null;
       }
     }
-    return { distance, charged: !!a.charged, explosive: !!a.explosive };
+    const ranged = typeof a.ranged === "boolean" ? a.ranged : a.melee === true ? false : null;
+    return { distance, charged: !!a.charged, explosive: !!a.explosive, ranged, acid: String(a.ammoType ?? "").toLowerCase() === "acid", fire: isFire(a) };
   },
 
   /* ---------------------------------------- */
@@ -146,6 +153,8 @@ export const Defence = {
    *                          Inverse: every one, 2 less; an Ablative Grid: 1 less SP ablated)
    *   Nanoweave, Padded      nothing halves the armor's SP but a charged Tech shot
    *   Anti-Blast Layer       an Explosive that destroys the shield carries on at half
+   *   ThermaSkin             on chrome armor of SP11 or lower: fire damage (Incendiary ammo, a flamethrower) is halved
+   *   RangeGuard             a ranged hit that isn't acid ablates its chrome armor 1 less (Neon Hub does it, told here)
    */
   async applyDamage(actor, original, args) {
     let [damage, bonusDamage, location, ablation, ammoVariety, ignoreArmorPercent, ignoreBelowSP, damageLethal, formData] = args;
@@ -174,6 +183,11 @@ export const Defence = {
         ignoreArmorPercent = 0;
         notes.push(L(`${LANG}.Guard.Padded`));
       }
+      if (src?.fire && Number(damage) > 0 && thermaRule(actor) === "halve") {
+        const to = halved(damage);
+        notes.push(L(`${LANG}.Guard.ThermaHalved`, { from: damage, to }));
+        damage = to;
+      }
       this._ctx.set(actor, { explosive });
       // An Explosive about to destroy a shield with an Anti-Blast Layer: the shield goes, and half carries on.
       if (explosive && formData?.useShield) {
@@ -192,7 +206,13 @@ export const Defence = {
           }
         }
       }
-      return await original.call(actor, damage, bonusDamage, location, ablation, ammoVariety, ignoreArmorPercent, ignoreBelowSP, damageLethal, formData);
+      // What the armor's own ablation rule needs to know of the hit (a RangeGuard on chrome armor).
+      const done = sayHit(actor, { ranged: src?.ranged === true, acid: !!src?.acid });
+      try {
+        return await original.call(actor, damage, bonusDamage, location, ablation, ammoVariety, ignoreArmorPercent, ignoreBelowSP, damageLethal, formData);
+      } finally {
+        if (done()) notes.push(L(`${LANG}.Guard.RangeGuard`));
+      }
     } finally {
       this._ctx.delete(actor);
       if (notes.length) this.say(actor, notes);
@@ -389,13 +409,20 @@ export const Defence = {
   },
 
   /**
-   * May fire catch on someone hit for this much? Not in Dragon Skin, unless the damage beat their
-   * SP by 4 or more (damage not known: it catches).
+   * What keeps fire from catching on someone hit for this much: "thermaSkin" (a ThermaSkin on chrome
+   * armor of SP12 or more: never), "dragonSkin" (Dragon Skin, unless the damage beat their SP by 4 or
+   * more; damage not known: it catches), or null.
    */
+  fireStop(actor, damage) {
+    if (thermaRule(actor) === "immune") return "thermaSkin";
+    if (damage === null || damage === undefined || !Number.isFinite(Number(damage))) return null;
+    if (!wearing([...(actor?.items ?? [])], /^dragon skin\b/i)) return null;
+    return dragonSkinHolds(damage, CPR.armor(actor).body) ? "dragonSkin" : null;
+  },
+
+  /** May fire catch on someone hit for this much? */
   fireCatches(actor, damage) {
-    if (damage === null || damage === undefined || !Number.isFinite(Number(damage))) return true;
-    if (!wearing([...(actor?.items ?? [])], /^dragon skin\b/i)) return true;
-    return !dragonSkinHolds(damage, CPR.armor(actor).body);
+    return !this.fireStop(actor, damage);
   }
 };
 
