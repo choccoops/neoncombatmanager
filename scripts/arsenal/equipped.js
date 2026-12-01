@@ -1,3 +1,4 @@
+import { weaponBody, towerCarried } from "../neonfx/gear-data.js";
 import { MODULE_ID, FLAGS } from "../constants.js";
 import { Settings } from "../settings.js";
 import { Compat } from "../compat.js";
@@ -6,7 +7,8 @@ import { Conditions } from "../conditions/engine.js";
 import { classify } from "./kinds.js";
 import { Rebuilds, traitsOf } from "./rebuilds.js";
 import { loadedAmmo } from "./aa.js";
-import { specialsOf, strainOf } from "./specials.js";
+import { strainOf } from "./specials.js";
+import { Attachments } from "./attachments.js";
 import { CPR } from "../cpr.js";
 
 /**
@@ -63,6 +65,15 @@ export function flavorsInHand(actor, keysOfItem = null) {
  */
 /** The condition for holding a weapon without the BODY for it; its numbers come from the weapon's card. */
 export const STRAIN = "weaponStrain";
+/** The condition for a weapon in hand whose attachments make its holder quicker off the mark (a Race Build, a Reflex Sight, Low Latency). */
+export const EDGE = "weaponEdge";
+/** The condition for carrying a Tower Style shield: 1 down on REF, DEX and MOVE (its numbers are the condition's own). */
+export const TOWER = "towerShield";
+
+/** The Initiative a character's weapons in hand give: the best one counts (each weapon's attachments add up). */
+export function edgeOf(values = []) {
+  return Math.max(0, ...values.map((v) => Number(v) || 0));
+}
 
 export const Equipped = {
   _pending: new Map(),
@@ -70,7 +81,7 @@ export const Equipped = {
   init() {
     const onItem = (item) => {
       const actor = item?.parent;
-      if (actor?.documentName === "Actor" && ["weapon", "cyberware", "itemUpgrade", "ammo"].includes(item.type)) this.queue(actor);
+      if (actor?.documentName === "Actor" && ["weapon", "cyberware", "itemUpgrade", "ammo", "armor"].includes(item.type)) this.queue(actor);
     };
     Hooks.on("createItem", onItem);
     Hooks.on("updateItem", onItem);
@@ -117,6 +128,33 @@ export const Equipped = {
     }
     if (stale.length) await actor.deleteEmbeddedDocuments("ActiveEffect", stale, QUIET);
     await this.syncStrain(actor);
+    await this.syncEdge(actor);
+    await this.syncTower(actor);
+  }
+
+  /** A Tower Style shield weighs on whoever carries it: the condition follows the shield (carried or in hand, and still whole). */
+  ,async syncTower(actor) {
+    if (Registry.get(TOWER)?.disabled) return null;
+    const want = !!towerCarried([...(actor.items ?? [])]);
+    const mine = Conditions.effects(actor, TOWER).filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === MANAGED);
+    if (want && !Conditions.has(TOWER, actor)) await Conditions.add(TOWER, actor, { managed: MANAGED });
+    else if (!want && mine.length) await actor.deleteEmbeddedDocuments("ActiveEffect", mine.map((e) => e.id), QUIET);
+    return want;
+  }
+
+  /**
+   * Quick on the Draw follows the weapons in hand as well: Initiative from what's fitted to the
+   * best of them, as an Active Effect, gone when the weapon is stowed or the attachment comes off.
+   */
+  ,async syncEdge(actor) {
+    if (Registry.get(EDGE)?.disabled) return 0;
+    const value = Settings.get("arsenalRebuildConditions") ? edgeOf([...(actor.items ?? [])].filter(inHand).map((i) => Attachments.specials(i, actor)?.initiative)) : 0;
+    const mine = Conditions.effects(actor, EDGE).filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === MANAGED);
+    const had = mine.length === 1 ? Number((mine[0].changes ?? []).find((c) => c.key === "bonuses.initiative")?.value) || 0 : null;
+    if (had === value || (!value && !mine.length)) return value;
+    if (mine.length) await actor.deleteEmbeddedDocuments("ActiveEffect", mine.map((e) => e.id), QUIET);
+    if (value) await Conditions.add(EDGE, actor, { managed: MANAGED, changes: [{ key: "bonuses.initiative", value }] });
+    return value;
   }
 
   /**
@@ -126,13 +164,14 @@ export const Equipped = {
    */
   ,async syncStrain(actor) {
     if (Registry.get(STRAIN)?.disabled) return null;
-    const rules = Settings.get("arsenalRebuildConditions") ? [...(actor.items ?? [])].filter(inHand).map((i) => specialsOf(i)?.heldPenalty) : [];
+    const rules = Settings.get("arsenalRebuildConditions") ? [...(actor.items ?? [])].filter(inHand).map((i) => Attachments.specials(i, actor)?.heldPenalty) : [];
     const arms = [...(actor.items ?? [])].filter((i) => i.type === "cyberware" && i.system?.type === "cyberArm" && i.system?.isInstalled).length;
     const mine = Conditions.effects(actor, STRAIN).filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === MANAGED);
     // The stats as they'd be without the strain already on them (for a card's "(min 4)").
     const now = (st) => Number((mine[0]?.changes ?? []).find((c) => c.key === `system.stats.${st}.value`)?.value) || 0;
     const stats = Object.fromEntries(["ref", "dex", "move"].map((st) => [st, CPR.stat(actor, st) - now(st)]));
-    const strain = strainOf(rules, { body: CPR.stat(actor, "body"), cyberarms: arms, stats });
+    // Clutch Padding counts toward a weapon's BODY requirement.
+    const strain = strainOf(rules, { body: weaponBody([...(actor.items ?? [])], CPR.stat(actor, "body")), cyberarms: arms, stats });
     const want = strain ? Object.entries(strain).map(([st, value]) => ({ key: `system.stats.${st}.value`, value })) : [];
     const same = mine.length === 1 && want.length === (mine[0].changes ?? []).length && want.every((w) => (mine[0].changes ?? []).some((c) => c.key === w.key && Number(c.value) === w.value));
     if (same) return strain;

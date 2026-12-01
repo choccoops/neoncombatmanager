@@ -247,15 +247,23 @@ export function coverOnLine(from, to, { walls = [], pieces = [], lean = 0, exclu
  * token id of the ride they sit in, `glass` their seat's glass cover (readGlassCover). The ride
  * isn't their cover (Inside it, normal cover rules apply); cover out past it still is; else their
  * seat's bulletproof glass, else nothing (windows aren't cover). { cover, section, dist } or null.
+ * `throughThick`: how many layers of Thick cover the shot passes (never a vehicle's hull).
  */
-export function coverFor(from, to, { walls = [], pieces = [], lean = 0, exclude = [], throughThin = false, ride = null, glass = null } = {}) {
+export function coverFor(from, to, { walls = [], pieces = [], lean = 0, exclude = [], throughThin = false, throughThick = 0, ride = null, glass = null } = {}) {
   const own = ride ? pieces.find((p) => p.id === ride) : null;
-  const [first] = coverOnLine(from, to, { walls, pieces, lean, throughThin, exclude: own ? [...exclude, own.id] : exclude });
+  // A shot that passes layers of Thick cover too (a charged Wallpuncher: one) goes through the nearest ones.
+  let pass = Math.max(0, Number(throughThick) || 0);
+  const line = coverOnLine(from, to, { walls, pieces, lean, throughThin, exclude: own ? [...exclude, own.id] : exclude }).filter((c) => {
+    if (!pass || c.cover.thickness !== "thick" || c.cover.kind === "vehicle") return true;
+    pass--;
+    return false;
+  });
+  const [first] = line;
   if (!own) return first ?? null;
   const door = enterBox(from, to, own.box);
   const doorDist = door ? Math.hypot(door.x - from.x, door.y - from.y) : Infinity;
   if (first && first.dist < doorDist) return first;
-  if (glass && !(throughThin && glass.thickness === "thin")) return { cover: glass, section: 0, dist: doorDist };
+  if (glass && !(throughThin && glass.thickness === "thin") && !(pass && glass.thickness === "thick")) return { cover: glass, section: 0, dist: doorDist };
   return null;
 }
 

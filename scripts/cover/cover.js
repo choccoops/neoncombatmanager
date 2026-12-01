@@ -133,9 +133,10 @@ export const Cover = {
   /**
    * The first intact cover between a shooter's token and a target's, as a plain ref for a card
    * ({ kind, id, section, label, hp, max, thickness, scene }), or null. Cover the shooter leans out
-   * from doesn't count; a charged Tech shot goes through Thin cover.
+   * from doesn't count; a charged Tech shot goes through Thin cover (`throughThick`: and that many
+   * layers of Thick).
    */
-  between(from, to, { throughThin = false } = {}) {
+  between(from, to, { throughThin = false, throughThick = 0 } = {}) {
     if (!this.on || !from || !to) return null;
     const scene = (to.document ?? to).parent ?? canvas?.scene;
     const grid = this.grid(scene);
@@ -146,7 +147,7 @@ export const Cover = {
     const shooterRide = this.riding(from, scene).ride;
     const ids = [(from.document ?? from).id, (to.document ?? to).id, ...(shooterRide ? [shooterRide] : [])];
     const { ride, glass } = this.riding(to, scene);
-    const hit = coverFor(a, b, { walls, pieces, lean: (LEAN_METRES / grid.distance) * grid.size, exclude: ids, throughThin, ride, glass });
+    const hit = coverFor(a, b, { walls, pieces, lean: (LEAN_METRES / grid.distance) * grid.size, exclude: ids, throughThin, throughThick, ride, glass });
     return hit ? this.ref(hit.cover, hit.section, scene) : null;
   },
 

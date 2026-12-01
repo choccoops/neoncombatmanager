@@ -29,8 +29,12 @@
  *   remindOnce  a reminder on the bearer's next Turn start, once
  *   suppressedBy  conditions whose presence switches this one's changes off (addictions)
  *   purges      categories removed when this is added (Rapidetox)
- *   immune      { items: [names] } gear or cyberware that makes the bearer immune
+ *   immune      { items: [names], conditions: [ids] } gear or cyberware in use, or a condition running, that makes the bearer immune
+ *   alsoUnless  { <also id>: [condition ids] }: one of `also` left out for a bearer with one of those running
+ *   endsTurn    goes at the end of the bearer's Turn (the next one, when it's marked to sit the current one out)
+ *   loseMove    the bearer's next Turn has no Move Action; the condition goes as that Turn starts
  *   heal        HP healed when added (Speedheal), unless Mortally Wounded
+ *   healBonus   { items: [names], value }: chrome that adds to that heal (a Universal Booster)
  *   stabilize   a Mortally Wounded bearer goes to 1 HP, Unconscious for a minute, Death Save penalty reset
  *   addiction   an addiction (Rapidetox doesn't purge it)
  *   secondary   { dv, adds }: when the drug wears off, a Resist Torture/Drugs Check against dv or gain `adds`
@@ -127,9 +131,21 @@ export const CONDITIONS = [
   { id: "suppressed", category: "combat", img: `${S}/suppressed.svg`, page: 174 },
   { id: "netrunning", category: "combat", img: `${S}/netrunning.svg`, page: 197 },
   { id: "blind", category: "combat", img: `${S}/blinded.svg`, page: 130, sight: -4 },
-  { id: "deaf", category: "combat", img: `${S}/deafened.svg`, page: 130, changes: [{ key: "bonuses.perceptionHearing", value: -4 }] },
+  { id: "deaf", category: "combat", img: `${S}/deafened.svg`, page: 130, changes: [{ key: "bonuses.perceptionHearing", value: -4 }], immune: { items: ["Level Damper"] } },
   // 2070: a flashbang is a Damaged Eye and a Damaged Ear for a minute (no Bonus Damage).
-  { id: "flashbanged", category: "combat", img: `${A}/flashbang.svg`, page: "346 · 2070", duration: 60, immune: { items: ["Anti-Dazzle"] }, also: ["damagedEye", "damagedEar"] },
+  { id: "flashbanged", category: "combat", img: `${A}/flashbang.svg`, page: "346 · 2070", duration: 60, immune: { items: ["Anti-Dazzle"] }, also: ["damagedEye", "damagedEar"], alsoUnless: { damagedEye: ["chromeOptiShield"] } },
+  // A light thrown in the eyes (a Flashbulb, paired Sparkle-ize, four laser fingers): a Damaged Eye for a minute, no Bonus Damage.
+  { id: "dazzled", category: "combat", img: `${A}/flashbang.svg`, page: "2070", duration: 60, hud: false, immune: { items: ["Anti-Dazzle"], conditions: ["chromeOptiShield"] }, also: ["damagedEye"] },
+  // Caught in a net launcher's net: no Move Action, -2 to anything physical (a toggle in the roll), until cut or wriggled out of.
+  { id: "netted", category: "combat", img: `${S}/grappled.svg`, page: "2070", changes: [{ key: "bonuses.allActions", value: -2, situational: true, onByDefault: true }] },
+  // Hit in melee by someone with Dense Marrow: -2 to the next Evasion, for a Round.
+  { id: "denseMarrowHit", category: "combat", img: `${A}/into-the-wall.svg`, page: "2070", hud: false, duration: 3, changes: [{ key: "bonuses.evasion", value: -2, situational: true, onByDefault: true }] },
+  // A Shock Tip's jolt: what was in hand is dropped, and the next Turn has no Move Action.
+  { id: "shockTipped", category: "combat", img: `${A}/electrocuted.svg`, page: "2070", hud: false, duration: 6, loseMove: true },
+  // Gear that lasts until a Turn is over (scripts/neonfx/defence.js, gear.js).
+  { id: "scarCoalescer", category: "combat", img: `${A}/chrome-running.svg`, page: "2070", hud: false, endsTurn: true, changes: [{ key: "bonuses.universalDamageReduction", value: 2 }] },
+  { id: "rocketBoost", category: "combat", img: `${A}/chrome-running.svg`, page: "2070", hud: false, endsTurn: true, changes: [{ key: "system.stats.move.value", value: 10, mode: 5, priority: 60 }] },
+  { id: "assaultStyle", category: "combat", img: `${S}/cover.svg`, page: "2070", hud: false, endsTurn: true, changes: [{ key: "system.stats.move.value", value: -1 }, { key: "system.stats.move.value", value: 2, mode: 4 }] },
   { id: "teargassed", category: "combat", img: `${A}/teargas.svg`, page: 347, duration: 60, changes: [{ key: "bonuses.ranged", value: -2 }, { key: "bonuses.perceptionSight", value: -2 }] },
   { id: "sleep", category: "combat", img: `${S}/sedative.svg`, page: 346, duration: 60, overlay: true, also: ["prone"] },
   { id: "emp", category: "combat", img: `${S}/emp.svg`, page: 345, duration: 60 },
@@ -149,9 +165,9 @@ export const CONDITIONS = [
   /* ------------------------------------------------------------------ */
   /*  Other ways to get hurt (p.180-181)                                */
   /* ------------------------------------------------------------------ */
-  { id: "onFireMild", category: "hazard", img: `${S}/on_fire_mild.svg`, page: 180, group: "fire", fire: 1, turnEnd: { damage: 2 } },
-  { id: "onFireStrong", category: "hazard", img: `${S}/on_fire_strong.svg`, page: 180, group: "fire", fire: 2, turnEnd: { damage: 4 } },
-  { id: "onFireDeadly", category: "hazard", img: `${S}/on_fire_deadly.svg`, page: 180, group: "fire", fire: 3, turnEnd: { damage: 6 } },
+  { id: "onFireMild", category: "hazard", img: `${S}/on_fire_mild.svg`, page: 180, group: "fire", fire: 1, turnEnd: { damage: 2 }, immune: { items: ["Brimstone Coating"] } },
+  { id: "onFireStrong", category: "hazard", img: `${S}/on_fire_strong.svg`, page: 180, group: "fire", fire: 2, turnEnd: { damage: 4 }, immune: { items: ["Brimstone Coating"] } },
+  { id: "onFireDeadly", category: "hazard", img: `${S}/on_fire_deadly.svg`, page: 180, group: "fire", fire: 3, turnEnd: { damage: 6 }, immune: { items: ["Brimstone Coating"] } },
   { id: "drowning", category: "hazard", img: `${S}/drowning.svg`, page: 180, turnStart: { damage: "@body" } },
   { id: "asphyxiating", category: "hazard", img: `${S}/asphyxiating.svg`, page: 180, turnStart: { damage: "@body" } },
   { id: "electrocuted", category: "hazard", img: `${A}/electrocuted.svg`, page: 180, turnEnd: { damage: "6d6", armor: true } },
@@ -172,6 +188,8 @@ export const CONDITIONS = [
   // bonus (off until the GM switches it on in the roll). Follows Humanity when mirrorCyberpsychosis is on.
   { id: "extremeCyberpsychosis", category: "situation", img: `${A}/extreme-cyberpsychosis.svg`, page: "2070", remindOnce: true,
     changes: [{ key: "bonuses.allActions", value: 2, situational: true }] },
+  // A Sponsored Cybereye's ad, when the GM likes: -1 to anything by sight until an Action closes it.
+  { id: "adPopup", category: "situation", img: `${A}/qh-popup.svg`, page: "2070", sight: -1 },
   { id: "smoke", category: "situation", img: `${A}/smoke.svg`, page: 347, duration: 60, sight: -4 },
   // The 2070 gun in hand (2070 Ch07, The Three Flavors): put on and taken off by Neon Arsenal as
   // weapons are equipped. No changes: Neon Arsenal adds the numbers on the roll itself.
@@ -182,6 +200,10 @@ export const CONDITIONS = [
   { id: "improvedSmart", category: "combat", img: `${A}/improved-smart.svg`, page: "2070", mirror: "rebuild", hud: false },
   // Holding a weapon without the BODY its card asks for: the numbers come from the weapon (scripts/arsenal/equipped.js).
   { id: "weaponStrain", category: "combat", img: `${A}/weapon-strain.svg`, page: "2070", mirror: "rebuild", hud: false },
+  // A weapon in hand whose attachments add to Initiative (a Race Build, a Reflex Sight, Low Latency): the number comes from the weapon.
+  { id: "weaponEdge", category: "combat", img: `${A}/smart-rebuild.svg`, page: "2070", mirror: "rebuild", hud: false, changes: [init(1)] },
+  // A Tower Style shield carried (scripts/arsenal/equipped.js keeps it in step with the shield).
+  { id: "towerShield", category: "combat", img: `${S}/cover.svg`, page: "2070", hud: false, changes: [{ key: "system.stats.ref.value", value: -1 }, { key: "system.stats.dex.value", value: -1 }, { key: "system.stats.move.value", value: -1 }] },
 
   /* ------------------------------------------------------------------ */
   /*  Raising the Stakes (2070): the Plot Die. Each rides one Check.    */
@@ -210,7 +232,7 @@ export const CONDITIONS = [
     changes: [{ key: "bonuses.ranged", value: -2, situational: true, onByDefault: true }] },
   { id: "qhLimbSeize", category: "quickhack", img: `${A}/qh-limb-seize.svg`, page: "2070", duration: R3 },
   { id: "qhSpeedwareCrash", category: "quickhack", img: `${A}/qh-speedware.svg`, page: "2070", duration: R20 },
-  { id: "qhSonicShock", category: "quickhack", img: `${A}/qh-sonic.svg`, page: "2070", duration: R20, also: ["damagedEar"] },
+  { id: "qhSonicShock", category: "quickhack", img: `${A}/qh-sonic.svg`, page: "2070", duration: R20, also: ["damagedEar"], immune: { items: ["Level Damper"] } },
   { id: "qhFrameLock", category: "quickhack", img: `${A}/qh-frame-lock.svg`, page: "2070", duration: R3,
     changes: [{ key: "bonuses.allActions", value: -4, situational: true, onByDefault: true }] },
   { id: "qhQKrash", category: "quickhack", img: `${A}/qh-qkrash.svg`, page: "2070", duration: R20 },
@@ -255,6 +277,10 @@ export const CONDITIONS = [
   { id: "chromeFalconMove", category: "chrome", img: `${A}/sandevistan.svg`, page: "2070", hud: false, changes: [{ key: "system.stats.move.value", value: 2 }] },
   { id: "chromeFalconEvasion", category: "chrome", img: `${A}/sandevistan.svg`, page: "2070", hud: false, changes: [{ key: "bonuses.evasion", value: 4, situational: true, onByDefault: false }] },
   // A Kerenzikov runs from the day it's installed (scripts/neonfx/switches.js keeps it on); the +2 Initiative is its Boost System's.
+  // Enhancements with a rule of their own (scripts/neonfx/enhancements.js, os.js).
+  { id: "defenzikov", category: "combat", img: `${A}/qh-speedware.svg`, page: "2070", hud: false, duration: 3, changes: [{ key: "bonuses.universalDamageReduction", value: 2 }] },
+  { id: "painducer", category: "combat", img: `${A}/chrome-running.svg`, page: "2070", hud: false, changes: [{ key: "bonuses.allActions", value: 2 }, { key: "system.stats.move.value", value: 6 }] },
+  { id: "rageCrash", category: "combat", img: `${A}/berserk.svg`, page: "2070", duration: R3, changes: [{ key: "bonuses.allActions", value: -2 }] },
   { id: "chromeKerenzikov", category: "chrome", img: `${A}/qh-speedware.svg`, page: "2070", hud: false, changes: [init(2), { key: "bonuses.perception", value: 2, situational: true, onByDefault: false }] },
   // Chrome switched on from the Action HUD or the Token HUD, with nothing a roll key can carry: the hint says what it does.
   { id: "chromeOpticalCamo", category: "chrome", img: `${A}/chrome-running.svg`, page: "2070", duration: R20 },
@@ -262,6 +288,8 @@ export const CONDITIONS = [
   { id: "chromeCloak", category: "chrome", img: `${A}/chrome-running.svg`, page: "2070" },
   { id: "chromeMicrorotors", category: "chrome", img: `${A}/chrome-running.svg`, page: "2070", duration: 6 },
   { id: "chromeKers", category: "chrome", img: `${A}/chrome-running.svg`, page: "2070" },
+  // Kiroshi OptiShield: the mirrorshades are out. No flash blinds (a flashbang still deafens).
+  { id: "chromeOptiShield", category: "chrome", img: `${A}/chrome-running.svg`, page: "2070" },
   // Tactile Boost (p.359): a hand on a surface feels motion within 20 m/yds; Neon FX shows it (scripts/neonfx/tactile.js).
   { id: "tactileBoost", category: "chrome", img: `${A}/tactile-boost.svg`, page: "p.359" },
 
@@ -279,7 +307,7 @@ export const CONDITIONS = [
   /* ------------------------------------------------------------------ */
   { id: "antibiotics", category: "drug", img: `${S}/antibiotics.svg`, page: 150, duration: 7 * DAY },
   { id: "rapidetox", category: "drug", img: `${S}/rapiddetox.svg`, page: 150, purges: ["drug"] },
-  { id: "speedheal", category: "drug", img: `${S}/speedheal.svg`, page: 150, duration: DAY, heal: "@body+@will" },
+  { id: "speedheal", category: "drug", img: `${S}/speedheal.svg`, page: 150, duration: DAY, heal: "@body+@will", healBonus: { items: ["Universal Booster"], value: 5 } },
   { id: "stim", category: "drug", img: `${S}/stim.svg`, page: 150, duration: HOUR, changes: [{ key: "bonuses.hasPainSuppression", value: 1 }] },
   { id: "surge", category: "drug", img: `${S}/surge.svg`, page: 150, duration: DAY },
   { id: "blackLace", category: "drug", secondary: { dv: 17, adds: "blackLaceAddiction" }, img: `${S}/black_lace.svg`, page: 227, duration: DAY, changes: [{ key: "bonuses.hasPainSuppression", value: 1 }] },

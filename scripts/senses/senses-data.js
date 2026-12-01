@@ -39,14 +39,19 @@ export const bleeds = (wound) => ["seriouslyWounded", "mortallyWounded", "dead"]
 
 const strip = (html) => String(html ?? "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
+/** A sentence about being hidden from sight ("cloak from all sight incl. LL/IR/UV") names the modes it beats, not ones it gives. */
+const HIDES = /\b(?:cloak\w*|hidden from|hides? (?:\w+ )?from|invisible to|unseen by)\b/i;
+
 /**
  * The ways of seeing an item gives, read from its name and card: a subset of MODES, in order.
- * "Low Light / Infrared / UV" gives all three; an "Infrared Nightvision Scope" infrared alone.
+ * "Low Light / Infrared / UV" (or "LL/IR/UV") gives all three; an "Infrared Nightvision Scope"
+ * infrared alone. A card that says what it hides its wearer from gives none of those.
  */
 export function modesOf(item) {
-  const text = `${item?.name ?? ""}. ${strip(item?.description)}`;
+  const card = strip(item?.description).split(/(?<![Ii]ncl\.|e\.g\.|i\.e\.)(?<=[.;])\s+/).filter((s) => !HIDES.test(s)).join(" ");
+  const text = `${item?.name ?? ""}. ${card}`;
   const out = new Set();
-  if (/low[- ]?light/i.test(text)) out.add("lowlight");
+  if (/low[- ]?light|\bLL(?=\/IR\b)/i.test(text)) out.add("lowlight");
   if (/infra-?red|thermograph|\bIR\b(?!\/UV Laser)/i.test(text)) out.add("infrared");
   if (/ultra-?violet|\bUV\b(?! Laser)/i.test(text)) out.add("uv");
   // A sight that only works with such eyes isn't such eyes.

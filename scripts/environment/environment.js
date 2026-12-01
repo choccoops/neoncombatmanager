@@ -1,3 +1,4 @@
+import { Defence } from "../neonfx/defence.js";
 import { MODULE_ID, FLAGS, HOOKS, LANG, NEON_HUB_ID } from "../constants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
@@ -119,12 +120,13 @@ export const Environment = {
   evaluate(doc, weather) {
     const actor = doc.actor;
     const mode = Sources.sceneMode(doc.parent);
-    const outdoors = mode === "outdoor" && !Sources.sheltered(doc);
+    // Inside a vehicle with Climate Control, the weather doesn't reach them.
+    const outdoors = mode === "outdoor" && !Sources.sheltered(doc) && !Defence.climateControlled(doc);
     const gear = Sources.gear(actor);
     // Enhanced sight is switched on, not just owned: with ways of seeing on the Action HUD, the
     // penalties go while one is on (Low Light, Infrared or UV), and come back when it's off.
     if (Senses.on) gear.vision = !!Senses.vision(doc);
-    const w = outdoors && weather.keys.length ? weatherFor(weather.keys, gear, { armorPenalty: CPR.armorPenalty(actor) }) : { conditions: [], sight: 0, extra: [], hazards: [] };
+    const w = outdoors && weather.keys.length ? weatherFor(weather.keys, gear, { armorPenalty: { ref: CPR.armorPenalty(actor, "ref"), dex: CPR.armorPenalty(actor, "dex"), move: CPR.armorPenalty(actor, "move") } }) : { conditions: [], sight: 0, extra: [], hazards: [] };
     // Light and darkness, like the weather's own obscurement, go to everyone the weather reaches,
     // in a fight or not: a character standing in the dark is in the dark before Initiative too.
     const level = Settings.get("visibilityEnabled") && canvas?.ready ? this.levelFor(doc) : "bright";

@@ -12,6 +12,10 @@ import { Landing } from "./landing.js";
 import { Chrome, tintOf } from "./chrome.js";
 import { Tactile } from "./tactile.js";
 import { Switches } from "./switches.js";
+import { Enhancements } from "./enhancements.js";
+import { Defence } from "./defence.js";
+import { Gear } from "./gear.js";
+import { Timed } from "./timed.js";
 import { Screen } from "./screen.js";
 import { Interrupt } from "./interrupt.js";
 import { OS } from "./os.js";
@@ -71,6 +75,10 @@ export const NeonFX = {
     Chrome.init();
     Tactile.init();
     Switches.init();
+    Enhancements.init();
+    Defence.init();
+    Gear.init();
+    Timed.init();
     Screen.init();
     Interrupt.init();
     OS.init();
@@ -79,6 +87,7 @@ export const NeonFX = {
   async ready() {
     if (canvas?.ready) this.refreshScene({ settle: true });
     Switches.ready();
+    Defence.ready();
     Screen.refresh();
     const fresh = this._newMacros();
     if (Core.sequencer && Settings.get("fxMacros") && fresh.length && game.user.isGM) {

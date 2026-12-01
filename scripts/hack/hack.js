@@ -187,6 +187,9 @@ export const Hack = {
    * @returns {Promise<number|null>} the total; null when the dialog was closed
    */
   async interfaceCheck(actor, rig, { title, ability = "backdoor", event = null, mods = [], secret = false } = {}) {
+    // A RAM Manager's answer to the Check that failed before this one (the card's Hardware line names it too).
+    const ram = this._ram(actor);
+    if (ram) mods.push({ value: Number(ram.value), source: String(ram.source ?? "") });
     const extra = mods.filter((m) => Number(m?.value));
     const bonus = extra.reduce((n, m) => n + Number(m.value), 0);
     let roll = null;
@@ -199,6 +202,17 @@ export const Hack = {
     }
     if (!roll || typeof roll.roll !== "function") return this.contest(actor, title, rig.rank + bonus, { secret });
     roll.rollTitle = title;
+    // A Feen-X or a RAM Recoup: half of what the Wound State (and, for the Recoup, Critical Injuries) takes off comes back.
+    const relief = Rules.penaltyRelief(Rules.hackGear(actor.items));
+    if (relief && Array.isArray(roll.mods)) {
+      const { Arsenal } = await import("../arsenal/arsenal.js");
+      const back = Rules.halvedBack(roll.mods, relief.kinds, (m) => Arsenal.penaltyKind(actor, m));
+      if (back) {
+        const mod = { value: back, source: relief.source };
+        mods.push(mod);
+        extra.push(mod);
+      }
+    }
     // Deck Hardware that helps this roll, as modifiers in Cyberpunk RED's dialog (or added on after).
     let added = false;
     if (extra.length && typeof roll.addMod === "function") {
@@ -215,7 +229,49 @@ export const Hack = {
     }
     // The roll itself, in chat: Cyberpunk RED's own card, as a roll from the sheet shows.
     await CPR.showRoll(actor, roll, { item: rig.deck, secret });
-    return (Number(roll.resultTotal) || 0) + (added ? 0 : bonus);
+    return (Number(roll.resultTotal) || 0) + (added ? 0 : extra.reduce((n, m) => n + Number(m.value), 0));
+  },
+
+  /** The fight's clock as the Netrunner stands in it: { combat, round, turn, myTurn }. */
+  _clock(actor) {
+    const c = game.combat?.started ? game.combat : null;
+    if (!c) return { combat: null, round: 0, turn: 0, myTurn: null };
+    const mine = (c.turns ?? []).findIndex((t) => (t.actor?.id ?? t.actorId) === actor?.id);
+    return { combat: c.id, round: Number(c.round) || 0, turn: Number(c.turn) || 0, myTurn: mine >= 0 ? mine : null };
+  },
+
+  /** The bonus a RAM Manager holds for this Netrunner's next Interface Check: { value, source }, or null. */
+  _ram(actor) {
+    const ram = actor?.flags?.[MODULE_ID]?.[HACK_FLAG]?.ram;
+    return Rules.ramLive(ram, this._clock(actor)) && Rules.hackGear(actor.items).manager ? ram : null;
+  },
+
+  /**
+   * An Interface Check came out: one that succeeds uses up a waiting RAM bonus; one that fails
+   * sets it for the next (a RAM Manager after a quickhack or a Breach, with a RAM Reallocator after
+   * any), and the chrome then rests 20 Rounds.
+   * @param {"quickhack"|"breach"|"other"} what
+   * @returns {Promise<{ value, source }|null>} the bonus this failure left, if any
+   */
+  async _ramAfter(actor, ok, what = "other") {
+    const gear = Rules.hackGear(actor?.items);
+    if (!gear.manager) return null;
+    const st = actor.flags?.[MODULE_ID]?.[HACK_FLAG] ?? {};
+    if (ok) {
+      if (st.ram) await this._write(actor, { [`${PATH}.-=ram`]: null });
+      return null;
+    }
+    if (Rules.ramLive(st.ram, this._clock(actor))) return null;
+    const boost = Rules.ramBoost(gear, what);
+    const now = this.now();
+    if (!boost || Rules.cooldownLeft(st.ramCool, now) > 0) return null;
+    await this._write(actor, { [`${PATH}.ram`]: { ...boost, combat: now.combat, round: now.round }, [`${PATH}.ramCool`]: Rules.startCooldown(Rules.RAM_COOLDOWN, now) });
+    return boost;
+  },
+
+  /** A card's line for the bonus a failed Check left. */
+  _ramLine(boost) {
+    return boost ? L(`${LANG}.Hack.Card.Ram`, { item: esc(boost.source), n: boost.value }) : null;
   },
 
   /** Who's at the wheel of a vehicle: whoever sits in its first seat with someone in it (MMuton's vehicle sheet). null when it's parked. */
@@ -384,8 +440,9 @@ export const Hack = {
     if (fw !== null) {
       const total = await this.interfaceCheck(actor, rig, { title: L(`${LANG}.Hack.Roll.Firewall`), event, secret: true });
       if (total === null) return null;
+      const left = await this._ramAfter(actor, total > fw);
       if (!(total > fw)) {
-        await this.card(actor, { title: L(`${LANG}.Hack.Card.Firewall`, names), lines: [L(`${LANG}.Hack.Card.VsDv`, { total, dv: fw }), L(`${LANG}.Hack.Card.FirewallHint`)], tone: "pink", secret: true });
+        await this.card(actor, { title: L(`${LANG}.Hack.Card.Firewall`, names), lines: [L(`${LANG}.Hack.Card.VsDv`, { total, dv: fw }), L(`${LANG}.Hack.Card.FirewallHint`), this._ramLine(left)], tone: "pink", secret: true });
         return null;
       }
     }
@@ -404,6 +461,7 @@ export const Hack = {
       defense = await this.resist(driver, { ghost });
       out = Rules.jackIn({ attack, defense: defense.total, ghost });
     }
+    const ramLeft = driver ? await this._ramAfter(actor, out.won) : null;
     const walls = vehicle ? Rules.driveIce(victim.items) : Rules.passwalls(victim.items);
     const link = { scene: canvas?.scene?.id ?? null, name: tt.name, ghost: out.ghosted, aware: out.aware, walls, total: walls, at: null, vehicle, hacked: false };
     await this._write(actor, { [`${PATH}.links.${tt.id}`]: link });
@@ -423,7 +481,8 @@ export const Hack = {
         walls ? L(`${LANG}.Hack.Card.Walls`, { n: walls, dv: Rules.breachDv(walls) }) : L(`${LANG}.Hack.Card.NoWalls`),
         this._modLine(jackMods),
         ghost && !out.ghosted ? (climbed && climbed.after !== climbed.before ? L(`${LANG}.Hack.Card.LadderUp`, { level: L(`${LANG}.Ladder.${climbed.after}`) }) : L(`${LANG}.Hack.Card.LadderStep`)) : null,
-        bite ? L(`${LANG}.Hack.Card.Feedback`, { item: esc(bite), amount: bitten }) : null
+        bite ? L(`${LANG}.Hack.Card.Feedback`, { item: esc(bite), amount: bitten }) : null,
+        this._ramLine(ramLeft)
       ],
       tone: out.aware ? "red" : "cyan",
       secret: out.ghosted,
@@ -453,7 +512,9 @@ export const Hack = {
     const runner = await this.interfaceCheck(actor, rig, { title: L(`${LANG}.Hack.Roll.StayGhosted`), ability: "cloak", event, mods: Rules.rollMods("ghost", rig.hardware), secret: true });
     const target = await this.resist(victim, { ghost: true });
     const total = runner ?? rig.rank;
-    return { runner: total, target: target.total, holds: Rules.ghostHolds({ runner: total, target: target.total }) };
+    const holds = Rules.ghostHolds({ runner: total, target: target.total });
+    if (runner !== null) await this._ramAfter(actor, holds);
+    return { runner: total, target: target.total, holds };
   },
 
   /** Breach one Passwall on a Neuroport you're in. */
@@ -472,7 +533,7 @@ export const Hack = {
     if (total === null) return null;
     const { down } = Rules.breach({ total, dv });
     const ghosted = !!l.link.ghost;
-    const lines = [L(`${LANG}.Hack.Card.VsDv`, { total, dv }), this._modLine(mods)];
+    const lines = [L(`${LANG}.Hack.Card.VsDv`, { total, dv }), this._modLine(mods), this._ramLine(await this._ramAfter(actor, down, "breach"))];
     let broken = false;
     if (down) {
       // (the link read above is the actor's own data: the write changes it under us)
@@ -492,7 +553,9 @@ export const Hack = {
       }
       if (ice.stun) lines.push(L(`${LANG}.Hack.Card.IceStun`));
       if (ice.trace) lines.push(L(`${LANG}.Hack.Card.IceTrace`));
-      if (ice.disconnect) {
+      const barrier = ice.disconnect ? Rules.holdsOn(rig.hardware) : null;
+      if (barrier) lines.push(L(`${LANG}.Hack.Card.Barrier`, { name: names.name, item: esc(barrier) }));
+      else if (ice.disconnect) {
         thrown = true;
         lines.push(L(`${LANG}.Hack.Card.IceDisconnect`));
       }
@@ -578,13 +641,19 @@ export const Hack = {
       [`${PATH}.links.${l.id}.hacked`]: true
     });
 
-    const lines = [L(`${LANG}.Hack.Card.VsDv`, { total, dv }), this._modLine(mods), wall ? L(`${LANG}.Hack.Card.Partition`, { n: wall }) : null];
+    const lines = [L(`${LANG}.Hack.Card.VsDv`, { total, dv }), this._modLine(mods), wall ? L(`${LANG}.Hack.Card.Partition`, { n: wall }) : null, this._ramLine(await this._ramAfter(actor, out.hit, "quickhack"))];
+    // The Netrunner's own chrome: a Bioconductor (and a COX-2 in it) changes what Synapse Burnout and Overheat do.
+    const gear = Rules.hackGear(actor.items);
+    const critOn = q.key === "synapseburnout" ? Rules.burnoutCrit(gear) : null;
+    const burnAtStart = q.key === "overheat" && !!gear.bioconductor;
     let broken = out.ghostBroken;
     // Deck Hardware on the target that stops it (Override Lock, Heat Diffuser): it lands, and does nothing.
     const shield = out.hit ? Rules.shieldAgainst(q.key, victim.items) : null;
     // Short Circuit on a drone is damage, not a condition.
     const fried = drone && q.key === "shortcircuit";
-    const condition = out.hit && q.condition && !shield && !fried ? Registry.get(q.condition) : null;
+    // Overheat on a body with an Integrated Netstation only sets it Mildly On Fire.
+    const conditionId = q.key === "overheat" && !vehicle ? Rules.overheatOn(victim.items) : q.condition;
+    const condition = out.hit && conditionId && !shield && !fried ? Registry.get(conditionId) : null;
     const dice = [];
     let formula = null;
     let soak = 0;
@@ -618,6 +687,7 @@ export const Hack = {
     if (out.hit) {
       if (shield) lines.push(L(`${LANG}.Hack.Card.Shielded`, { target: names.target, item: esc(shield) }));
       if (condition) lines.push(L(`${LANG}.Hack.Card.Gains`, { target: names.target, condition: esc(condition.name) }));
+      if (condition && burnAtStart) lines.push(L(`${LANG}.Hack.Card.BurnAtStart`, { item: esc(gear.bioconductor) }));
       if (q.damage) {
         const hot = rig.overclock && Rules.OVERCLOCKED.includes(q.key);
         dice.push(q.damage, ...(hot ? ["1d6"] : []));
@@ -645,6 +715,7 @@ export const Hack = {
       // The damage is the Netrunner's to roll, from the card.
       formula = Rules.sumDice(dice);
       if (formula) lines.push(L(`${LANG}.Hack.Card.Damage`, { formula }), reroll ? L(`${LANG}.Hack.Card.RerollDue`) : null);
+      if (formula && critOn) lines.push(L(`${LANG}.Hack.Card.${critOn.length > 1 ? "BurnoutCritCox" : "BurnoutCrit"}`, { item: esc(gear.cox2 ?? gear.bioconductor) }));
       if (burn && rig.overclock && Rules.OVERCLOCKED.includes(q.key)) lines.push(L(`${LANG}.Hack.Card.Overclock`));
       // Neuro-Spike: the linked driver resists, or it's 3d6 to them.
       if (q.key === "neurospike") {
@@ -697,7 +768,7 @@ export const Hack = {
       tone: out.hit ? (q.family === "combat" || q.family === "ultimate" ? "red" : "cyan") : "pink",
       img: this._img(actor, q),
       secret: unseen,
-      buttons: [...(formula ? [this._damageButton(q, formula, [l.token, ...others], { soak, reroll, secret: unseen })] : []), ...buttons, ...(vehicle ? (known && mind ? [this._rebootButton(l.token, mind)] : []) : known && !wasAware ? [this._ejectButton(me, victim)] : [])]
+      buttons: [...(formula ? [this._damageButton(q, formula, [l.token, ...others], { soak, reroll, secret: unseen, critOn })] : []), ...buttons, ...(vehicle ? (known && mind ? [this._rebootButton(l.token, mind)] : []) : known && !wasAware ? [this._ejectButton(me, victim)] : [])]
     });
     if (thrown) await this._write(actor, { [`${PATH}.links.-=${l.id}`]: null });
 
@@ -707,10 +778,12 @@ export const Hack = {
     if (out.hit) {
       // What it does lands as the upload arrives.
       await Hack.wait(arrival(this._squares(me, l.token), HackFx.jb2a));
-      if (condition) await Conditions.add(condition.id, victim);
+      // With a Bioconductor the fire bites as the target's Turn starts, not as it ends (scripts/combat/turns.js).
+      const burning = burnAtStart ? { flags: { [MODULE_ID]: { burnAtStart: true } } } : {};
+      if (condition) await Conditions.add(condition.id, victim, burning);
       if (crashed.length) await Conditions.remove(crashed.map((c) => c.id), victim);
       for (const t of others) {
-        if (condition) await Conditions.add(condition.id, t.actor);
+        if (condition) await Conditions.add(condition.id, t.actor, burning);
       }
       if (burn) await this._hurtSelf(actor, burn);
       if (known && !thrown && (!wasAware || ghosted)) {
@@ -722,10 +795,10 @@ export const Hack = {
   },
 
   /** The button a quickhack's card carries when it does damage: the Netrunner rolls it. */
-  _damageButton(q, formula, tokens, { soak = 0, reroll = false, secret = false } = {}) {
+  _damageButton(q, formula, tokens, { soak = 0, reroll = false, secret = false, critOn = null } = {}) {
     return {
       action: "hack-damage", label: L(`${LANG}.Hack.Card.DamageButton`, { formula }), icon: "fa-solid fa-dice-d6", owner: true,
-      data: { title: q.name, formula, targets: tokens.map((t) => t?.id).filter(Boolean).join(","), soak: soak || "", reroll: reroll ? "1" : "", secret: secret ? "1" : "" }
+      data: { title: q.name, formula, targets: tokens.map((t) => t?.id).filter(Boolean).join(","), soak: soak || "", reroll: reroll ? "1" : "", secret: secret ? "1" : "", crit: critOn?.length ? critOn.join("") : "" }
     };
   },
 
@@ -733,12 +806,12 @@ export const Hack = {
    * Roll a quickhack's damage from its card: Cyberpunk RED's damage card, with its dice and an
    * Apply button for each token it reached. One roll for everyone; straight to HP.
    */
-  async rollDamage(actor, { title, formula, targets = "", soak = 0, reroll = false, secret = false } = {}) {
+  async rollDamage(actor, { title, formula, targets = "", soak = 0, reroll = false, secret = false, crit = "" } = {}) {
     if (!actor || !formula) return null;
     const ids = String(targets).split(",").filter(Boolean);
     const tokens = (canvas?.tokens?.placeables ?? []).filter((t) => ids.includes(t.id));
     const mods = Number(soak) ? [{ value: -Math.abs(Number(soak)), source: L(`${LANG}.Hack.Card.DefenderMod`) }] : [];
-    return CPR.damageCard(actor, { title: L(`${LANG}.Hack.Roll.Damage`, { hack: title }), formula, targets: tokens, mods, rerollLowest: !!reroll, secret: !!secret });
+    return CPR.damageCard(actor, { title: L(`${LANG}.Hack.Roll.Damage`, { hack: title }), formula, targets: tokens, mods, rerollLowest: !!reroll, secret: !!secret, critOn: String(crit ?? "").split("").map(Number).filter((f) => f >= 1 && f <= 6) });
   },
 
   /** Scannerz: what's in them. Installed chrome, Self-ICE, a deck. */
@@ -785,7 +858,9 @@ export const Hack = {
     const theirRig = this.rig(runner.actor);
     const hold = Rules.rollMods("eject", theirRig.hardware);
     const theirs = await this.contest(runner.actor, L(`${LANG}.Hack.Roll.HoldOn`), theirRig.rank + hold.reduce((n, m) => n + m.value, 0));
-    const { ejected } = Rules.eject({ target: mineTotal, runner: theirs });
+    // A KRASH Barrier in the Netrunner's deck: they can't be forced out, whatever the dice say.
+    const barrier = Rules.holdsOn(theirRig.hardware);
+    const ejected = !barrier && Rules.eject({ target: mineTotal, runner: theirs }).ejected;
     const names = { name: esc(runner.name), target: esc(target.name) };
     if (ejected) {
       HackFx.send("eject", { runner: runner.id, target: mine.id });
@@ -796,7 +871,7 @@ export const Hack = {
     }
     await this.card(target, {
       title: L(`${LANG}.Hack.Card.${ejected ? "Ejected" : "EjectFail"}`, names),
-      lines: [L(`${LANG}.Hack.Card.VsEject`, { target: mineTotal, runner: theirs }), dog ? L(`${LANG}.Hack.Card.Watchdog`, { n: dog }) : null, this._modLine(hold), ejected ? L(`${LANG}.Hack.Card.Lockout`) : null],
+      lines: [L(`${LANG}.Hack.Card.VsEject`, { target: mineTotal, runner: theirs }), dog ? L(`${LANG}.Hack.Card.Watchdog`, { n: dog }) : null, this._modLine(hold), barrier ? L(`${LANG}.Hack.Card.Barrier`, { name: names.name, item: esc(barrier) }) : null, ejected ? L(`${LANG}.Hack.Card.Lockout`) : null],
       tone: ejected ? "cyan" : "pink"
     });
     return { ejected };
@@ -932,7 +1007,7 @@ export const Hack = {
     if (btn.dataset.ncmAction === "hack-spike") return this.spike(actor, message, { event });
     if (btn.dataset.ncmAction === "hack-damage") {
       const d = btn.dataset;
-      return this.rollDamage(actor, { title: d.title, formula: d.formula, targets: d.targets, soak: Number(d.soak) || 0, reroll: !!d.reroll, secret: !!d.secret });
+      return this.rollDamage(actor, { title: d.title, formula: d.formula, targets: d.targets, soak: Number(d.soak) || 0, reroll: !!d.reroll, secret: !!d.secret, crit: d.crit || "" });
     }
     return null;
   }

@@ -11,6 +11,13 @@ import { lightLevel, litBy } from "./visibility-data.js";
  * scene's darkness (SmallTime drives it from the clock), its light sources (DF Active Lights and
  * token lights are ordinary light sources), regions marking shelter, and each character's gear.
  */
+/** The breathing gear named before a Cyber-Mask counted as some (it works as Nasal Filters). */
+const OLD_BREATHING = ["Nasal Filters", "Anti-Smog Breathing Mask", "Anti-Smog Mask"];
+/** The breathing gear's names: a world still on the old default list gets the Cyber-Mask too; a list a GM wrote is theirs. */
+export function breathingGear(list = []) {
+  return list.length === OLD_BREATHING.length && list.every((n, k) => n === OLD_BREATHING[k]) ? [...list, "Cyber-Mask"] : list;
+}
+
 export const Sources = {
   /** Neon Hub's public API when it's running. */
   hub() {
@@ -110,7 +117,7 @@ export const Sources = {
   /** The protective gear and cyberware a character has in use. */
   gear(actor) {
     return {
-      breathing: CPR.hasGear(actor, Settings.list("gearBreathing")),
+      breathing: CPR.hasGear(actor, breathingGear(Settings.list("gearBreathing"))),
       radiation: CPR.hasGear(actor, Settings.list("gearRadiation")),
       rain: CPR.hasGear(actor, Settings.list("gearRain")),
       cold: CPR.hasGear(actor, Settings.list("gearCold")),

@@ -246,7 +246,8 @@ export const AA = {
     if (data?.[`${MODULE_ID}Relay`]) return;
     const item = data?.item;
     const actor = data?.token?.actor ?? item?.actor;
-    if (!item || !actor || !["weapon", "cyberware"].includes(item.type)) return;
+    // A weapon, weapon chrome, or an attachment set up as a second weapon (an underbarrel).
+    if (!item || !actor || !(["weapon", "cyberware"].includes(item.type) || (item.type === "itemUpgrade" && item.system?.modifiers?.secondaryWeapon?.configured))) return;
     // AA has taken this attack up: its sounds wait for the first frame (see sync.js).
     const tokenId = data.token?.id ?? data.token?.document?.id ?? null;
     Sync.seen(tokenId);

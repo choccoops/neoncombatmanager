@@ -1,3 +1,4 @@
+import { Defence, FIRE } from "../neonfx/defence.js";
 import { MODULE_ID, LANG } from "../constants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
@@ -492,11 +493,19 @@ export const Blast = {
     const center = centerOf(doc, grid);
     const effect = ammoEffect({ kind: b.kind, ammoType: b.ammoType, ammoName: b.ammoName });
     const lines = [];
+    const gas = ["teargas", "poison", "biotoxin", "sleep"].includes(String(b.ammoType ?? ""));
+    // Whoever is hit is hit from where the attacker stands (a ProxiShield goes by that).
+    Defence.setSource({ tokenId: b.tokenId, explosive: !!b.explosive });
     for (const id of tokens) {
       const tok = scene.tokens.get(id);
       const actor = tok?.actor;
       if (!actor) continue;
       const before = CPR.hp(actor).value;
+      // A Sealed Environment with every window whole keeps gas outside.
+      if (gas && Defence.sealedIn(tok, scene)) {
+        lines.push(`<li><strong>${esc(tok.name)}</strong> · ${L(`${LANG}.Guard.Sealed`)}</li>`);
+        continue;
+      }
       if (!effect.noDamage && damage && typeof actor._applyDamage === "function") {
         await actor._applyDamage(damage.total, damage.bonus, "body", damage.ablation, damage.ammoVariety || b.ammoVariety, damage.ignoreArmorPercent, damage.ignoreBelowSP, damage.lethal,
           { damageReductionRole: true, damageReductionAE: true, useShield: true, brainDamageReduction: false });
@@ -504,8 +513,11 @@ export const Blast = {
       const hurt = CPR.hp(actor).value < before;
       const notes = [];
       if (hurt && effect.onDamage?.length) {
-        await Conditions.add(effect.onDamage, actor);
-        notes.push(effect.onDamage.map((c) => Registry.get(c)?.name ?? c).join(", "));
+        // Dragon Skin: fire catches only when the damage beat the SP by 4 or more.
+        const catches = effect.onDamage.filter((c) => !FIRE.includes(c) || Defence.fireCatches(actor, damage?.total));
+        if (catches.length) await Conditions.add(catches, actor);
+        if (catches.length) notes.push(catches.map((c) => Registry.get(c)?.name ?? c).join(", "));
+        if (catches.length < effect.onDamage.length) notes.push(L(`${LANG}.Guard.DragonSkinShort`));
       }
       if (effect.conditions?.length && !effect.save) {
         await Conditions.add(effect.conditions, actor);
@@ -516,7 +528,7 @@ export const Blast = {
         notes.push(L(`${LANG}.Arsenal.Doused`));
       }
       if (effect.save) await this.saveCard(actor, b, effect);
-      if (blow && hurt) {
+      if (blow && hurt && !Defence.rooted(actor)) {
         const where = this.blowTo(tok, center, blowBackMetres(b.kind), grid);
         if (where) {
           await tok.update({ x: where.x, y: where.y }, { [MODULE_ID]: { free: true } }); // thrown, not walked
@@ -528,6 +540,7 @@ export const Blast = {
       }
       lines.push(`<li><strong>${esc(tok.name)}</strong>${effect.noDamage ? "" : ` · ${L(`${LANG}.Arsenal.HpLine`, { before, after: CPR.hp(actor).value })}`}${notes.length ? ` · ${esc(notes.join(" · "))}` : ""}</li>`);
     }
+    Defence.setSource(null);
     const bunkerBuster = ["rocketLauncher", "missileLauncher"].includes(b.kind);
     for (const c of cover) {
       const r = await Cover.damageAsGM({ scene: scene.id, ...c, amount: damage?.total ?? 0, explosive: !!b.explosive, bunkerBuster, quiet: true });

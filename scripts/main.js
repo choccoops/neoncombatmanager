@@ -47,6 +47,7 @@ import { Blood } from "./blood/blood.js";
 import { Awareness } from "./awareness/awareness.js";
 import { Hub } from "./hub/hub.js";
 import { Chase } from "./chase/chase.js";
+import { EffectsCheck } from "./conditions/effects-check.js";
 import { ChaseMap, SPEEDS } from "./maps/chase-map.js";
 import { Roller } from "./roller/roller.js";
 import { EncounterMode } from "./combat/mode.js";
@@ -62,6 +63,9 @@ import { Blast } from "./arsenal/blast.js";
 import { Dv } from "./arsenal/dv.js";
 import { RebuildRegistry } from "./arsenal/rebuilds.js";
 import { NeonRuler } from "./ruler/ruler.js";
+import { Uses } from "./neonfx/uses.js";
+import { Gear } from "./neonfx/gear.js";
+import { Defence } from "./neonfx/defence.js";
 import { debounce, L } from "./util.js";
 
 /** Neon Combat Manager's public API: game.modules.get("cpr-neon-combat-manager").api */
@@ -458,6 +462,17 @@ const api = {
     /** The linked distance between two tokens, or null. */
     distance: (a, b) => Far.distance(a, b)
   },
+  /** A character's Active Effects: what state each is in, and clearing the ones whose cause is gone. */
+  effects: {
+    /** Every effect on an actor (its own and its items'): [{ id, name, source, state: "ok"|"orphan"|"expired"|"item", reason, disabled }]. */
+    report: (actor) => EffectsCheck.report(actor),
+    /** GM: remove the ones that no longer apply (left behind, or run out). Returns their names. */
+    purge: (actor, options) => EffectsCheck.purge(actor, options),
+    /** GM: delete one of the actor's own effects by id. */
+    remove: (actor, effectId) => EffectsCheck.remove(actor, effectId),
+    /** GM: open the Check effects window for an actor. */
+    open: (actor) => EffectsCheck.open(actor)
+  },
   /** Sight range: the naked-eye range and the haze past it. */
   sight: {
     /** Why the haze is or isn't showing for the token you have selected: { on, haze, viewer, range, lightPerception, set, drawn, ... }. */
@@ -502,6 +517,22 @@ const api = {
     /** Assign points ({ precisionAttack: 3, ... }); in a started combat it's the Solo's Action on their Turn. */
     assign: (actor, alloc) => Awareness.assign(actor, alloc),
     mode: (actor) => Awareness.mode(actor)
+  },
+  /** Gear that works so many times a fight or a day, or cools down: what's left, and making it ready again. */
+  uses: {
+    /** { left, max, ready, until } for a thing on a character; rule: { per: "fight" | "day" | "cooldown", max, cooldown }. */
+    plan: (actor, key, rule) => Uses.plan(actor, key, rule),
+    /** What's kept on a character: { <key>: { n, at, combat } }. */
+    state: (actor) => actor?.flags?.[MODULE_ID]?.uses ?? {},
+    /** GM: one thing (by key: "titaniumBones", "crumpleShell", "scarCoalescer", "secondHeart", "detox", "rocket", "knife", "shockTip", "synaptic", "kairos", "scarab", "trauma"), or everything, is ready again. */
+    reset: (actor, key = null) => Uses.reset(actor, key),
+    /** GM: a Second Heart that's been used is mended. */
+    repairHeart: (actor) => Gear.repairHeart(actor),
+    /** GM: fresh Reactive Armor Panels on a character's armor. */
+    restorePanels: (actor) => Defence.restorePanels(actor),
+    /** Set the choice on an upgrade that covers several ("padded", "multilayered", "insulated"; "racing", "offroad"), or the piece an Axolotl or Newton Module is set on. */
+    setVariant: (item, variant) => item?.update({ [`flags.${MODULE_ID}.variant`]: variant }),
+    setTarget: (item, name) => item?.update({ [`flags.${MODULE_ID}.target`]: name })
   },
   cpr: CPR,
   hooks: HOOKS
@@ -606,6 +637,7 @@ Hooks.once("init", () => {
   Senses.init();
   Cloak.init();
   Sight.init();
+  EffectsCheck.init();
   Far.init();
   Levels.init();
   FloorView.init();
@@ -664,6 +696,7 @@ Hooks.once("ready", async () => {
   }
   Comms.ready();
   Sight.ready();
+  EffectsCheck.ready().catch((err) => console.error(`${MODULE_ID} | effects check`, err));
   // Night City Messenger in the 2070s: its spam, and the map's dead ground as its dead zones.
   NcmSpam.apply().catch((err) => console.error(`${MODULE_ID} | spam`, err));
   Mail.ready().catch((err) => console.error(`${MODULE_ID} | mail`, err));

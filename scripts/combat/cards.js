@@ -194,6 +194,14 @@ export const Cards = {
       const { OS } = await import("../neonfx/os.js");
       return OS.click(message, btn, event, actor);
     }
+    if (String(d.ncmAction).startsWith("guard-")) {
+      const { Defence } = await import("../neonfx/defence.js");
+      return Defence.click(message, btn, event, actor);
+    }
+    if (String(d.ncmAction).startsWith("gear-")) {
+      const { Gear } = await import("../neonfx/gear.js");
+      return Gear.click(message, btn, event, actor);
+    }
     if (String(d.ncmAction).startsWith("hack-")) {
       const { Hack } = await import("../hack/hack.js");
       return Hack.click(message, btn, event, actor);
@@ -214,7 +222,8 @@ export const Cards = {
       case "deathSave": {
         if (!actor.isOwner) return ui.notifications?.warn(L(`${LANG}.Error.NotOwner`));
         const result = await CPR.rollDeathSave(actor, event);
-        if (result && !result.passed) await Conditions.add("dead", actor);
+        // A Second Heart may turn a failed one around: its card asks, and Dead waits for the answer.
+        if (result && !result.passed && !(await (await import("../neonfx/gear.js")).Gear.secondHeart(actor))) await Conditions.add("dead", actor);
         return;
       }
       case "applyDamage": {
@@ -229,7 +238,7 @@ export const Cards = {
         const result = await CPR.skillCheck(actor, "Resist Torture/Drugs", { event });
         if (!result) return;
         // Beat the DV to resist.
-        if (result.total <= Number(d.dv)) await Conditions.add(d.adds, actor);
+        if (result.total <= Number(d.dv)) await Conditions.add(d.adds, actor, Number(d.duration) ? { duration: Number(d.duration) } : {});
         else ui.notifications?.info(L(`${LANG}.Notify.Resisted`, { name: actor.name }));
         return;
       }

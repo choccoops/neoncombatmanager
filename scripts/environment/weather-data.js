@@ -86,7 +86,8 @@ export function manualWeather({ cond = "clear", band = "warm", strange = "" } = 
  * What the weather does to one character.
  * @param {string[]} keys - activeWeather().keys
  * @param {object} gear - { breathing, radiation, rain, cold, heat, vision } booleans
- * @param {object} opts - armorPenalty: CPR's armor penalty to REF/DEX/MOVE (positive)
+ * @param {object} opts - armorPenalty: the armor penalty (positive): one number for REF, DEX and MOVE,
+ *   or { ref, dex, move } where it differs by STAT (heat adds only to the STATs the armor weighs on)
  * @returns {{ conditions: {id, changes}[], sight: number, extra: string[], hazards: string[] }}
  *   conditions: weather conditions with this character's changes; sight: the weather's sight
  *   penalty (joined with darkness by the visibility system); extra: other conditions the
@@ -100,8 +101,9 @@ export function weatherFor(keys, gear = {}, { armorPenalty = 0 } = {}) {
   const slick = (n) => SLICK_SKILLS.map((s) => ({ key: `bonuses.${s}`, value: n, situational: true, onByDefault: false }));
   const heat = (n) => {
     const extraPenalty = Math.max(0, n - (gear.heat ? 1 : 0));
-    if (!armorPenalty || !extraPenalty) return [];
-    return ["ref", "dex", "move"].map((s) => ({ key: `system.stats.${s}.value`, value: -extraPenalty }));
+    if (!extraPenalty) return [];
+    const on = (s) => Number(typeof armorPenalty === "object" && armorPenalty !== null ? armorPenalty[s] : armorPenalty) > 0;
+    return ["ref", "dex", "move"].filter(on).map((s) => ({ key: `system.stats.${s}.value`, value: -extraPenalty }));
   };
 
   for (const key of keys) {

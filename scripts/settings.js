@@ -243,7 +243,7 @@ const DEFS = [
   ["sightKeys", "world", String, "perceptionSight, ranged, melee", { onChange: () => Hooks.callAll(`${MODULE_ID}.conditionsChanged`) }],
   ["visibilityFrom", "world", String, "target", { choices: { target: K("VisibilityFrom.target"), self: K("VisibilityFrom.self") }, onChange: () => Hooks.callAll(`${MODULE_ID}.environmentConfig`) }],
   ["envOutsideCombat", "world", Boolean, false, { onChange: () => Hooks.callAll(`${MODULE_ID}.environmentConfig`) }],
-  ["gearBreathing", "world", String, "Nasal Filters, Anti-Smog Breathing Mask, Anti-Smog Mask", {}],
+  ["gearBreathing", "world", String, "Nasal Filters, Anti-Smog Breathing Mask, Anti-Smog Mask, Cyber-Mask", {}],
   ["gearRadiation", "world", String, "Radiation Suit", {}],
   ["gearRain", "world", String, "Umbrella, Tactical Umbrella, Waterproof Jacket Lining", {}],
   ["gearCold", "world", String, "Cold-Weather Jacket Lining", {}],

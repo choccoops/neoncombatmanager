@@ -1,4 +1,4 @@
-import { MODULE_ID, SYSTEM_ID } from "./constants.js";
+import { MODULE_ID, SYSTEM_ID, LANG } from "./constants.js";
 import { Compat } from "./compat.js";
 import { slug, esc } from "./util.js";
 import { Bridge } from "./roller/bridge.js";
@@ -58,22 +58,60 @@ export const CPR = {
     return Number(getProperty(actor, `system.stats.${name}.value`)) || 0;
   },
 
-  /** Worn armor SP: { head, body } (current values, after ablation). */
+  /**
+   * Worn armor SP: { head, body } (current values, after ablation), with what the armor's
+   * upgrades add (Carbon Plated's +1...). The system counts an upgrade's SP when it soaks damage
+   * (CPRActorUtils.calculateArmorSP) but not in the value it tracks on the actor, so it's worked
+   * out here the same way: the armor's SP, plus or overridden by its upgrades, less its ablation.
+   */
   armor(actor) {
-    return {
-      head: Number(getProperty(actor, "system.externalData.currentArmorHead.value")) || 0,
-      body: Number(getProperty(actor, "system.externalData.currentArmorBody.value")) || 0
+    const read = (loc, key) => {
+      const cur = getProperty(actor, `system.externalData.${key}`) ?? {};
+      const tracked = Number(cur.value) || 0;
+      const item = cur.id ? actor?.items?.get?.(cur.id) : null;
+      let up = null;
+      try {
+        up = typeof item?.getTotalUpgradeValues === "function" ? item.getTotalUpgradeValues(`${loc}Sp`) : null;
+      } catch {
+        up = null;
+      }
+      const place = item?.system?.[`${loc}Location`];
+      if (!up || !Number(up.value) || !place) return tracked;
+      const sp = up.type === "override" ? Number(up.value) : (Number(place.sp) || 0) + Number(up.value);
+      const ablation = Number(place.ablation) || 0;
+      return ablation < 0 ? Math.min(sp - ablation, sp) : Math.max(sp - ablation, 0);
     };
+    const worn = { head: read("head", "currentArmorHead"), body: read("body", "currentArmorBody") };
+    // Skin armor (Neon Hub's chrome armor): the higher of the two counts, per location.
+    let skin = null;
+    try {
+      skin = game.modules?.get?.("cpr-neon-hub")?.api?.items?.chromeArmor?.sp?.(actor) ?? null;
+    } catch {
+      skin = null;
+    }
+    return skin ? { head: Math.max(worn.head, Number(skin.head) || 0), body: Math.max(worn.body, Number(skin.body) || 0) } : worn;
   },
 
-  /** The armor penalty CPR applies to REF/DEX/MOVE, as a positive number (0 without one). */
-  armorPenalty(actor) {
-    try {
-      if (typeof actor?.getArmorPenaltyMods === "function") return Math.abs(Number(actor.getArmorPenaltyMods("ref")) || 0);
-    } catch {
-      /* not a character */
-    }
-    return 0;
+  /**
+   * The armor penalty on a STAT ("ref", "dex" or "move"), as a positive number (0 without one).
+   * With Neon Hub's armor upgrades it differs by STAT; with no STAT asked for, the worst of the three.
+   */
+  armorPenalty(actor, stat = null) {
+    const one = (s) => {
+      try {
+        const hub = game.modules?.get?.("cpr-neon-hub")?.api?.items?.armorPenalty?.(actor);
+        if (hub && Number.isFinite(Number(hub[s]))) return Math.abs(Number(hub[s]));
+      } catch {
+        /* an older Neon Hub */
+      }
+      try {
+        if (typeof actor?.getArmorPenaltyMods === "function") return Math.abs(Number(actor.getArmorPenaltyMods(s)) || 0);
+      } catch {
+        /* not a character */
+      }
+      return 0;
+    };
+    return ["ref", "dex", "move"].includes(stat) ? one(stat) : Math.max(one("ref"), one("dex"), one("move"));
   },
 
   /** Active role names, for display. */
@@ -214,10 +252,10 @@ export const CPR = {
    * @param {object} roll - a CPRRoll, rolled
    * @param {object} [o] - { item, token, tokens: the tokens a damage card offers to apply to, secret }
    */
-  async showRoll(actor, roll, { item = null, token = null, tokens = [], secret = false } = {}) {
+  async showRoll(actor, roll, { item = null, token = null, tokens = [], secret = false, crit = false } = {}) {
     if (!roll?.rollCard) return null;
     roll.entityData = { actor: actor?.id ?? null, token: token?.id ?? null, item: item?.id ?? null, tokens };
-    roll.criticalCard = typeof roll.wasCritical === "function" ? roll.wasCritical() : false;
+    roll.criticalCard = crit || (typeof roll.wasCritical === "function" ? roll.wasCritical() : false);
     const content = await Compat.renderTemplate(roll.rollCard, roll);
     const data = { content, speaker: ChatMessage.getSpeaker({ actor }) };
     if (secret) data.whisper = game.users.filter((u) => u.isGM || actor?.testUserPermission?.(u, "OWNER")).map((u) => u.id);
@@ -248,9 +286,12 @@ export const CPR = {
    * @param {Token[]} [o.targets] - the tokens it's meant for
    * @param {{ value: number, source: string }[]} [o.mods]
    * @param {boolean} [o.rerollLowest] - the lowest die is rolled again (a Zetatech Byteforce)
+   * @param {boolean} [o.halfArmor] - the target's SP counts for half (a thrown Lightweight Frame shield)
+   * @param {number} [o.critFace] - this face counts as a 6 for a Critical Injury (Barbed Wire Trim: 5)
+   * @param {number[]} [o.critOn] - the faces two of which make a Critical Injury, for damage that otherwise makes none (a Bioconductor's Synapse Burnout: [6]; with a COX-2, [4, 5, 6])
    * @returns {Promise<{ total: number, faces: number[], rerolled: { was: number, now: number }|null }>}
    */
-  async damageCard(actor, { title, formula, targets = [], mods = [], rerollLowest = false, secret = false, net = true } = {}) {
+  async damageCard(actor, { title, formula, targets = [], mods = [], rerollLowest = false, secret = false, net = true, halfArmor = false, critFace = 0, critOn = null } = {}) {
     if (!Bridge.rolls) await Bridge.load();
     const Damage = Bridge.rolls?.CPRDamageRoll;
     const extra = mods.filter((m) => Number(m?.value));
@@ -279,8 +320,14 @@ export const CPR = {
         roll.resultTotal += now - was;
         rerolled = { was, now };
       }
-      await this.showRoll(actor, roll, { tokens: targets, secret });
-      return { total: Number(roll.resultTotal) || 0, faces: roll.faces ?? [], rerolled };
+      if (halfArmor) (roll.rollCardExtraArgs ??= {}).ignoreArmorPercent = 50;
+      // Dice that make a Critical Injury by a rule of the attack's own (two that show a 6 or that face).
+      const faces = (roll.faces ?? []).map(Number);
+      const asked = Array.isArray(critOn) && critOn.length ? faces.filter((f) => critOn.map(Number).includes(f)).length >= 2 : false;
+      const ruled = asked || (!!critFace && faces.filter((f) => f === 6).length < 2 && faces.filter((f) => f === 6 || f === Number(critFace)).length >= 2);
+      if (ruled && !Number(roll.bonusDamage)) roll.bonusDamage = 5;
+      await this.showRoll(actor, roll, { tokens: targets, secret, crit: ruled });
+      return { total: Number(roll.resultTotal) || 0, faces: roll.faces ?? [], rerolled, crit: ruled };
     }
     // Another system build: the dice in a message of our own, and an Apply card per target.
     const [, n, sides] = /^(\d+)d(\d+)$/.exec(String(formula).trim()) ?? [null, 1, 6];
@@ -299,10 +346,12 @@ export const CPR = {
     const shown = `${faces.map((f) => `<span class="ncm-die">${f}</span>`).join(" ")}${bonus ? ` ${bonus > 0 ? "+" : "−"} ${Math.abs(bonus)}` : ""}`;
     const data = { content: `<div class="neon-combat ncm-plain-roll"><b>${esc(title)}</b><p>${esc(formula)}: ${shown} = <b>${total}</b></p></div>`, speaker: ChatMessage.getSpeaker({ actor }), flags: { [MODULE_ID]: { plainRoll: true } } };
     if (secret) data.whisper = game.users.filter((u) => u.isGM || actor?.testUserPermission?.(u, "OWNER")).map((u) => u.id);
+    const crit = Array.isArray(critOn) && critOn.length ? faces.filter((f) => critOn.map(Number).includes(f)).length >= 2 : false;
+    if (crit) data.content = data.content.replace("</div>", `<p>${game.i18n.localize(`${LANG}.Hack.Card.CritRolled`)}</p></div>`);
     await ChatMessage.create(data);
     const { Cards } = await import("./combat/cards.js");
     for (const t of targets) if (t?.actor) await Cards.damage(t.actor, { amount: total, roll: { formula, total }, reason: title, button: true });
-    return { total, faces, rerolled };
+    return { total, faces, rerolled, crit };
   },
 
   /* ---------------------------------------- */

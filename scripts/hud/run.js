@@ -33,14 +33,15 @@ export const Run = {
       case "supp": {
         if (!item) return null;
         if (kind === "atk" || kind === "aim") {
-          const { specialsOf, singleShots } = await import("../arsenal/specials.js");
+          const { singleShots } = await import("../arsenal/specials.js");
+          const { Attachments } = await import("../arsenal/attachments.js");
           const { Rebuilds } = await import("../arsenal/rebuilds.js");
-          if (!singleShots(specialsOf(item), Rebuilds.isCharged(actor, item))) {
+          if (!singleShots(Attachments.specials(item, actor), Rebuilds.isCharged(actor, item))) {
             ui.notifications?.warn(L(`${LANG}.Arsenal.NoSingle`, { name: item.name }));
             return null;
           }
         }
-        if (kind === "aim" && (await import("../arsenal/specials.js")).specialsOf(item)?.noAimed) {
+        if (kind === "aim" && (await import("../arsenal/attachments.js")).Attachments.specials(item, actor)?.noAimed) {
           ui.notifications?.warn(L(`${LANG}.Arsenal.NoAimed`, { name: item.name }));
           return null;
         }
@@ -66,6 +67,12 @@ export const Run = {
         const { Arsenal } = await import("../arsenal/arsenal.js");
         return Arsenal.toggle(actor, item, { rico: "ricochet", chg: "charge", "2h": "twoHands", rnd: "round" }[kind], { token });
       }
+      case "sw": {
+        // One of a weapon's own switches (what's fitted to it): "sw:<weapon>:<switch>".
+        if (!item || !rest[1]) return null;
+        const { Arsenal } = await import("../arsenal/arsenal.js");
+        return Arsenal.toggle(actor, item, "switch", { token, id: rest[1] });
+      }
       case "sense": {
         const { Senses } = await import("../senses/senses.js");
         if (id === "target") return (await import("../arsenal/xray.js")).Xray.cycle();
@@ -86,13 +93,16 @@ export const Run = {
         return (await import("../arsenal/scope.js")).Scope.toggle(actor, key, { token });
       case "chrome":
         return (await import("../neonfx/switches.js")).Switches.toggle(actor, `chrome:${id}`, { token });
+      case "gear":
+        // What chrome and armor upgrades let their bearer do: "gear:<what>[:<item id>]".
+        return (await import("../neonfx/gear.js")).Gear.run(actor, rest, { token });
       case "scope":
         return (await import("../arsenal/xray.js")).Xray.cycle();
       case "rld": {
         if (!item?.doAction) return null;
         // The weapon's own reload rule (its card), said as it's reloaded.
-        const rl = (await import("../arsenal/specials.js")).specialsOf(item)?.reload;
-        if (rl) ui.notifications?.info(`${item.name}: ${[rl.actions > 1 ? L(`${LANG}.Arsenal.ReloadRule.actions`, { count: rl.actions }) : "", rl.move ? L(`${LANG}.Arsenal.ReloadRule.${rl.move}`) : ""].filter(Boolean).join(" ")}`);
+        const rl = (await import("../arsenal/attachments.js")).Attachments.specials(item, actor)?.reload;
+        if (rl) ui.notifications?.info(`${item.name}: ${[rl.actions > 1 ? L(`${LANG}.Arsenal.ReloadRule.actions`, { count: rl.actions }) : "", rl.move ? L(`${LANG}.Arsenal.ReloadRule.${rl.move}`) : "", rl.half ? L(`${LANG}.Arsenal.ReloadRule.half`) : ""].filter(Boolean).join(" ")}`);
         return item.doAction(actor, { "data-action": { nodeValue: "reload-ammo" } });
       }
       case "ammo":

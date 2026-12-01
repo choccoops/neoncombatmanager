@@ -10,7 +10,7 @@ import { Core } from "../neonfx/core.js";
 import { Bridge } from "../roller/bridge.js";
 import { shellAutofire, classify, profileKeys, smartBaked } from "./kinds.js";
 import { soundPlan } from "./profile.js";
-import { Rebuilds, RebuildRegistry, REBUILD_HOOK, traitsOf, attackMods, damageArgs } from "./rebuilds.js";
+import { Rebuilds, RebuildRegistry, REBUILD_HOOK, FLAVOR_TRAITS, GUN_LINK, GUN_LINK_NEEDS, traitsOf, attackMods, damageArgs } from "./rebuilds.js";
 import { AA, loadedAmmo } from "./aa.js";
 import { Cover } from "../cover/cover.js";
 import { Hold } from "../combat/hold.js";
@@ -27,6 +27,12 @@ import { specialsOf, specialMods, moreDice, ruleCrit, wielderCheck, CAPACITY, re
 import { Stakes } from "../stakes/stakes.js";
 import { L, esc } from "../util.js";
 import { Iconics } from "./iconics.js";
+import { fittedTo } from "../neonfx/enhancements.js";
+import { Attachments, isArm, fightKey, FIGHT } from "./attachments.js";
+import { Uses } from "../neonfx/uses.js";
+import { bandMod, reliefOf, liveSwitches, lowDieBonus, heavyFormula } from "./attachments-data.js";
+import { weaponBody, hasChrome, rerollOnes, speedBoost } from "../neonfx/gear-data.js";
+import { Defence, FIRE } from "../neonfx/defence.js";
 
 /** How long a roll waits for its card. */
 const PENDING_MS = 30000;
@@ -61,7 +67,7 @@ export function hitLines(total, targets, { autofire = false, cap = 0 } = {}) {
 }
 
 /** Can an Improved Smart round try again (a miss by 5 or less)? */
-export const smartRetry = (total, dv) => Number.isFinite(Number(dv)) && Number(total) <= Number(dv) && Number(dv) - Number(total) <= SMART_RETRY.within;
+export const smartRetry = (total, dv, within = SMART_RETRY.within) => Number.isFinite(Number(dv)) && Number(total) <= Number(dv) && Number(dv) - Number(total) <= (Number(within) || SMART_RETRY.within);
 
 /** The penalties on a roll (its negative modifiers, summed): an Improved Smart retry keeps them. */
 export function penaltyOf(roll) {
@@ -105,9 +111,9 @@ export function rolledCrit(roll) {
   return faces.filter((f) => Number(f) === 6).length >= 2;
 }
 
-/** An Improved Smart retry's formula: 14 + 1d10, the first shot's penalties, and any LUCK spent. */
-export function retryFormula(penalty = 0, luck = 0) {
-  let f = `${SMART_RETRY.base} + 1d10`;
+/** An Improved Smart retry's formula: 14 + 1d10 (a Gambiteer's: 10), the first shot's penalties, and any LUCK spent. */
+export function retryFormula(penalty = 0, luck = 0, base = SMART_RETRY.base) {
+  let f = `${Number(base) || SMART_RETRY.base} + 1d10`;
   if (penalty) f += ` - ${Math.abs(penalty)}`;
   if (luck > 0) f += ` + ${luck}`;
   return f;
@@ -203,40 +209,92 @@ export const Arsenal = {
    */
   preDialog(item, roll) {
     const actor = item?.actor;
-    if (!actor || rollKind(roll) !== "attack" || !["weapon", "cyberware"].includes(item.type) || !Settings.get("arsenalRebuilds")) return null;
+    if (!actor || rollKind(roll) !== "attack" || !isArm(item) || !Settings.get("arsenalRebuilds")) return null;
     if (!Array.isArray(roll.mods)) return null;
     const upgrades = Rebuilds.upgradesOf(item, actor);
     const info = classify(item, loadedAmmo(item, actor), upgrades);
     // The weapon's own rules (its card): a flat modifier by name, and what the magazine held before the shot.
     const name = String(roll.constructor?.name ?? "");
-    const sp = specialsOf(item);
+    const mode = /Aimed/.test(name) ? "aimed" : /Autofire/.test(name) ? "autofire" : /Suppressive/.test(name) ? "suppressive" : "single";
+    // With what its attachments add (the roll's location and ricochet aren't known yet: nothing here goes by them).
+    const sp = Attachments.specials(item, actor, { mode, charged: Rebuilds.isCharged(actor, item) });
     const st = Rebuilds.state(actor, item);
+    const has = (id) => roll.mods.some((x) => x?.id === id);
     // "Its first Single Shot of a fight": once per combat (outside one, every shot is a first).
     const firstShot = !!sp?.firstShot && !/Aimed|Autofire|Suppressive/.test(name) && (!game.combat?.id || st.firstShot !== game.combat.id);
     const own = specialMods(sp, { aimed: /Aimed/.test(name), autofire: /Autofire/.test(name), twoHands: !!st.twoHands, firstShot, wounded: this.wounded(actor), critLast: lastRound(st.mem, this.now()).crit, name: item.name, moduleId: MODULE_ID });
-    for (const m of own) if (!roll.mods.some((x) => x?.id === m.id)) roll.mods.push(m);
+    for (const m of own) if (!has(m.id)) roll.mods.push(m);
     const done = { unobscured: 0, split: false, special: own.length > 0, firstShot, magazine: Number(item.system?.magazine?.value) };
-    this.pre.set(roll, done);
-    if (!info.ranged || info.flavor !== "smart") return own.length ? done : null;
-    const traits = traitsOf(info.flavor, upgrades);
-    const linked = Rebuilds.linked(actor);
-    if (traits.attackMod && !roll.mods.some((m) => m?.id === `${MODULE_ID}-smart`)) {
-      // Neon Hub's Smart guns hold the +1 in their own attack modifier: it comes out, to be shown by name.
-      if (smartBaked(item, upgrades)) {
-        const own = roll.mods.find((m) => m && !m.id && m.key === "bonuses.universalAttack" && Number(m.value) >= traits.attackMod);
-        if (own) {
-          own.value = Number(own.value) - traits.attackMod;
-          if (!own.value) roll.mods.splice(roll.mods.indexOf(own), 1);
-          done.split = true;
-        }
-      }
-      if ((done.split || !smartBaked(item, upgrades)) && (!traits.needsLink || linked)) {
-        roll.mods.push({ id: `${MODULE_ID}-smart`, value: traits.attackMod, source: L(`${LANG}.Arsenal.Mod.smart`), key: "bonuses.ranged", category: "combat" });
+    // By the distance to whoever is targeted: a sight's band, the shooter's own TeleOptics, a Sawn Off's reach.
+    const token = this.tokenFor(actor);
+    const target = [...(game.user.targets ?? [])][0] ?? null;
+    const distance = token && target ? Dv.distance(token, target) : null;
+    const bands = [...(sp?.bands ?? []), ...(info.ranged ? Attachments.actorBands(actor) : [])];
+    if (bands.length && !has(`${MODULE_ID}-band`)) {
+      const band = bandMod(bands, {
+        distance, mode, gripped: (Number(item.system?.handsReq) || 1) >= 2 || !!st.twoHands, ammoVariety: info.ammoVariety,
+        held: liveSwitches(st, Attachments.now(actor)).includes("held"), extraModes: sp?.bandModes ?? []
+      });
+      if (band.value) {
+        roll.mods.push({ id: `${MODULE_ID}-band`, value: band.value, source: band.parts.map((x) => x.name).join(", "), key: "bonuses.universalAttack", category: "combat" });
+        done.band = band.value;
       }
     }
-    if (improvedSmart(info)) done.unobscured = this.unobscure(actor, roll);
+    // A link on the gun whose +1 was given up (Low Latency): what the link's own modifier put on the roll comes off.
+    if (sp?.noLinkBonus && info.flavor !== "smart" && !has(`${MODULE_ID}-nolink`)) {
+      const link = upgrades.find((u) => GUN_LINK.test(u.name ?? "") && Number(u.attack) > 0);
+      if (link) roll.mods.push({ id: `${MODULE_ID}-nolink`, value: -Number(link.attack), source: L(`${LANG}.Arsenal.Mod.linkGivenUp`), key: "bonuses.ranged", category: "combat" });
+    }
     this.pre.set(roll, done);
-    return done;
+    if (info.ranged && info.flavor === "smart") {
+      const traits = traitsOf(info.flavor, upgrades);
+      const linked = Rebuilds.linked(actor);
+      if (traits.attackMod && !has(`${MODULE_ID}-smart`)) {
+        // Neon Hub's Smart guns hold the +1 in their own attack modifier: it comes out, to be shown by name.
+        if (smartBaked(item, upgrades)) {
+          const baked = roll.mods.find((m) => m && !m.id && m.key === "bonuses.universalAttack" && Number(m.value) >= traits.attackMod);
+          if (baked) {
+            baked.value = Number(baked.value) - traits.attackMod;
+            if (!baked.value) roll.mods.splice(roll.mods.indexOf(baked), 1);
+            done.split = true;
+          }
+        }
+        // Given up for something else (Low Latency, Panorama): it comes out and doesn't go back.
+        if ((done.split || !smartBaked(item, upgrades)) && (!traits.needsLink || linked) && !sp?.noLinkBonus) {
+          roll.mods.push({ id: `${MODULE_ID}-smart`, value: traits.attackMod, source: L(`${LANG}.Arsenal.Mod.smart`), key: "bonuses.ranged", category: "combat" });
+        }
+      }
+      if (improvedSmart(info)) done.unobscured = this.unobscure(actor, roll);
+      // Masking Ink on whoever is targeted: Improved Smart rounds find them 2 harder.
+      if (improvedSmart(info) && target?.actor && hasChrome([...(target.actor.items ?? [])], /^masking ink\b/i) && !has(`${MODULE_ID}-masking`)) {
+        roll.mods.push({ id: `${MODULE_ID}-masking`, value: -2, source: L(`${LANG}.Arsenal.Mod.maskingInk`), key: "bonuses.ranged", category: "combat" });
+      }
+      done.smart = true;
+    }
+    // Penalties a grip gives back (an Angled Foregrip, a Rubber Grip): last, once the roll's penalties are all there.
+    if (sp?.relief?.length && !has(`${MODULE_ID}-relief`)) {
+      const value = reliefOf(roll.mods, sp.relief, { aimed: mode === "aimed", distance, kindOf: (m) => this.penaltyKind(actor, m) });
+      if (value) {
+        roll.mods.push({ id: `${MODULE_ID}-relief`, value, source: sp.relief.map((r) => r.name).join(", "), key: "bonuses.universalAttack", category: "combat" });
+        done.relief = value;
+      }
+    }
+    this.pre.set(roll, done);
+    return done.smart || own.length || done.band || done.relief ? done : null;
+  },
+
+  /** What a penalty on an attack roll comes from: "armor", "wound", "injury" (a Critical Injury) or "other". */
+  penaltyKind(actor, m) {
+    const src = String(m?.source ?? "");
+    if (src && src === game.i18n.localize("CPR.rolls.modifiers.sources.woundStatePenalty")) return "wound";
+    const [before, after] = game.i18n.format("CPR.rolls.modifiers.sources.armorPenalty", { stat: "\u0000" }).split("\u0000");
+    if (src && after !== undefined && (before || after) && src.startsWith(before) && src.endsWith(after)) return "armor";
+    if (typeof m?.id === "string" && m.id.includes("-")) {
+      const id = m.id.slice(m.id.lastIndexOf("-") + 1);
+      const effect = actor?.effects?.get?.(id);
+      if (effect ? Registry.ofEffect(effect)?.category === "critical" : [...(actor?.items ?? [])].some((i) => i.type === "criticalInjury" && i.effects?.get?.(id))) return "injury";
+    }
+    return "other";
   },
 
   /** Take the visual obscurement penalties off a roll (Improved Smart rounds): the sum that came off. */
@@ -262,15 +320,25 @@ export const Arsenal = {
   async preRoll(item, roll) {
     const actor = item?.actor;
     const kind = rollKind(roll);
-    if (!actor || !kind || !["weapon", "cyberware"].includes(item.type)) return;
+    if (!actor || !kind || !isArm(item)) return;
     // A magazine of several kinds of ammo fires the kind the shooter chambered.
-    const mixed = specialsOf(item)?.mixed ? Iconics.chambered(actor, item) : null;
+    const mixed = Attachments.specials(item, actor)?.mixed ? Iconics.chambered(actor, item) : null;
     const ammo = mixed ?? loadedAmmo(item, actor);
     const upgrades = Rebuilds.upgradesOf(item, actor);
     const info = classify(item, ammo, upgrades);
     const traits = traitsOf(info.flavor, upgrades);
+    const chromeOf = [...(actor.items ?? [])];
+    // A Ballistic Coprocessor in the shooter: +1 to ricochets (it doesn't add to a Ricochet Compensator's).
+    if (hasChrome(chromeOf, /^ballistic coprocessor\b/i)) traits.ricochetBonus = Math.max(traits.ricochetBonus, 1);
     const mode = actor.flags?.[SYSTEM_ID]?.[`firetype-${item.id}`] || "single";
     const state = Rebuilds.state(actor, item);
+    // The weapon's own rules (its card) with its attachments', as this roll finds them: the round
+    // fired, a charge, and on a damage roll where an Aimed Shot went and whether the shot was a ricochet.
+    const sp = Attachments.specials(item, actor, kind === "damage"
+      ? { ammo, mode, damage: true, charged: !!state.fired, head: mode === "aimed" && roll.location === "head", leg: mode === "aimed" && roll.location === "leg", ricochet: !!state.rico }
+      : { ammo, mode, charged: Rebuilds.isCharged(actor, item) });
+    // An attachment that trades the Power Rebuild's Bonus Damage for something else (Pyro, Swiss Cheese).
+    if (sp?.noPowerBonus && info.flavor === "power") traits.critBonus = Math.max(0, traits.critBonus - FLAVOR_TRAITS.power.critBonus);
     const token = this.tokenFor(actor);
     // A ranged attack at someone behind a Human Shield goes at the shield.
     const shielded = Hold.retarget([...(game.user.targets ?? [])], { ranged: !!info.ranged && kind !== "damage" });
@@ -279,7 +347,8 @@ export const Arsenal = {
       kind, actorId: actor.id, itemId: item.id, tokenId: token?.id ?? null, mode, weapon: info.kind, flavor: info.flavor,
       ammoType: info.ammoType, ammoVariety: info.ammoVariety, explosive: info.explosive, area: !!info.area, ranged: info.ranged,
       tags: traits.tags, sources: traits.sources, targets: targets.map((t) => t.id), ricochet: false, charged: false, dv: null,
-      critBonus: traits.critBonus, smartLink: info.flavor !== "smart" && upgrades.some((u) => /smart ?gun link/i.test(u.name ?? ""))
+      melee: !info.ranged, skill: String(item.system?.weaponSkill ?? ""),
+      critBonus: traits.critBonus, smartLink: info.flavor !== "smart" && upgrades.some((u) => GUN_LINK.test(u.name ?? ""))
     };
     const rebuilds = !!Settings.get("arsenalRebuilds");
     // The control group with shells: Autofire is a Shotgun Shell attack (the Autofire Skill, 4 shells, dodged at -3).
@@ -293,7 +362,6 @@ export const Arsenal = {
     if (kind === "attack") {
       const aimed = mode === "aimed" || (Bridge.rolls?.CPRAimedAttackRoll && roll instanceof Bridge.rolls.CPRAimedAttackRoll);
       // The weapon's own rules: a burst is named on the card; fired short, its damage is the card's.
-      const sp = specialsOf(item);
       const pre0 = this.pre.get(roll) ?? {};
       if (sp?.burst && info.ranged && (sp.burst.every || !["autofire", "suppressive"].includes(mode))) {
         const had = Number.isFinite(pre0.magazine) ? pre0.magazine : Infinity;
@@ -302,13 +370,18 @@ export const Arsenal = {
         if (short && sp.burst.shortDamage) await Rebuilds.setState(actor, item, { shortBurst: sp.burst.shortDamage });
         else if (state.shortBurst) await Rebuilds.setState(actor, item, { shortBurst: null });
       }
+      // Burst Fire from what's fitted (Burst Mod Internals): Armor-Piercing when the burst had its rounds.
+      const burstAp = !!sp?.burstAp && !!tag.burst && !tag.burst.short;
+      if (burstAp !== !!state.burstAp) await Rebuilds.setState(actor, item, { burstAp });
       // What the weapon remembers of this fight: last Round's Autofire, shot or Critical Injury, and a streak of Autofire.
       const now = this.now();
       const last = lastRound(state.mem, now);
       const memo = (sp?.memo ?? []).filter((m) => (m.when === "auto" && last.auto && mode === "autofire") || (m.when === "fired" && last.fired) || (m.when === "crit" && last.crit));
       if (memo.length) tag.memo = memo.map((m) => m.text);
-      const onAuto = mode === "autofire" ? (sp?.remind ?? []).filter((r) => r.on === "autofire").map((r) => r.text) : [];
-      if (onAuto.length) tag.remind = onAuto;
+      // Reminders for this attack: every one, an Autofire one, a Suppressive Fire one.
+      const onAttack = (sp?.remind ?? []).filter((r) => r.on === "attack" || (r.on === "autofire" && mode === "autofire") || (r.on === "suppressive" && mode === "suppressive"));
+      if (onAttack.some((r) => !r.fitted)) tag.remind = onAttack.filter((r) => !r.fitted).map((r) => r.text);
+      if (onAttack.some((r) => r.fitted)) tag.fitted = onAttack.filter((r) => r.fitted).map((r) => r.text);
       if (now.combat) {
         const mem = remember(state.mem, { ...now, kind: "attack", autofire: mode === "autofire" });
         if (sp?.autoLimit && mem.autoStreak >= sp.autoLimit) tag.autoStreak = { n: mem.autoStreak, over: mem.autoStreak > sp.autoLimit };
@@ -323,8 +396,9 @@ export const Arsenal = {
       // What the weapon asks of its shooter, and of its ammo.
       if (sp?.bodyReq || sp?.recoil || sp?.recoilAuto) {
         const arms = [...(actor.items ?? [])].filter((i) => i.type === "cyberware" && i.system?.type === "cyberArm" && i.system?.isInstalled).length;
-        const check = wielderCheck(sp, { body: CPR.stat(actor, "body"), cyberarms: arms, prone: Conditions.has("prone", actor) }, { autofire: mode === "autofire" });
-        if (check.short) tag.bodyShort = check.short;
+        const check = wielderCheck(sp, { body: weaponBody(chromeOf, CPR.stat(actor, "body")), cyberarms: arms, prone: Conditions.has("prone", actor) }, { autofire: mode === "autofire" });
+        // Set on a Bipod, the weapon is mounted: its BODY isn't asked for.
+        if (check.short && !sp?.mounted) tag.bodyShort = check.short;
         if (check.injury) {
           tag.recoil = check.injury;
           if (!Conditions.has(check.injury, actor)) await Conditions.add(check.injury, actor);
@@ -332,19 +406,45 @@ export const Arsenal = {
       }
       if (sp?.ammoOnly && info.ranged && info.ammoType && info.ammoType !== sp.ammoOnly) tag.wrongAmmo = sp.ammoOnly;
       if (sp?.aimedDodge && mode === "aimed") tag.dodgePenalty = sp.aimedDodge;
+      // A net launcher's hit: the net, offered from this card (it rolls no damage).
+      if (sp?.net) tag.effect = { id: "netted", onAttack: true };
+      // The weapon's own switches: those on are named on the card; a one-shot goes off with this
+      // attack, and its part in the damage waits for the damage roll (a new attack forgets it).
+      const swOn = liveSwitches(state, Attachments.now(actor));
+      const mine = (sp?.switches ?? []).filter((x) => swOn.includes(x.id));
+      if (mine.length) tag.switches = mine.map((x) => x.id);
+      const spent = mine.filter((x) => x.once);
+      // Once a fight (a Combat Software charge): this attack is the one.
+      for (const x of spent) if (x.fight) await Uses.spend(actor, fightKey(x.id), FIGHT);
+      if (spent.length || Object.values(state.swFired ?? {}).some(Boolean) || state.retryAp) {
+        const off = Object.fromEntries(spent.map((x) => [x.id, false]));
+        const swFired = { ...Object.fromEntries(Object.keys(state.swFired ?? {}).map((id) => [id, false])), ...Object.fromEntries(spent.map((x) => [x.id, true])) };
+        await Rebuilds.setState(actor, item, { sw: { ...(state.sw ?? {}), ...off }, swFired, retryAp: false });
+      }
+      if (sp?.lowDie) tag.lowDie = true;
+      if (sp?.retry) tag.retry = { base: sp.retry.base ?? null, within: sp.retry.within ?? null, ap: !!sp.retry.ap };
+      if (pre0.band) tag.band = pre0.band;
+      if (pre0.relief) tag.relief = pre0.relief;
       if (pre0.firstShot && game.combat?.id) await Rebuilds.setState(actor, item, { firstShot: game.combat.id });
       if (pre0.special) tag.specialMod = (roll.mods ?? []).find((m) => m?.id === `${MODULE_ID}-special`)?.value ?? 0;
       if (rebuilds) {
         const ricochet = !!state.ricochet && info.ranged && !info.explosive && !sp?.noRicochet;
         const pre = pre0;
         // The Smart +1 may be on the roll already, by name, since before its dialog (preDialog).
-        const mods = attackMods(traits, { ranged: info.ranged, aimed, ricochet, linked: Rebuilds.linked(actor), baked: smartBaked(item, upgrades) && !pre.split })
+        const mods = attackMods(traits, { ranged: info.ranged, aimed, ricochet, linked: Rebuilds.linked(actor), baked: smartBaked(item, upgrades) && !pre.split, givenUp: !!sp?.noLinkBonus })
           .filter((m) => !(roll.mods ?? []).some((x) => x?.id === m.id));
         if (mods.length && typeof roll.addMod === "function") roll.addMod(mods);
         if ((roll.mods ?? []).some((m) => m?.id === `${MODULE_ID}-smart` && Number(m.value) > 0)) tag.smartBonus = traits.attackMod;
+        else if (info.ranged && info.flavor === "smart" && sp?.noLinkBonus) tag.smartGivenUp = true;
         else if (info.ranged && info.flavor === "smart" && traits.needsLink && !Rebuilds.linked(actor)) tag.smartNoLink = true;
         tag.ricochet = ricochet;
-        if (state.ricochet) await Rebuilds.setState(actor, item, { ricochet: false });
+        // The switch goes off; that this shot bounced is kept for its damage roll (Critochet).
+        if (state.ricochet || !!state.rico !== ricochet) await Rebuilds.setState(actor, item, { ricochet: false, rico: ricochet });
+        // A link built into the gun (an Integrated Smartlink) that the shooter isn't plugged into.
+        if (tag.smartLink && !Rebuilds.linked(actor) && upgrades.every((u) => !GUN_LINK.test(u.name ?? "") || GUN_LINK_NEEDS.test(u.name ?? ""))) {
+          tag.smartLink = false;
+          tag.gunNoLink = true;
+        }
         // Improved Smart rounds ignore visual obscurement: those penalties come off the roll.
         if (improvedSmart(info)) {
           // Those ticked back on in the dialog come off too: the rounds ignore them.
@@ -368,24 +468,25 @@ export const Arsenal = {
         for (const t of targets) {
           const dv = await Dv.forWeapon(item, Dv.distance(token, t), { autofire: mode === "autofire" });
           // Cover in the way (a charged Tech shot goes through Thin cover): the card says so, and the damage card can hit it.
-          const cover = Cover.forShot(token, t, { throughThin: tag.charged && !sp?.noThrough });
+          const cover = Cover.forShot(token, t, { throughThin: tag.charged && !sp?.noThrough, throughThick: tag.charged && sp?.throughThick ? 1 : 0 });
           const behind = shielded.swapped.find((s) => s.shield === t.name)?.holder;
           // A solid floor between the two (another floor of the building, no opening they share): no shot.
           const floor = Levels.floorBetween(token, t);
-          tag.hits.push({ name: t.name, dv, ref: CPR.stat(t.actor, "ref"), dodge: !Hold.cantDodge(t.actor) && Defense.ability(t.actor, { attacker: actor, ricochet: tag.ricochet }).can, ...(cover ? { cover } : {}), ...(behind ? { shieldFor: behind } : {}), ...(floor ? { floor: true } : {}) });
+          tag.hits.push({ name: t.name, dv, ref: CPR.stat(t.actor, "ref"), dodge: !Hold.cantDodge(t.actor) && !Attachments.pinned(t.actor) && Defense.ability(t.actor, { attacker: actor, ricochet: tag.ricochet }).can, ...(cover ? { cover } : {}), ...(behind ? { shieldFor: behind } : {}), ...(floor ? { floor: true } : {}) });
         }
         tag.dv = tag.hits[0]?.dv ?? null;
-        tag.cap = Number(item.system?.fireModes?.autoFire) || 0;
+        // A charged Wallpuncher's Autofire rating is one higher.
+        tag.cap = (Number(item.system?.fireModes?.autoFire) || 0) + (mode === "autofire" && tag.charged ? sp?.capAdd || 0 : 0);
       }
     }
     if (kind === "damage" && info.ranged && !info.area && token && targets.length) {
       const charged = !!Rebuilds.state(actor, item).fired;
-      const cover = targets.map((t) => ({ name: t.name, ...Cover.forShot(token, t, { throughThin: charged && !specialsOf(item)?.noThrough }) })).filter((c) => c.kind);
+      const cover = targets.map((t) => ({ name: t.name, ...Cover.forShot(token, t, { throughThin: charged && !sp?.noThrough, throughThick: charged && sp?.throughThick ? 1 : 0 }) })).filter((c) => c.kind);
       if (cover.length) tag.cover = cover;
+      if (cover.length && sp?.coverBreach) tag.coverBreach = sp.coverBreach;
     }
     if (kind === "damage") {
       // The weapon's own rules on its damage: more dice on an Aimed Shot, a short burst's damage, SP ablated, its Critical Injury rule.
-      const sp = specialsOf(item);
       const extra = (roll.rollCardExtraArgs ??= {});
       if (state.shortBurst) {
         roll.formula = state.shortBurst;
@@ -409,6 +510,28 @@ export const Arsenal = {
           tag.aimedDice = dice;
         }
       }
+      // Mantis Blades, both out: one Very Heavy weapon's damage.
+      if (sp?.bothOut && liveSwitches(state, Attachments.now(actor), { damage: true }).includes("bothOut") && typeof roll.formula === "string") {
+        roll.formula = roll.formula.replace(/\d+d\d+/, sp.bothOut);
+        tag.bothOut = sp.bothOut;
+      }
+      // More dice from what's fitted (a cocked lever, a jump's Airstrike, a charged Wallpuncher): not on Autofire's 2d6.
+      if (sp?.dice && !roll.isAutofire && typeof roll.formula === "string" && !state.shortBurst) {
+        roll.formula = moreDice(roll.formula, sp.dice);
+        tag.moreDice = sp.dice;
+      }
+      // A Heavy Barrel's Autofire: one d6 is a d10, apart from the dice that can make a Critical Injury.
+      if (sp?.autofireD10 && roll.isAutofire && typeof roll.formula === "string") {
+        const heavy = heavyFormula(roll.formula);
+        if (heavy !== roll.formula) {
+          roll.formula = heavy;
+          tag.heavyBarrel = heavy;
+        }
+      }
+      if (sp?.capAdd && roll.isAutofire && state.fired && Number(roll.autofireMultiplierMax) > 0) {
+        roll.autofireMultiplierMax = Number(roll.autofireMultiplierMax) + sp.capAdd;
+        tag.capAdd = sp.capAdd;
+      }
       const now = this.now();
       const before = state.mem?.combat === now.combat ? state.mem : {};
       const last = lastRound(state.mem, now);
@@ -419,10 +542,13 @@ export const Arsenal = {
       const dmgMemo = (sp?.memo ?? []).filter((m) => (m.when === "auto" && last.auto && roll.isAutofire) || (m.when === "crit" && last.crit));
       if (dmgMemo.length) tag.memo = dmgMemo.map((m) => m.text);
       // One-off rules, as reminders: always on the damage card for a target or a kill; on a Critical Injury for the rest.
-      const always = (sp?.remind ?? []).filter((r) => ["target", "kill"].includes(r.on) || (r.on === "autofire" && roll.isAutofire)).map((r) => r.text);
-      if (always.length) tag.remind = always;
-      const onCrit = (sp?.remind ?? []).filter((r) => r.on === "crit" || (r.on === "headCrit" && mode === "aimed" && roll.location === "head")).map((r) => r.text);
-      if (onCrit.length) tag.critRemind = onCrit;
+      // And every damage roll ("damage"), or an Aimed Shot's ("aimedDamage"): what a fitted attachment asks the table to remember.
+      const always = (sp?.remind ?? []).filter((r) => ["target", "kill", "damage"].includes(r.on) || (r.on === "autofire" && roll.isAutofire) || (r.on === "aimedDamage" && mode === "aimed"));
+      if (always.some((r) => !r.fitted)) tag.remind = always.filter((r) => !r.fitted).map((r) => r.text);
+      if (always.some((r) => r.fitted)) tag.fitted = always.filter((r) => r.fitted).map((r) => r.text);
+      const onCrit = (sp?.remind ?? []).filter((r) => r.on === "crit" || (r.on === "headCrit" && mode === "aimed" && roll.location === "head"));
+      if (onCrit.some((r) => !r.fitted)) tag.critRemind = onCrit.filter((r) => !r.fitted).map((r) => r.text);
+      if (onCrit.some((r) => r.fitted)) tag.critFitted = onCrit.filter((r) => r.fitted).map((r) => r.text);
       if (sp?.table) tag.table = sp.table;
       // The first damage roll of the fight, or of the Round.
       const first = sp?.crit?.when === "firstDamage" ? !!now.combat && !before.damageRolls : sp?.crit?.when === "firstRound" ? !!now.combat && before.damageRound !== now.round : false;
@@ -431,11 +557,75 @@ export const Arsenal = {
         extra.ablationValue = 2;
         tag.ap = true;
       }
+      if (sp?.burstAp && state.burstAp && (Number(extra.ablationValue) || 0) < 2) {
+        extra.ablationValue = 2;
+        tag.ap = true;
+      }
       if (sp?.critBonus) {
         roll.bonusDamage = (Number(roll.bonusDamage) || 0) + sp.critBonus;
         tag.critBonusRule = sp.critBonus;
       }
+      // A flat change to the total (a Weapon Tuning's trade-off): after an Autofire's multiplier, before armor.
+      if (sp?.damageMod && !(roll.mods ?? []).some((m) => m?.id === `${MODULE_ID}-tuning`)) {
+        const mod = { id: `${MODULE_ID}-tuning`, value: sp.damageMod, source: L(`${LANG}.Arsenal.Mod.fitted`) };
+        if (typeof roll.addMod === "function") roll.addMod([mod]);
+        else (roll.mods ??= []).push(mod);
+        tag.damageMod = sp.damageMod;
+      }
       if (sp?.netRounds) tag.netRound = true;
+      // An Improved Smart retry that hit with a Gambiteer: those rounds are Armor-Piercing too.
+      if (state.retryAp) {
+        if ((Number(extra.ablationValue) || 0) < 2) extra.ablationValue = 2;
+        tag.ap = true;
+      }
+      // What a switch on the weapon made of this shot: Rubber rounds (Pax), a thrown Javelin's half SP.
+      if (sp?.ammoAs) {
+        extra.ammoType = sp.ammoAs;
+        tag.ammoAs = sp.ammoAs;
+      }
+      if (sp?.halfSP) {
+        extra.ignoreArmorPercent = Math.max(Number(extra.ignoreArmorPercent) || 0, 50);
+        tag.halfSP = true;
+      }
+      if (sp?.equalizer && !info.area) tag.equalizer = true;
+      // The one-shots that rode this attack are spent.
+      const rode = (sp?.switches ?? []).filter((x) => x.once && (state.swFired?.[x.id] || state.sw?.[x.id]));
+      if (rode.length || state.retryAp) {
+        const off = Object.fromEntries(rode.map((x) => [x.id, false]));
+        await Rebuilds.setState(actor, item, { sw: { ...(state.sw ?? {}), ...off }, swFired: { ...(state.swFired ?? {}), ...off }, retryAp: false });
+      }
+      // Spring Joints in an Implanted Linear Frame: once a Round, a Brawling or Martial Arts hit takes 1 more SP.
+      if (["unarmed", "martialArts"].includes(String(item.system?.weaponType ?? "")) && fittedTo(actor, /^spring joints\b/i, /implanted linear frame/i)) {
+        const mark = now.combat ? `${now.combat}:${now.round}` : null;
+        if (!mark || actor.flags?.[MODULE_ID]?.springJoints !== mark) {
+          extra.ablationValue = (Number(extra.ablationValue) || 0) + 1;
+          tag.springJoints = true;
+          if (mark) await actor.update({ [`flags.${MODULE_ID}.springJoints`]: mark });
+        }
+      }
+      const brawl = /^brawling$/i.test(tag.skill) || ["unarmed", "martialArts"].includes(String(item.system?.weaponType ?? ""));
+      // Rocket Boosters fired this Turn: the Brawling attack they carry halves the target's SP and floors them.
+      if (brawl && Conditions.has("rocketBoost", actor)) {
+        extra.ignoreArmorPercent = Math.max(Number(extra.ignoreArmorPercent) || 0, 50);
+        tag.halfSP = true;
+        tag.rocket = true;
+        if (!sp?.effect) tag.effect = { id: "prone", own: true };
+      }
+      // Dice that are rolled again while they show a 1: a Deep-Field Visual Interface on a far Aimed Shot, Mantis Blades at speed.
+      const far = mode === "aimed" && info.ranged && token && targets[0] ? Dv.distance(token, targets[0]) >= 51 : false;
+      const deep = far && ["deep-field visual interface", "visual cortex support", "targeting scope"].every((n) => hasChrome(chromeOf, new RegExp(n, "i")));
+      const blades = /mantis blades?/i.test(item.name ?? "") && speedBoost(Conditions.active(actor));
+      if ((deep || blades) && typeof roll.formula === "string" && !/rr1|dl\d/.test(roll.formula)) {
+        roll.formula = rerollOnes(roll.formula);
+        tag.rerollOnes = true;
+      }
+      // In melee: Dense Marrow in the attacker, a Shock Tip on a Brawling hit, an Implanted Linear Frame's reach into cover.
+      if (!info.ranged && hasChrome(chromeOf, /^dense marrow\b/i)) tag.marrow = true;
+      if (brawl && hasChrome(chromeOf, /^shock tip cyberfinger\b/i)) tag.shockTip = true;
+      if (brawl && (fittedTo(actor, /^bionic joints\b/i, /linear frame/i) || fittedTo(actor, /^siege actuators\b/i, /linear frame/i))) tag.frameCover = true;
+      if (sp?.ignoreBelowSP) extra.ignoreBelowSP = Math.max(Number(extra.ignoreBelowSP) || 0, sp.ignoreBelowSP);
+      // An Electromag Recycler: a charged hit makes next Turn's charge cheaper.
+      if (state.fired && hasChrome(chromeOf, /^electromag recycler\b/i) && now.combat) await Rebuilds.setState(actor, item, { recycle: { combat: now.combat, round: now.round } });
       if (sp?.chaos && state.chaosAblation) extra.ablationValue = state.chaosAblation;
       if (mixed && mixed.id !== loadedAmmo(item, actor)?.id) {
         // The damage card goes by the round that was fired, not the one the magazine was filled with.
@@ -444,12 +634,18 @@ export const Arsenal = {
         if (Number.isFinite(Number(mixed.system?.ablationValue))) extra.ablationValue = Number(mixed.system.ablationValue);
       }
       if (sp?.effect) tag.effect = sp.effect;
-      if (sp?.check) tag.check = sp.check.text;
+      if (sp?.check?.fitted) (tag.fitted ??= []).push(sp.check.text);
+      else if (sp?.check) tag.check = sp.check.text;
       if (sp?.throughCover) tag.throughCover = true;
       if (sp?.ablate) {
         const more = state.fired && sp.ablate.charged ? sp.ablate.charged : sp.ablate.extra;
         extra.ablationValue = (Number(extra.ablationValue) || 0) + more;
         tag.ablate = more;
+      }
+      // A Sharpened edge: the weapon's first damage roll each Round takes more SP (outside a fight, every one).
+      if (sp?.firstAblate && !(now.combat && before.damageRound === now.round)) {
+        extra.ablationValue = (Number(extra.ablationValue) || 0) + sp.firstAblate;
+        tag.firstAblate = sp.firstAblate;
       }
       const head = mode === "aimed" && roll.location === "head";
       if (sp?.critBonusHead && head) {
@@ -463,11 +659,34 @@ export const Arsenal = {
       const extra = (roll.rollCardExtraArgs ??= {});
       const args = damageArgs(traits, { bonusDamage: roll.bonusDamage, ignoreBelowSP: extra.ignoreBelowSP, ignoreArmorPercent: extra.ignoreArmorPercent, charged });
       roll.bonusDamage = args.bonusDamage;
+      // A charged Spinetickler: a Critical Injury's Bonus Damage is traded for EMP (the injury and the damage still land).
+      if (sp?.critSwap && charged) {
+        roll.bonusDamage = 0;
+        tag.critSwap = sp.critSwap.effect;
+        tag.critBonus = 0;
+        if (!tag.effect) tag.effect = { id: sp.critSwap.effect, crit: true };
+      }
       extra.ignoreBelowSP = args.ignoreBelowSP;
       extra.ignoreArmorPercent = args.ignoreArmorPercent;
       tag.charged = charged;
       tag.push = info.area ? null : traits.push;
       if (charged) await Rebuilds.setState(actor, item, { fired: false });
+    }
+    // An arc that stuns (the Arc-Thrower): no Critical Injury, nothing ablated, and it can't take the last HP.
+    if (kind === "damage" && (sp?.noCrit || sp?.noAblate || sp?.nonLethal)) {
+      const extra = (roll.rollCardExtraArgs ??= {});
+      if (sp.noCrit) {
+        roll.bonusDamage = 0;
+        tag.critBonus = 0;
+        tag.noCrit = true;
+      }
+      if (sp.noAblate) extra.ablationValue = 0;
+      if (sp.nonLethal) {
+        // The system's damage card spares the last HP for Rubber ammo: this goes by it.
+        extra.ammoType = "rubber";
+        tag.nonLethal = true;
+        if (!tag.effect) tag.effect = { id: "unconscious", own: true };
+      }
     }
     this.pending = { tag, roll, at: Date.now() };
   },
@@ -499,7 +718,13 @@ export const Arsenal = {
         for (const i of both) if (specialsOf(i)) await Rebuilds.setState(actor, i, { mem: remember(Rebuilds.state(actor, i).mem, { ...this.now(), kind: "crit" }) });
       })().catch(() => {});
     }
-    message.updateSource({ [`flags.${MODULE_ID}.arsenal`]: { ...p.tag, total: Number(p.roll.resultTotal) || 0, penalty: penaltyOf(p.roll), crit, at: Date.now() } });
+    // A Precision Stock's low die: counted after the fumble, so a natural 1 still fumbles and then counts +2.
+    let total = Number(p.roll.resultTotal) || 0;
+    if (p.tag.lowDie === true) {
+      p.tag.lowDie = lowDieBonus(p.roll?.initialRoll);
+      total += p.tag.lowDie;
+    }
+    message.updateSource({ [`flags.${MODULE_ID}.arsenal`]: { ...p.tag, total, penalty: penaltyOf(p.roll), crit, at: Date.now() } });
   },
 
   /**
@@ -600,27 +825,50 @@ export const Arsenal = {
     if (a.kind === "attack" && a.burst) notes.push(L(`${LANG}.Arsenal.Note.${a.burst.short ? (a.burst.damage ? "burstShortDamage" : "burstShort") : "burst"}`, { rounds: a.burst.rounds, damage: a.burst.damage ?? "" }));
     if (a.kind === "attack" && a.autofireRounds) notes.push(L(`${LANG}.Arsenal.Note.autofireRounds`, { rounds: a.autofireRounds.rounds }));
     if (a.kind === "attack" && a.specialMod) notes.push(L(`${LANG}.Arsenal.Note.specialMod`, { value: a.specialMod > 0 ? `+${a.specialMod}` : a.specialMod }));
+    if (a.kind === "attack" && a.switches?.length) notes.push(L(`${LANG}.Arsenal.Note.switches`, { list: esc(a.switches.map((id) => L(`${LANG}.Arsenal.Switch.${id}`)).join(", ")) }));
+    if (a.kind === "attack" && a.lowDie > 0) notes.push(L(`${LANG}.Arsenal.Note.lowDie`, { bonus: a.lowDie, total: a.total }));
+    if (a.kind === "attack" && a.smartGivenUp) notes.push(L(`${LANG}.Arsenal.Note.smartGivenUp`));
+    if (a.kind === "damage" && a.moreDice) notes.push(L(`${LANG}.Arsenal.Note.moreDice`, { dice: a.moreDice }));
+    if (a.kind === "damage" && a.heavyBarrel) notes.push(L(`${LANG}.Arsenal.Note.heavyBarrel`));
+    if (a.kind === "damage" && a.capAdd) notes.push(L(`${LANG}.Arsenal.Note.capAdd`, { value: a.capAdd }));
+    if (a.kind === "damage" && a.ammoAs) notes.push(L(`${LANG}.Arsenal.Note.ammoAs`, { ammo: esc(L(`${LANG}.Arsenal.AmmoAs.${a.ammoAs}`)) }));
+    if (a.kind === "damage" && a.halfSP) notes.push(L(`${LANG}.Arsenal.Note.halfSP`));
+    if (a.kind === "damage" && a.bothOut) notes.push(L(`${LANG}.Arsenal.Note.bothOut`, { damage: a.bothOut }));
+    if (a.kind === "damage" && a.rerollOnes) notes.push(L(`${LANG}.Arsenal.Note.rerollOnes`));
+    if (a.kind === "damage" && a.rocket) notes.push(L(`${LANG}.Arsenal.Note.rocket`));
+    if (a.kind === "damage" && a.noCrit) notes.push(L(`${LANG}.Arsenal.Note.noCrit`));
+    if (a.kind === "damage" && a.nonLethal) notes.push(L(`${LANG}.Arsenal.Note.nonLethal`));
+    if (a.kind === "damage" && a.frameCover) notes.push(L(`${LANG}.Arsenal.Note.frameCover`));
+    if (a.kind === "damage" && a.springJoints) notes.push(L(`${LANG}.Arsenal.Note.springJoints`));
+    if (a.kind === "damage" && a.critSwap && (a.crit || a.ruleCrit)) notes.push(L(`${LANG}.Arsenal.Note.critSwap`, { effect: esc(Registry.get(a.critSwap)?.name ?? a.critSwap) }));
     if (a.kind === "damage" && a.shortBurst) notes.push(L(`${LANG}.Arsenal.Note.shortBurstDamage`, { damage: a.shortBurst }));
     if (a.kind === "damage" && a.dropLowest) notes.push(L(`${LANG}.Arsenal.Note.dropLowest`, { formula: a.dropLowest.replace("dl1", "") }));
     if (a.kind === "damage" && a.aimedDice) notes.push(L(`${LANG}.Arsenal.Note.aimedDice`, { dice: a.aimedDice }));
     if (a.kind === "damage" && a.ap) notes.push(L(`${LANG}.Arsenal.Note.ap`));
     if (a.kind === "damage" && a.critBonusRule) notes.push(L(`${LANG}.Arsenal.Note.critBonus`, { bonus: a.critBonusRule }));
     if (a.kind === "damage" && a.ablate) notes.push(L(`${LANG}.Arsenal.Note.ablate`, { extra: a.ablate }));
+    if (a.kind === "damage" && a.firstAblate) notes.push(L(`${LANG}.Arsenal.Note.firstAblate`, { extra: a.firstAblate }));
+    if (a.kind === "damage" && a.damageMod) notes.push(L(`${LANG}.Arsenal.Note.damageMod`, { value: a.damageMod > 0 ? `+${a.damageMod}` : a.damageMod }));
     if (a.kind === "damage" && a.ruleCrit) notes.push(L(`${LANG}.Arsenal.Note.ruleCrit`, { face: a.critRule?.face ?? 5, bonus: a.ruleCrit }));
     const named = (id) => esc(Registry.get(id)?.name ?? id);
     if (a.round) notes.push(L(`${LANG}.Arsenal.Note.round`, { ammo: esc(a.round) }));
     for (const text of a.remind ?? []) notes.push(L(`${LANG}.Arsenal.Note.remind`, { text: esc(text) }));
     if (a.kind === "damage" && (a.crit || a.ruleCrit)) for (const text of a.critRemind ?? []) notes.push(L(`${LANG}.Arsenal.Note.critRemind`, { text: esc(text) }));
+    for (const text of a.fitted ?? []) notes.push(L(`${LANG}.Arsenal.Note.fitted`, { text: esc(text) }));
+    if (a.kind === "damage" && (a.crit || a.ruleCrit)) for (const text of a.critFitted ?? []) notes.push(L(`${LANG}.Arsenal.Note.critFitted`, { text: esc(text) }));
     for (const text of a.memo ?? []) notes.push(L(`${LANG}.Arsenal.Note.memo`, { text: esc(text) }));
     if (a.kind === "attack" && a.autoStreak) notes.push(L(`${LANG}.Arsenal.Note.${a.autoStreak.over ? "autoStreakOver" : "autoStreak"}`, { count: a.autoStreak.n }));
     if (a.kind === "attack" && a.bodyShort) notes.push(L(`${LANG}.Arsenal.Note.bodyShort`, a.bodyShort));
     if (a.kind === "attack" && a.recoil) notes.push(L(`${LANG}.Arsenal.Note.recoil`, { injury: named(a.recoil) }));
     if (a.kind === "attack" && a.wrongAmmo) notes.push(L(`${LANG}.Arsenal.Note.wrongAmmo`, { ammo: L(`${LANG}.Arsenal.AmmoOnly.${a.wrongAmmo}`) }));
     if (a.kind === "damage" && a.check) notes.push(L(`${LANG}.Arsenal.Note.check`, { text: esc(a.check) }));
-    if (a.kind === "damage" && a.effect && !a.effect.own) notes.push(a.effect.dv ? L(`${LANG}.Arsenal.Note.effectDv`, { dv: a.effect.dv, skill: esc(a.effect.skill), effect: named(a.effect.id) }) : L(`${LANG}.Arsenal.Note.effect`, { effect: named(a.effect.id) }));
+    // An effect that only a Critical Injury brings (Pyro) waits for one.
+    const effectOn = a.effect && (a.effect.onAttack ? a.kind === "attack" : a.kind === "damage" && (!a.effect.crit || a.crit || a.ruleCrit));
+    if (effectOn && !a.effect.own && !a.effect.crit) notes.push(a.effect.dv ? L(`${LANG}.Arsenal.Note.effectDv`, { dv: a.effect.dv, skill: esc(a.effect.skill), effect: named(a.effect.id) }) : L(`${LANG}.Arsenal.Note.effect`, { effect: named(a.effect.id) }));
     if (a.kind === "damage" && a.throughCover) notes.push(L(`${LANG}.Arsenal.Note.throughCover`));
     if (a.kind === "attack" && a.smartBonus) notes.push(L(`${LANG}.Arsenal.Note.smartBonus`, { value: a.smartBonus }));
     if (a.kind === "attack" && a.smartNoLink) notes.push(L(`${LANG}.Arsenal.Note.smartNoLink`));
+    if (a.kind === "attack" && a.gunNoLink) notes.push(L(`${LANG}.Arsenal.Note.gunNoLink`));
     if (a.kind === "attack" && a.unobscured) notes.push(L(`${LANG}.Arsenal.Note.unobscured`, { value: a.unobscured, ammo: esc(a.unobscuredBy ?? "") }));
     if (a.kind === "damage" && a.crit && a.critBonus) notes.push(L(`${LANG}.Arsenal.Note.powerCrit`));
     if (a.kind === "damage" && a.charged) notes.push(L(`${LANG}.Arsenal.Note.chargedDamage`));
@@ -634,8 +882,14 @@ export const Arsenal = {
       const doc = Blast.find(a.actorId, a.itemId);
       if (doc) buttons.push(`<button type="button" data-arsenal="apply" data-template="${esc(doc.uuid)}"><i class="fa-solid fa-burst"></i> ${L(`${LANG}.Arsenal.ApplyArea`)}</button>`);
     }
-    if (a.kind === "damage" && a.effect && a.targets?.length && (game.user.isGM || actor?.isOwner)) {
+    if (effectOn && a.targets?.length && (game.user.isGM || actor?.isOwner)) {
       buttons.push(`<button type="button" data-arsenal="effect"><i class="fa-solid fa-fire"></i> ${L(`${LANG}.Arsenal.EffectButton`, { effect: named(a.effect.id), count: a.targets.length })}</button>`);
+    }
+    if (a.kind === "damage" && a.marrow && a.targets?.length && (game.user.isGM || actor?.isOwner)) {
+      buttons.push(`<button type="button" data-arsenal="marrow"><i class="fa-solid fa-bone"></i> ${L(`${LANG}.Arsenal.MarrowButton`)}</button>`);
+    }
+    if (a.kind === "damage" && a.shockTip && a.targets?.length && actor?.isOwner) {
+      buttons.push(`<button type="button" data-arsenal="shock"><i class="fa-solid fa-bolt"></i> ${L(`${LANG}.Arsenal.ShockTipButton`)}</button>`);
     }
     if (a.kind === "damage" && a.table && (a.crit || a.ruleCrit) && (game.user.isGM || actor?.isOwner)) {
       buttons.push(`<button type="button" data-arsenal="table"><i class="fa-solid fa-dice-d6"></i> ${L(`${LANG}.Arsenal.TableButton`, { die: a.table.die })}</button>`);
@@ -645,6 +899,11 @@ export const Arsenal = {
     }
     if (a.kind === "damage" && a.cover?.length && game.user.isGM) {
       a.cover.forEach((c, i) => buttons.push(`<button type="button" data-arsenal="cover" data-i="${i}"><i class="fa-solid fa-shield-halved"></i> ${L(`${LANG}.Cover.HitButton`, { cover: esc(c.label), name: esc(c.name) })}</button>`));
+      // A Breaching Muzzle up close: the same hit, doubled (whether it's close enough is the GM's eye).
+      if (a.coverBreach) a.cover.forEach((c, i) => buttons.push(`<button type="button" data-arsenal="cover" data-i="${i}" data-times="2"><i class="fa-solid fa-shield-halved"></i> ${L(`${LANG}.Cover.BreachButton`, { cover: esc(c.label), metres: a.coverBreach })}</button>`));
+    }
+    if (a.kind === "damage" && a.equalizer && !a.equalized && (game.user.isGM || actor?.isOwner)) {
+      buttons.push(`<button type="button" data-arsenal="equalizer"><i class="fa-solid fa-dice-d6"></i> ${L(`${LANG}.Arsenal.Equalizer.Button`)}</button>`);
     }
     if (!notes.length && !buttons.length) return;
     const box = document.createElement("div");
@@ -661,13 +920,28 @@ export const Arsenal = {
         ev.currentTarget.disabled = true;
         const c = a.cover[Number(ev.currentTarget.dataset.i)];
         const dmg = damageFromHtml(message.content);
-        Cover.damage(c, dmg?.total ?? 0, { explosive: !!a.explosive || !!a.throughCover }).catch((err) => ui.notifications.error(err.message));
+        Cover.damage(c, (dmg?.total ?? 0) * (Number(ev.currentTarget.dataset.times) || 1), { explosive: !!a.explosive || !!a.throughCover }).catch((err) => ui.notifications.error(err.message));
       });
     }
     box.querySelector("[data-arsenal=effect]")?.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.currentTarget.disabled = true;
-      this.applyEffect(a).catch((err) => ui.notifications.error(err.message));
+      this.applyEffect(a, damageFromHtml(message.content)?.total ?? null).catch((err) => ui.notifications.error(err.message));
+    });
+    box.querySelector("[data-arsenal=marrow]")?.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.currentTarget.disabled = true;
+      Socket.request("arsenalConditions", { scene: canvas?.scene?.id, tokens: a.targets, ids: ["denseMarrowHit"] }).catch((err) => ui.notifications.error(err.message));
+    });
+    box.querySelector("[data-arsenal=shock]")?.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.currentTarget.disabled = true;
+      import("../neonfx/gear.js").then(({ Gear }) => Gear.shockTip(actor, a.targets)).catch((err) => ui.notifications.error(err.message));
+    });
+    box.querySelector("[data-arsenal=equalizer]")?.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.currentTarget.disabled = true;
+      this.equalize(message).catch((err) => ui.notifications.error(err.message));
     });
     box.querySelector("[data-arsenal=table]")?.addEventListener("click", (ev) => {
       ev.preventDefault();
@@ -697,10 +971,26 @@ export const Arsenal = {
     return { total: roll.total, text };
   },
 
+  /**
+   * An Equalizer's die: for a hit whose damage didn't beat the target's SP, 1d6 more, rolled in the
+   * open. It says the new total; applying it is the table's (the die never counts for a Critical Injury).
+   */
+  async equalize(message) {
+    const a = message?.flags?.[MODULE_ID]?.arsenal;
+    if (!a?.equalizer || a.equalized) return null;
+    const actor = game.actors.get(a.actorId);
+    await message.setFlag?.(MODULE_ID, "arsenal.equalized", true)?.catch?.(() => null);
+    a.equalized = true;
+    const damage = Number(damageFromHtml(message.content)?.total) || 0;
+    const roll = await new Roll("1d6").evaluate();
+    await roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: L(`${LANG}.Arsenal.Equalizer.Flavor`, { damage, die: roll.total, total: damage + roll.total }) });
+    return { damage, die: roll.total, total: damage + roll.total };
+  },
+
   /** Put a weapon's effect (On Fire, Prone...) on the targets its damage card was rolled against (through the GM). */
-  applyEffect(a) {
+  applyEffect(a, damage = null) {
     if (!a?.effect?.id || !a.targets?.length) return Promise.resolve(0);
-    return Socket.request("arsenalConditions", { scene: canvas?.scene?.id, tokens: a.targets, ids: [a.effect.id] });
+    return Socket.request("arsenalConditions", { scene: canvas?.scene?.id, tokens: a.targets, ids: [a.effect.id], ...(damage === null ? {} : { damage }) });
   },
 
   /** A weapon that takes no capacity attachments has one fitted: say so (whoever fitted it). */
@@ -718,7 +1008,7 @@ export const Arsenal = {
 
   /** Does an attack card offer an Improved Smart retry (a Smart gun's Improved Smart round that missed by 5 or less)? */
   canRetry(a) {
-    return a?.kind === "attack" && a.flavor === "smart" && a.ammoType === "smart" && !a.retried && smartRetry(a.total, a.dv);
+    return a?.kind === "attack" && a.flavor === "smart" && a.ammoType === "smart" && !a.retried && smartRetry(a.total, a.dv, a.retry?.within);
   },
 
   /** Ask the shooter whether to take the Improved Smart retry, and how much LUCK to add. */
@@ -728,7 +1018,7 @@ export const Arsenal = {
     if (!this.canRetry(a) || !actor?.isOwner || message.flags[MODULE_ID].arsenal.retried) return null;
     const luck = Stakes.luck(actor).value;
     const penalty = Number(a.penalty) || 0;
-    const content = `<p>${L(`${LANG}.Arsenal.RetryAsk.Body`, { by: Number(a.dv) - Number(a.total) + 1, dv: a.dv, formula: retryFormula(penalty) })}</p>`
+    const content = `<p>${L(`${LANG}.Arsenal.RetryAsk.Body`, { by: Number(a.dv) - Number(a.total) + 1, dv: a.dv, formula: retryFormula(penalty, 0, a.retry?.base) })}</p>`
       + (luck > 0 ? `<div class="form-group"><label>${L(`${LANG}.Arsenal.RetryAsk.Luck`, { luck })}</label><input type="number" name="luck" value="0" min="0" max="${luck}" step="1"></div>` : "");
     const spend = await Compat.DialogV2.wait({
       window: { title: L(`${LANG}.Arsenal.RetryAsk.Title`) },
@@ -756,13 +1046,17 @@ export const Arsenal = {
     await message.setFlag(MODULE_ID, "arsenal.retried", true).catch(() => null);
     a.retried = true;
     const spent = luck > 0 && actor ? -(await Stakes.setLuck(actor, -luck)) : 0;
-    const roll = await new Roll(retryFormula(Number(a.penalty) || 0, spent)).evaluate();
+    const roll = await new Roll(retryFormula(Number(a.penalty) || 0, spent, a.retry?.base)).evaluate();
     const hit = roll.total > a.dv;
+    // A Gambiteer's retried rounds are Armor-Piercing: the weapon's next damage roll ablates as one.
+    const item = actor?.items?.get(a.itemId);
+    const ap = hit && !!a.retry?.ap && !!item;
+    if (ap) await Rebuilds.setState(actor, item, { retryAp: true });
     Shots.retry(a, hit);
     Sound.play("smartReacquire");
     return roll.toMessage({
       speaker: ChatMessage.getSpeaker({ actor }),
-      flavor: `${L(`${LANG}.Arsenal.SmartRetryFlavor`)}${spent ? ` · ${L(`${LANG}.Arsenal.RetryLuck`, { luck: spent })}` : ""} · ${L(`${LANG}.Arsenal.${hit ? "Hit" : "Miss"}`, { total: roll.total, dv: a.dv })}`
+      flavor: `${L(`${LANG}.Arsenal.SmartRetryFlavor`)}${spent ? ` · ${L(`${LANG}.Arsenal.RetryLuck`, { luck: spent })}` : ""} · ${L(`${LANG}.Arsenal.${hit ? "Hit" : "Miss"}`, { total: roll.total, dv: a.dv })}${ap ? ` · ${L(`${LANG}.Arsenal.RetryAp`)}` : ""}`
     });
   },
 
@@ -814,9 +1108,16 @@ export const Arsenal = {
   },
 
   /** A HUD or macro switch: "ricochet" or "charge". */
-  async toggle(actor, item, which, { token = null } = {}) {
+  async toggle(actor, item, which, { token = null, id = null } = {}) {
     if (!actor?.isOwner || !item) return null;
     const t = token ?? this.tokenFor(actor);
+    // One of the weapon's own switches, from what's fitted to it (a Bipod, a Folding Structure...).
+    if (which === "switch") {
+      const def = Attachments.specials(item, actor)?.switches?.find((x) => x.id === id);
+      const on = await Attachments.toggleSwitch(actor, item, id, { lastFired: lastRound(Rebuilds.state(actor, item).mem, this.now()).fired });
+      if (on && def?.card) await Cards.post({ actor, kicker: L(`${LANG}.Arsenal.Kicker`), title: L(`${LANG}.Arsenal.SwitchCard.${id}.Title`, { name: esc(actor.name), weapon: esc(item.name) }), tone: "cyan", body: `<p>${L(`${LANG}.Arsenal.SwitchCard.${id}.Body`)}</p>` });
+      return on;
+    }
     if (which === "round") return Iconics.cycleRound(actor, item);
     if (which === "twoHands") {
       const on = !Rebuilds.state(actor, item).twoHands;
@@ -834,7 +1135,12 @@ export const Arsenal = {
       this.chargeLook(t, item, on);
       if (on) {
         Sound.play("techCharge");
-        await Cards.post({ actor, kicker: L(`${LANG}.Arsenal.Kicker`), title: L(`${LANG}.Arsenal.ChargeTitle`, { name: esc(actor.name), weapon: esc(item.name) }), tone: "cyan", body: `<p>${L(`${LANG}.Arsenal.ChargeBody${{ free: "Free", half: "Half" }[specialsOf(item)?.chargeCost] ?? ""}`)}</p>` });
+        // An Electromag Recycler, the Turn after a charged hit: this charge costs a step less.
+        const rc = Rebuilds.state(actor, item).recycle;
+        const nowAt = this.now();
+        const recycled = !!rc && !!nowAt.combat && rc.combat === nowAt.combat && nowAt.round === rc.round + 1 && hasChrome([...(actor.items ?? [])], /^electromag recycler\b/i);
+        const cost = { free: "Free", half: recycled ? "Free" : "Half" }[Attachments.specials(item, actor)?.chargeCost] ?? (recycled ? "Recycled" : "");
+        await Cards.post({ actor, kicker: L(`${LANG}.Arsenal.Kicker`), title: L(`${LANG}.Arsenal.ChargeTitle`, { name: esc(actor.name), weapon: esc(item.name) }), tone: "cyan", body: `<p>${L(`${LANG}.Arsenal.ChargeBody${cost}`)}</p>` });
       }
       return on;
     }
@@ -903,7 +1209,8 @@ export const Arsenal = {
     for (const id of tokens) {
       const tok = sc.tokens.get(id);
       const actor = tok?.actor;
-      if (!actor || (maxBody && CPR.stat(actor, "body") >= maxBody)) continue;
+      // Mag Boots hold their wearer where they stand.
+      if (!actor || (maxBody && CPR.stat(actor, "body") >= maxBody) || Defence.rooted(actor)) continue;
       const to = Blast.blowTo(tok, center, metres, grid);
       if (!to || (to.x === tok.x && to.y === tok.y)) continue;
       const half = { x: ((Number(tok.width) || 1) * grid.size) / 2, y: ((Number(tok.height) || 1) * grid.size) / 2 };
@@ -916,11 +1223,19 @@ export const Arsenal = {
     return n;
   },
 
-  async conditionsAsGM({ scene, tokens = [], ids = [] }) {
+  async conditionsAsGM({ scene, tokens = [], ids = [], damage = null }) {
     const sc = game.scenes.get(scene);
     for (const id of tokens) {
       const actor = sc?.tokens.get(id)?.actor;
-      if (actor) await Conditions.add(ids, actor);
+      if (!actor) continue;
+      // Dragon Skin: fire catches only when the damage beat the SP by 4 or more.
+      if (ids.some((c) => FIRE.includes(c)) && !Defence.fireCatches(actor, damage)) {
+        await Cards.note(actor, `<p>${L(`${LANG}.Guard.DragonSkin`, { name: esc(actor.name) })}</p>`);
+        const rest = ids.filter((c) => !FIRE.includes(c));
+        if (rest.length) await Conditions.add(rest, actor);
+        continue;
+      }
+      await Conditions.add(ids, actor);
     }
     return true;
   },

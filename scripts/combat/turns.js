@@ -77,6 +77,8 @@ export const Turns = {
 
     for (const c of conditions) {
       if (c.turnStart?.damage) await this._damage(actor, c, c.turnStart);
+      // A fire lit to burn as the Turn starts (an Overheat from a Netrunner with a Bioconductor).
+      if (c.turnEnd?.damage && this.burnsAtStart(actor, c)) await this._damage(actor, c, c.turnEnd);
       if (c.remindOnce) {
         const effect = Conditions.effects(actor, c.id)[0];
         if (effect && !effect.getFlag(MODULE_ID, "reminded")) {
@@ -86,7 +88,10 @@ export const Turns = {
       }
       if (c.id === "suppressed") await Cards.reminder(actor, c, L(`${LANG}.Reminder.suppressed`));
     }
-    if (this.lockNext.delete(combatant.id)) {
+    // A condition that costs the next Move Action (a Shock Tip's jolt): spent now.
+    const jolt = conditions.filter((c) => c.loseMove).map((c) => c.id);
+    if (jolt.length) await Conditions.remove(jolt, actor);
+    if (this.lockNext.delete(combatant.id) || jolt.length) {
       await Cards.reminder(actor, null, L(`${LANG}.Reminder.noMove`, { name: esc(actor.name) }));
       // The movement ruler shows only the Run left this Turn.
       if (Settings.get("trackMovement")) {
@@ -100,15 +105,28 @@ export const Turns = {
     const actor = combatant.actor;
     if (!actor || combatant.defeated || Conditions.has("dead", actor)) return;
     const conditions = Conditions.active(actor);
-    for (const c of conditions) if (c.turnEnd?.damage) await this._damage(actor, c, c.turnEnd);
+    for (const c of conditions) if (c.turnEnd?.damage && !this.burnsAtStart(actor, c)) await this._damage(actor, c, c.turnEnd);
 
+    // What lasts "until the end of your Turn" goes (one marked to sit this Turn out stays for the next).
+    for (const e of Conditions.effects(actor)) {
+      if (!Registry.ofEffect(e)?.endsTurn) continue;
+      if (e.getFlag(MODULE_ID, "skipTurn")) await e.update({ [`flags.${MODULE_ID}.skipTurn`]: false }, { [MODULE_ID]: { quiet: true } });
+      else await actor.deleteEmbeddedDocuments("ActiveEffect", [e.id]);
+    }
     const metres = this.moved.get(combatant.id)?.metres ?? 0;
+    // ThreatEvac: Mortally Wounded, moving doesn't reopen anything.
+    const evac = CPR.woundState(actor) === "mortallyWounded" && CPR.hasGear(actor, ["ThreatEvac"]);
     if (Settings.get("trackMovement") && metres > MOVE_LIMIT) {
       for (const c of conditions) {
-        if (c.moveDamage) await Cards.damage(actor, { amount: c.moveDamage, reason: L(`${LANG}.Reminder.reopened`, { condition: c.name, metres: Math.round(metres) }), condition: c.id });
+        if (c.moveDamage && !evac) await Cards.damage(actor, { amount: c.moveDamage, reason: L(`${LANG}.Reminder.reopened`, { condition: c.name, metres: Math.round(metres) }), condition: c.id });
         if (c.moveLock) this.lockNext.add(combatant.id);
       }
     }
+  },
+
+  /** Does a condition's end-of-Turn damage land at the start of the Turn on this bearer (its effect says so)? */
+  burnsAtStart(actor, c) {
+    return Conditions.effects(actor, c.id).some((e) => !!e.getFlag?.(MODULE_ID, "burnAtStart"));
   },
 
   async _damage(actor, c, spec) {
@@ -195,6 +213,8 @@ export const Turns = {
     const from = stood ? this.centre({ ...stood, parent: token.parent }) : entry.points.at(-1) ?? null;
     const next = stepPath(entry, { from, to, distance: from ? Compat.measure(from, to) : 0, undo: !!options?.isUndo, forced: !!options?.[MODULE_ID]?.free });
     this.moved.set(cb.id, { metres: next.metres, points: next.points });
+    // A Chameleon Coating drops once its wearer has moved 2 m in the Round.
+    if (next.metres >= 2 && token.actor) import("../neonfx/gear.js").then(({ Gear }) => Gear.moved(token.actor, next.metres)).catch(() => null);
     if (Settings.get("trackMovement")) {
       const points = next.points.slice(-60);
       const metres = next.metres;

@@ -6,6 +6,7 @@ import { Cards } from "../combat/cards.js";
 import { Conditions } from "../conditions/engine.js";
 import { Registry } from "../conditions/registry.js";
 import { L, esc } from "../util.js";
+import { fittedTo } from "./enhancements.js";
 
 /**
  * What switching chrome on asks of the table besides its numbers (2070 Item Compendium, the
@@ -60,8 +61,8 @@ export function soaked({ loss = 0, soak = null, body = 0, first = true } = {}) {
 /** The rules of a Chrome running condition's chrome ({ kind, os }). */
 export const rulesOf = (chrome) => OS_RULES[chrome?.os ?? chrome?.kind] ?? {};
 
-/** Does the body carry the load (a Full Body Conversion or a Cyberspine)? items: [{ name, type, installed }] */
-export const framed = (items = []) => items.some((i) => i.type === "cyberware" && i.installed && /cyberspine|\bfbc\b|full[- ]body con/i.test(i.name ?? ""));
+/** Does the body carry the load (a Full Body Conversion, a Cyberspine, or an Advanced Neural Link, which counts as one)? items: [{ name, type, installed }] */
+export const framed = (items = []) => items.some((i) => i.type === "cyberware" && i.installed && /cyberspine|advanced neural link|\bfbc\b|full[- ]body con/i.test(i.name ?? ""));
 
 /**
  * What starting it costs right now, pure.
@@ -96,6 +97,9 @@ export function span(seconds) {
 export const AWARENESS_MODES = ["aimed", "autofire", "suppressive"];
 
 const COOL_FLAG = "chromeCooldown";
+/** A Rage Governor's cooldown (30 minutes), and the condition its crash puts on. */
+export const RAGE_COOLDOWN = 1800;
+export const RAGE_CRASH = "rageCrash";
 const HIT_FLAG = "chromeHit";
 const HP = "system.derivedStats.hp.value";
 /** The Round under way, as a mark: the fight's, else three seconds of the world clock. */
@@ -210,13 +214,24 @@ export const OS = {
     const { kind } = c.chrome;
     const rules = rulesOf(c.chrome);
     for (const id of rules.turn ?? []) if (Conditions.has(id, actor)) await Conditions.remove(id, actor);
-    if (rules.cooldown) await this._keep(actor, kind, { until: now() + rules.cooldown, early: Number(this.cool(actor, kind)?.early) || 0 });
+    // A Rage Governor in the Berserk: half an hour's cooldown, and the crash when it stops.
+    const governed = kind === "berserk" && fittedTo(actor, /^rage governor\b/i, /berserk/i);
+    const base = governed && rules.cooldown ? Math.min(rules.cooldown, RAGE_COOLDOWN) : rules.cooldown;
+    // A Newton Module set on the piece (or its Operating System) halves it; a Quantum Tuner does for all of them.
+    const { Timed } = await import("./timed.js");
+    const { chromeKind } = await import("./chrome.js");
+    const cooldown = Timed.cooldown(actor, [...(actor.items ?? [])].filter((i) => chromeKind(i.name)?.kind === kind).map((i) => i.name), base);
+    if (cooldown) await this._keep(actor, kind, { until: now() + cooldown, early: Number(this.cool(actor, kind)?.early) || 0 });
     const lines = [];
+    if (governed && !Registry.get(RAGE_CRASH)?.disabled) {
+      await Conditions.add(RAGE_CRASH, actor);
+      lines.push(L(`${LANG}.Chrome.Card.RageCrash`));
+    }
     if (rules.heal && CPR.woundState(actor) !== "dead") {
       const healed = await CPR.healHP(actor, rules.heal);
       if (healed) lines.push(L(`${LANG}.Chrome.Card.Healed`, { n: healed }));
     }
-    if (rules.cooldown) lines.push(L(`${LANG}.Chrome.Card.CoolingNow`, { span: span(rules.cooldown) }) + (rules.early?.length ? ` ${L(`${LANG}.Chrome.Card.EarlyNext`, { n: rules.early[Math.min(Number(this.cool(actor, kind)?.early) || 0, rules.early.length - 1)] })}` : ""));
+    if (cooldown) lines.push(L(`${LANG}.Chrome.Card.CoolingNow`, { span: span(cooldown) }) + (rules.early?.length ? ` ${L(`${LANG}.Chrome.Card.EarlyNext`, { n: rules.early[Math.min(Number(this.cool(actor, kind)?.early) || 0, rules.early.length - 1)] })}` : ""));
     if (lines.length) await Cards.note(actor, `<ul>${lines.map((l) => `<li>${l}</li>`).join("")}</ul>`, { title: L(`${LANG}.Chrome.Card.Off`, { name: esc(actor.name), chrome: esc(c.name) }) });
   },
 

@@ -12,6 +12,7 @@ import { stacked, onto } from "./levels-data.js";
 import { inShapes, boundsOf } from "./far-data.js";
 import { CLIMB_FLAG, WALL_FLAG, GAP, LEAP_DV, CATCH_DV, factorOf, stretch, aheadOf, heightAt, across, toSegment, elevationAfter, d10Total, within, inFront, beats, leapTo, fallDice, fanLayout, FALL_FLAG, FALL_PER_TURN, BROKEN_LEG_DV, DFA_DV, fallPlan, fallStep, deathFromAbove, besideStep } from "./climb-data.js";
 import { Conditions } from "../conditions/engine.js";
+import { softLanding } from "../neonfx/enhancements.js";
 import { Cards } from "../combat/cards.js";
 import { Dv } from "../arsenal/dv.js";
 import { L, esc, debounce } from "../util.js";
@@ -452,12 +453,12 @@ export const Climb = {
     const actor = doc.actor ?? null;
     const unit = this.unit(doc);
     const name = esc(doc.name ?? "");
-    const plan = fallPlan({ height: total, legs: this.legs(actor), shorter: this.shorter(actor) });
+    const plan = fallPlan({ height: total, legs: this.legs(actor), shorter: this.shorter(actor), soft: softLanding(actor?.items) });
     const post = (body, buttons = null) => Cards.post({ actor, title: L(`${LANG}.Climb.Fall.Title`), kicker: L(`${LANG}.Climb.Fall.Landed`), body, tone: "pink", buttons: buttons ?? (plan.dice && actor ? this.ask("climb-leg", "Leg", { scene: doc.parent?.id, token: doc.id }) : []) });
     let body = why ? `<p>${why}</p>` : "";
     if (plan.counted !== total) body += `<p>${L(`${LANG}.Climb.Fall.Shorter`, { shorter: Math.round((total - plan.counted) * 10) / 10, counted: plan.counted, unit })}</p>`;
     if (!plan.dice || !actor) {
-      await post(`${body}<p>${L(`${LANG}.Climb.Fall.${plan.spared === "legs" ? "Legs" : "Short"}`, { name, height: total, unit })}</p>`);
+      await post(`${body}<p>${L(`${LANG}.Climb.Fall.${{ legs: "Legs", soft: "Soft" }[plan.spared] ?? "Short"}`, { name, height: total, unit })}</p>`);
       return { damage: 0 };
     }
     const roll = await Conditions.roll(plan.dice, actor);

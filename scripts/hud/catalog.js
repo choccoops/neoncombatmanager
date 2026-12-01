@@ -16,9 +16,11 @@ import { Hold } from "../combat/hold.js";
 import { Stairs } from "../senses/stairs.js";
 import { Climb } from "../senses/climb.js";
 import { Security } from "../security/security.js";
-import { specialsOf, singleShots } from "../arsenal/specials.js";
+import { singleShots } from "../arsenal/specials.js";
 import { Iconics } from "../arsenal/iconics.js";
+import { Attachments } from "../arsenal/attachments.js";
 import { Switches } from "../neonfx/switches.js";
+import { Gear } from "../neonfx/gear.js";
 import { Hands } from "./hands.js";
 import { EncounterMode } from "../combat/mode.js";
 import { Hack } from "../hack/hack.js";
@@ -60,8 +62,12 @@ export function weaponsOf(actor) {
   } catch {
     /* an older system: read the items */
   }
-  return (actor.items ?? []).filter((i) => (i.type === "weapon" && i.system?.equipped === "equipped")
-    || (i.type === "cyberware" && i.system?.isWeapon && (i.system?.isInstalled || i.system?.isInstalledInActor)));
+  const held = (i) => (i.type === "weapon" && i.system?.equipped === "equipped")
+    || (i.type === "cyberware" && i.system?.isWeapon && (i.system?.isInstalled || i.system?.isInstalledInActor));
+  // And an attachment set up as a second weapon (an underbarrel), on a weapon that's in hand.
+  const under = (i) => i.type === "itemUpgrade" && i.system?.modifiers?.secondaryWeapon?.configured
+    && (actor.items ?? []).some((h) => held(h) && (h.system?.installedItems?.list ?? []).includes(i.id));
+  return (actor.items ?? []).filter((i) => held(i) || under(i));
 }
 
 /** Neon Hub's guns that come apart (api.items.modular), when it's there. */
@@ -121,7 +127,8 @@ export function catalog(actor, { token = null, combat = game.combat } = {}) {
     const ranged = !!s.isRanged;
     const mode = getProperty(actor, `flags.cyberpunk-red-core.firetype-${w.id}`) ?? "";
     // The weapon's own rules (its card): fire modes it doesn't have, a two-handed grip that changes it.
-    const own = specialsOf(w);
+    // And what's fitted to it adds (an attachment that needs two hands brings the switch too).
+    const own = Attachments.specials(w, actor);
     const single = singleShots(own, Rebuilds.isCharged(actor, w));
     const buttons = single ? [{ key: `atk:${w.id}`, label: L(`${LANG}.Hud.Attack`), icon: "fa-solid fa-crosshairs", on: !mode }] : [];
     if (single && !own?.noAimed) buttons.push({ key: `aim:${w.id}`, label: L(`${LANG}.Hud.Aimed`), icon: "fa-solid fa-bullseye", on: mode === "aimed" });
@@ -138,8 +145,10 @@ export function catalog(actor, { token = null, combat = game.combat } = {}) {
     const traits = traitsOf(ranged ? flavorOf(w, upgrades) : null, upgrades);
     // A magazine of several kinds of ammo: the kind the next shot fires (each press, the next one carried).
     if (own?.mixed) buttons.push({ key: `rnd:${w.id}`, label: L(`${LANG}.Arsenal.Mixed.Button`), icon: "fa-solid fa-shuffle", sub: Iconics.chambered(actor, w)?.name ?? "", on: !!Rebuilds.state(actor, w).round });
-    if (own?.twoHanded) buttons.push({ key: `2h:${w.id}`, label: L(`${LANG}.Arsenal.TwoHands`), icon: "fa-solid fa-hands", on: !!Rebuilds.state(actor, w).twoHands });
+    if (own?.twoHanded || own?.twoHandSwitch) buttons.push({ key: `2h:${w.id}`, label: L(`${LANG}.Arsenal.TwoHands`), icon: "fa-solid fa-hands", on: !!Rebuilds.state(actor, w).twoHands });
     buttons.push(...Rebuilds.buttons(actor, w, traits).filter((b) => !(own?.noRicochet && b.key.startsWith("rico:"))));
+    // The switches its attachments bring: a Bipod deployed, a stock folded, a lever cocked.
+    buttons.push(...Attachments.buttons(w, actor, own));
     // A Tech gun's scope: target whoever it shows behind thin cover (each press, the next one).
     if (traits.active.includes("charge") && Xray.on) {
       const seen = Xray.drawn.size;
@@ -220,6 +229,9 @@ export function catalog(actor, { token = null, combat = game.combat } = {}) {
   for (const sw of Switches.of(actor)) {
     out.chrome.push({ key: sw.key, run: `chrome:${sw.key.slice(7)}`, label: sw.label, img: sw.img, icon: sw.img ? undefined : "fa-solid fa-microchip", on: sw.on, alert: sw.on });
   }
+
+  // What their chrome and armor upgrades let them do: a flash, a detox, Rocket Boosters, a shield thrown.
+  out.chrome.push(...Gear.entries(actor, token));
 
   // Utility: this module's windows for this character.
   // Security systems: search for the hidden ones; work on, take or look through the ones in reach.

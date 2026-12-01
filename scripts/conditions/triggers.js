@@ -67,9 +67,11 @@ export const Triggers = {
     const have = actor.effects.filter((e) => Registry.ofEffect(e)?.mirror === "wound");
     const stale = have.filter((e) => Registry.ofEffect(e).id !== want);
     if (stale.length) await actor.deleteEmbeddedDocuments("ActiveEffect", stale.map((e) => e.id), { [MODULE_ID]: { quiet: true } });
-    if (want && !have.some((e) => Registry.ofEffect(e).id === want) && !Registry.get(want)?.disabled) {
-      await Conditions.add(want, actor, { managed: "wound" });
-    }
+    if (!want || Registry.get(want)?.disabled) return;
+    // ThreatEvac: Mortally Wounded takes no MOVE. The condition is kept in step either way.
+    const evac = want === "mortallyWounded" && CPR.hasGear(actor, ["ThreatEvac"]);
+    const changes = want === "mortallyWounded" ? { changes: evac ? [] : Registry.get(want).rawChanges } : {};
+    if (!have.some((e) => Registry.ofEffect(e).id === want) || want === "mortallyWounded") await Conditions.add(want, actor, { managed: "wound", ...changes });
   },
 
   /**

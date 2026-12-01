@@ -8,6 +8,7 @@ import { Conditions } from "../conditions/engine.js";
 import { escapeSquare } from "./area.js";
 import { OS as OsRules } from "../neonfx/os.js";
 import { L, esc } from "../util.js";
+import { Attachments } from "./attachments.js";
 
 /**
  * Chrome that lets you dodge bullets whatever your REF: its card says so ("dodge bullets
@@ -146,7 +147,8 @@ export const Defense = {
       // The weapon's own rule (its card): its Aimed Shots are harder to dodge.
       const pen = ab.penalty ? { penalty: ab.penalty } : a.dodgePenalty ? { penalty: a.dodgePenalty, penaltyKey: "WeaponDodge" } : {};
       // Held up as a Human Shield: nothing to dodge with.
-      if (ab.can && !Conditions.has("humanShield", target)) await this.prompt(target, tok, { ...base, dv, why: ab.why, ...pen });
+      // Held up as a Human Shield, or set behind a deployed Bipod: nothing to dodge with.
+      if (ab.can && !Conditions.has("humanShield", target) && !Attachments.pinned(target)) await this.prompt(target, tok, { ...base, dv, why: ab.why, ...pen });
     }
   },
 
