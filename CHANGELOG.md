@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.79.0
+
+- **Ganger and Exec come from Neon Hub's Street Cred** (Neon Hub 1.38.0). A member's Role and Rank show with their
+  other Roles, and the HUD's Role group gains **Call Backup** for a Ganger and **Role Perks** for both. An old Exec
+  or Lawman Role item on the sheet no longer counts while Neon Hub tracks the Role.
+
 ## 1.78.0
 
 - **Twin-Linked is a real attack.** With two or more Twin-Linked guns in hand, a **Linked Attack** switch appears on

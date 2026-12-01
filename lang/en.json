@@ -1,5 +1,10 @@
 {
   "NEONCOMBAT": {
+    "Earned": {
+      "Backup": "Call Backup",
+      "Perks": "Role Perks",
+      "Sub": "{role} {rank} · {faction}"
+    },
     "Title": "Neon Combat Manager",
     "Common": {
       "Save": "Save",

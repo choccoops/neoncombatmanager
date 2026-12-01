@@ -116,7 +116,32 @@ export const CPR = {
 
   /** Active role names, for display. */
   roles(actor) {
-    return (actor?.items ?? []).filter((i) => i.type === "role").map((r) => ({ name: r.name, rank: Number(r.system?.rank) || 0 }));
+    const earned = this.earnedRole(actor);
+    // With Neon Hub tracking earned Roles, an old Exec or Lawman Role item on the sheet no longer counts.
+    const old = this.credApi() ? /^(exec|lawman|ganger)$/i : null;
+    const out = (actor?.items ?? []).filter((i) => i.type === "role" && !(old && old.test(String(i.name ?? "").trim()))).map((r) => ({ name: r.name, rank: Number(r.system?.rank) || 0 }));
+    if (earned) out.push({ name: earned.role === "exec" ? "Exec" : "Ganger", rank: earned.rank });
+    return out;
+  },
+
+  /** Neon Hub's Street Cred API when it tracks earned Roles (1.38.0 and later), else null. */
+  credApi() {
+    const hub = globalThis.game?.modules?.get?.("cpr-neon-hub");
+    const api = hub?.active ? hub.api?.cred : null;
+    return typeof api?.earnedRole === "function" ? api : null;
+  },
+
+  /**
+   * The Ganger or Exec Role a character has earned (Neon Hub's Street Cred holds it; its Rank is the
+   * Standing with the faction joined): { role: "ganger"|"exec", rank, faction } or null.
+   */
+  earnedRole(actor) {
+    try {
+      const e = this.credApi()?.earnedRole(actor);
+      return e && Number(e.rank) > 0 ? { role: e.role, rank: Number(e.rank), faction: e.faction ?? null } : null;
+    } catch {
+      return null;
+    }
   },
 
   /**
