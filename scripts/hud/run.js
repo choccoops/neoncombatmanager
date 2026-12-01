@@ -93,6 +93,12 @@ export const Run = {
         return (await import("../arsenal/scope.js")).Scope.toggle(actor, key, { token });
       case "chrome":
         return (await import("../neonfx/switches.js")).Switches.toggle(actor, `chrome:${id}`, { token });
+      case "earned": {
+        // An earned Role's ability, kept by Neon Hub: "earned:backup" rolls the call there, "earned:perks" opens the window.
+        const cred = CPR.credApi();
+        if (!cred) return null;
+        return id === "backup" ? cred.callBackup?.(actor) : cred.openEarnedRole?.(actor);
+      }
       case "gear":
         // What chrome and armor upgrades let their bearer do: "gear:<what>[:<item id>]".
         return (await import("../neonfx/gear.js")).Gear.run(actor, rest, { token });

@@ -237,6 +237,11 @@ export function catalog(actor, { token = null, combat = game.combat } = {}) {
     }
   }
 
+  // An earned Role (Neon Hub's Street Cred): a Ganger calls Backup; both open their Role Perks.
+  const earned = CPR.earnedRole(actor);
+  if (earned?.role === "ganger") out.role.push({ key: "role:backup", run: "earned:backup", label: game.i18n.localize("NEONCOMBAT.Earned.Backup"), sub: game.i18n.format("NEONCOMBAT.Earned.Sub", { role: "Ganger", rank: earned.rank, faction: earned.faction?.name ?? "" }), icon: "fa-solid fa-people-group" });
+  if (earned) out.role.push({ key: "role:perks", run: "earned:perks", label: game.i18n.localize("NEONCOMBAT.Earned.Perks"), sub: game.i18n.format("NEONCOMBAT.Earned.Sub", { role: earned.role === "exec" ? "Exec" : "Ganger", rank: earned.rank, faction: earned.faction?.name ?? "" }), icon: "fa-solid fa-id-badge" });
+
   // Netrunning: the Interface abilities, with a cyberdeck to run them on.
   const deck = items.find((i) => i.type === "cyberdeck" && (i.system?.equipped === "equipped" || i.system?.isInstalled));
   if (deck) {
