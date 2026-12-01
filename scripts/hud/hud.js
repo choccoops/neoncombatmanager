@@ -1,6 +1,7 @@
 import { MODULE_ID, TEMPLATE_PATH, LANG } from "../constants.js";
 import { Chase } from "../chase/chase.js";
 import { Rides } from "../chase/rides.js";
+import { Occupants } from "../chase/occupants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { CPR } from "../cpr.js";
@@ -101,7 +102,8 @@ export const Hud = {
       token = actor?.getActiveTokens?.()?.[0] ?? null;
     }
     // In a chase, a vehicle's token stands for whoever's aboard it: on their Turn, their actions.
-    const rider = token ? Chase.rider(token) ?? Rides.rider(token) : null;
+    // (one of theirs they picked from its portraits comes first)
+    const rider = token ? Occupants.rider(token) ?? Chase.rider(token) ?? Rides.rider(token) : null;
     if (rider) actor = rider;
     else if (!token && actor) token = Chase.rideToken(actor);
     if (!actor?.isOwner || !CPR.isMeat(actor)) return null;

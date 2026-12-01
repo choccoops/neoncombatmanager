@@ -135,9 +135,11 @@ export const Defense = {
     const scene = canvas?.scene;
     for (const id of a.targets) {
       const tok = scene?.tokens?.get(id);
-      const target = tok?.actor;
-      if (!target) continue;
-      const base = { attack: a.total, attacker: attacker?.name ?? "", weapon: weapon?.name ?? "", target: tok.uuid, message: message?.id ?? "" };
+      // A vehicle's token that stands for someone aboard it: they defend (their Evasion; they can dodge as on foot).
+      const occ = a.occupants?.[id] ?? null;
+      const target = occ ? await aboard(occ.uuid) : tok?.actor;
+      if (!target || !tok) continue;
+      const base = { attack: a.total, attacker: attacker?.name ?? "", weapon: weapon?.name ?? "", target: tok.uuid, message: message?.id ?? "", ...(occ ? { occupant: occ.uuid, name: occ.name } : {}) };
       // A Blazing Fury: a miss costs the attacker their next Action (resolve puts the condition on them).
       if (a.fury && a.tokenId) Object.assign(base, { fury: 1, source: a.tokenId, scene: scene?.id ?? "" });
       if (!a.ranged) {
@@ -185,7 +187,7 @@ export const Defense = {
     return Cards.post({
       actor: target,
       kicker: L(`${LANG}.Arsenal.Defense.Kicker`),
-      title: L(`${LANG}.Arsenal.Defense.${data.melee ? "MeleeTitle" : data.template ? "AreaTitle" : "Title"}`, { name: esc(tok.name), attacker: esc(data.attacker), weapon: esc(data.weapon) }),
+      title: L(`${LANG}.Arsenal.Defense.${data.melee ? "MeleeTitle" : data.template ? "AreaTitle" : "Title"}`, { name: esc(data.name || tok.name), attacker: esc(data.attacker), weapon: esc(data.weapon) }),
       tone: "cyan",
       body: `<p>${L(`${LANG}.Arsenal.Defense.${data.melee ? "MeleeBody" : "Body"}`)}${why ? ` ${why}` : ""}${data.penalty ? ` ${L(`${LANG}.Arsenal.Defense.${data.penaltyKey ?? "RicochetDodge"}`, { penalty: data.penalty })}` : ""}</p>`,
       buttons,
@@ -211,7 +213,7 @@ export const Defense = {
   /** A melee defense rolled for the target (the GM's client; CPR's roll, no dialog). */
   async defendAsGM(data) {
     const tok = await fromUuid(data.target);
-    const target = tok?.actor;
+    const target = data.occupant ? await aboard(data.occupant) : tok?.actor;
     if (!target) return null;
     const result = await CPR.skillCheck(target, "Evasion", { event: { type: "click", ctrlKey: true, metaKey: false }, stat: "dex" });
     if (!result) return null;
@@ -221,7 +223,9 @@ export const Defense = {
   /** Post what happened; a dodge out of an area is remembered for the GM's apply window. */
   async resolve(message, d) {
     const tok = await fromUuid(d.target);
-    const name = tok?.name ?? "";
+    // Someone aboard a vehicle answered for themself: the card is theirs, by the name the attack gave them.
+    const who = d.occupant ? await aboard(d.occupant) : tok?.actor ?? null;
+    const name = (d.occupant && d.name) || (tok?.name ?? "");
     let key;
     let outcome;
     if (d.tank || d.tank === "true") {
@@ -241,11 +245,11 @@ export const Defense = {
       await Socket.request("arsenalConditions", { scene: d.scene || tok?.parent?.id, tokens: [d.source], ids: [FURY_MISS], nextTurn: true }).catch((err) => console.warn(`${MODULE_ID} | Blazing Fury`, err));
     }
     await Cards.post({
-      actor: tok?.actor ?? null,
+      actor: who,
       kicker: L(`${LANG}.Arsenal.Defense.Kicker`),
       title: L(`${LANG}.Arsenal.Defense.Result.${key}`, { name: esc(name), attacker: esc(d.attacker ?? ""), attack: d.attack, evasion: d.evasion ?? "", dv: d.dv ?? "" }),
       tone: outcome === "dodged" || outcome === "missed" ? "cyan" : "pink",
-      whisper: Settings.get("arsenalDefenseVisibility") === "gm" ? [...new Set([...Cards.gms(), ...Cards.owners(tok?.actor)])] : null,
+      whisper: Settings.get("arsenalDefenseVisibility") === "gm" ? [...new Set([...Cards.gms(), ...Cards.owners(who)])] : null,
       ...(defended ? { flags: { defended } } : {})
     });
     return outcome;
@@ -278,3 +282,9 @@ export const Defense = {
     return btn.dataset.ncmAction === "arsenal-tank" ? this.tank(message, btn) : this.evade(message, btn, event, actor);
   }
 };
+
+/** Someone aboard a vehicle, by the uuid their seat lists (an actor's, or a token's). */
+async function aboard(uuid) {
+  const doc = await fromUuid(uuid);
+  return doc?.actor ?? doc ?? null;
+}

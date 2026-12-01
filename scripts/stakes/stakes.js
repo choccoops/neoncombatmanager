@@ -1,4 +1,5 @@
 import { MODULE_ID, LANG } from "../constants.js";
+import { Occupants } from "../chase/occupants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { Socket } from "../socket.js";
@@ -355,7 +356,8 @@ export const Stakes = {
 
   /** Critically Hit: the target (your first target, or one picked) and an injury that fits. */
   async pickInjury(actor) {
-    const targets = [...(game.user.targets ?? [])].map((t) => t.actor).filter(Boolean);
+    // (a vehicle's token whose occupant is picked from its portraits stands for them)
+    const targets = Occupants.actorsOf([...(game.user.targets ?? [])]);
     const list = targets.length ? targets : this.candidates(actor);
     const crits = Registry.all().filter((c) => c.category === "critical" && c.critical && !c.disabled);
     const body = crits.filter((c) => c.critical.location === "body").map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");

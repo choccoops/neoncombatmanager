@@ -1338,6 +1338,19 @@
         "name": "Who sees a Ghost Hack",
         "hint": "A Ghosted Netrunner the target hasn't noticed: the dim link and uploads play for the GM and the Netrunner's players only, for everyone, or not at all. Once the Ghost is broken, everyone sees."
       },
+      "occupantTokens": {
+        "name": "Who's aboard, on a vehicle's token",
+        "hint": "Hover a vehicle's token (or select or target it) and a row of small portraits shows who's in its seats (MMuton's vehicle sheet), the driver first. Click a portrait to target that person: their own token if they have one on the scene, else they become your occupant target, with the vehicle's token targeted for them. Jack In, quickhacks and attacks then go at them, measured to the vehicle. Right-click a portrait you own to open their sheet."
+      },
+      "occupantsShown": {
+        "name": "Who's aboard: what players see",
+        "hint": "What a player sees of the people in a vehicle that isn't theirs and that none of theirs is aboard. Shown: portraits (names as each one's token would show them). Silhouettes: how many are aboard and in which seats, no faces or names. The GM only: nothing. The eye at the end of a row (the GM's) conceals or shows one vehicle's occupants whatever this says."
+      },
+      "OccupantsShown": {
+        "shown": "Shown",
+        "silhouettes": "Silhouettes",
+        "gm": "The GM only"
+      },
       "HackGhostFx": {
         "owners": "The GM and the Netrunner",
         "all": "Everyone (subdued)",
@@ -2688,6 +2701,32 @@
         "end": "End the chase",
         "offroad": "The chase goes off-road",
         "pavement": "The chase is back on pavement"
+      }
+    },
+    "Occupants": {
+      "Someone": "Someone",
+      "Driver": "at the wheel",
+      "DriverLinked": "at the wheel, by Personal Link",
+      "Pilot": "piloting",
+      "Pick": "click to target",
+      "PickToken": "click to target their token",
+      "Picked": "your target (click to let go)",
+      "More": "{n} more aboard",
+      "Conceal": "Players see who's aboard. Click to conceal them.",
+      "Reveal": "Who's aboard is concealed from players with no one in it. Click to show them.",
+      "Disposition": {
+        "hostile": "hostile",
+        "neutral": "neutral",
+        "friendly": "friendly",
+        "secret": "secret"
+      },
+      "Card": {
+        "Aboard": "Aboard {ride} ({seat}), with no token of their own: range and line of sight are to the vehicle.",
+        "At": "Aimed at {name}, aboard.",
+        "Shot": "{name} is aboard {ride}. The range is to the vehicle; they dodge as they could on foot. The vehicle isn't their cover and its windows aren't either, unless their seat has Bulletproof Glass.",
+        "Strike": "{name} is aboard {ride}: they answer with their own Evasion.",
+        "Damage": "For {name}, aboard {ride}: their entry below applies to their own armor and HP, not the vehicle's.",
+        "DamageByHand": "For {name}, aboard {ride}. The card can't find them, so apply this to them by hand: the entry below is the vehicle's."
       }
     },
     "Gauge": {
