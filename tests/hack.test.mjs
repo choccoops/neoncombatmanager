@@ -176,7 +176,8 @@ beforeEach(async () => {
   game.time.worldTime = 0;
   game.user.targets = new Set();
   canvas.tokens.placeables.length = 0;
-  for (const [k, v] of Object.entries({ fxEnabled: true, fxConditions: true, fxVolume: 0.4, hackFlow: true, hackFx: true, hackGhostFx: "owners", fxChrome: true, conditionChat: "off" })) await Settings.set(k, v);
+  for (const [k, v] of Object.entries({ fxEnabled: true, fxConditions: true, fxVolume: 0.4, hackFlow: true, hackFx: true, hackGhostFx: "owners", fxChrome: true, conditionChat: "off", hackRange: "enforce" })) await Settings.set(k, v);
+  CONFIG.Canvas = undefined;
 });
 
 /* ---------------------------------------- */
@@ -1559,4 +1560,314 @@ test("Humanity Loss the GM calls for: an amount as typed, a card each with what 
   assert.ok(byHand.total >= 3 && byHand.total <= 13 && byHand.roll === null, "and by hand where it can't wait");
   assert.equal(Conditions.formula("@body+2", a).total, Number(a.system.stats.body.value) + 2, "no dice: as before");
   globalThis.Roll = RollWas;
+});
+
+/* ---------------------------------------- */
+/*  Range and line of sight                 */
+/* ---------------------------------------- */
+
+const Range = await import("../scripts/hack/range-data.js");
+/** Move a test token (its middle goes with it). */
+const moveTo = (token, squares) => {
+  token.center = { x: squares * 100 + token.w / 2, y: token.h / 2 };
+};
+/** Walls for the sight test: a function of the two points, or null for none. */
+const walls = (fn) => {
+  CONFIG.Canvas = fn ? { polygonBackends: { sight: { testCollision: (a, b) => fn(a, b) } } } : undefined;
+};
+
+test("range by connection: 6 m hand-held, 8 with a Range Upgrade, 50 from a Cybersuite, +10 a Sigbooster", () => {
+  assert.equal(Range.portRange("hand"), 6);
+  assert.equal(Range.portRange("arm"), 6);
+  assert.equal(Range.portRange("hand", { rangeUpgrade: true }), 8);
+  assert.equal(Range.portRange("suite"), 50);
+  assert.equal(Range.portRange("suite", { rangeUpgrade: true }), 50, "a Cybersuite reaches 50 m anyway");
+  assert.equal(Range.portRange("hand", { sigboosters: 2 }), 26);
+  assert.equal(Range.portRangeOf("hand", ["Range Upgrade", "Orbital Air Sigbooster", "Drive Link"]), 18);
+  assert.equal(Range.portRangeOf("suite", []), 50);
+  assert.deepEqual(Range.RANGE_MODES, ["enforce", "warn", "off"]);
+});
+
+test("in range and in sight, pure: the nearest edges of large tokens, heights counted, and what ends a link", () => {
+  // A token one square across is its middle; a 3x3 one comes a square closer.
+  assert.deepEqual(Range.nearPoint({ x: 0, y: 0, w: 100, h: 100 }, { x: 900, y: 50 }, 50), { x: 50, y: 50 });
+  assert.deepEqual(Range.nearPoint({ x: 400, y: 0, w: 300, h: 300 }, { x: 50, y: 50 }, 50), { x: 450, y: 50 });
+  assert.deepEqual(Range.nearPoint({ x: 400, y: 0, w: 300, h: 300 }, { x: 550, y: 900 }, 50), { x: 550, y: 250 });
+  // Centre to centre 10 m, edge to edge 8 m.
+  assert.equal(Range.edgeDistance(10, 10, 8), 8);
+  // 6 m up as well (10 m all told across 8): the height stays, the squares shrink.
+  assert.equal(Range.edgeDistance(10, 8, 6), Math.sqrt(72));
+  assert.equal(Range.edgeDistance(4, 30, 28), 4, "a chase's range band or a linked area's distance stands");
+  assert.equal(Range.edgeDistance(6, 6, 6), 6);
+
+  assert.deepEqual(Range.reachVerdict({ distance: 6, range: 6 }), { ok: true, why: null, over: 0 });
+  assert.deepEqual(Range.reachVerdict({ distance: 8.5, range: 6 }), { ok: false, why: "range", over: 2.5 });
+  assert.deepEqual(Range.reachVerdict({ distance: 4, range: 6, sight: false }), { ok: false, why: "sight", over: 0 });
+  assert.deepEqual(Range.reachVerdict({ distance: 40, range: 6, sight: false }).why, "range", "too far comes first");
+  assert.deepEqual(Range.reachVerdict({ distance: 40, range: 6, sight: false, same: true }), { ok: true, why: null, over: 0 });
+
+  // The book's list: ejected, out of range, you leave, or they die. Losing sight ends nothing.
+  assert.equal(Range.linkEnds({ dead: true }), "dead");
+  assert.equal(Range.linkEnds({ direct: true, plugged: false }), "cord");
+  assert.equal(Range.linkEnds({ direct: true, plugged: true }), null);
+  assert.equal(Range.linkEnds({ reach: { ok: false, why: "range" } }), "range");
+  assert.equal(Range.linkEnds({ reach: { ok: false, why: "sight" } }), null);
+  assert.equal(Range.linkEnds({ reach: { ok: true } }), null);
+  assert.equal(Range.metres(8.04), "8");
+  assert.equal(Range.metres(8.26), "8.3");
+});
+
+test("the deck's reach: the rule here, or Neon At Home's answer when it's on", () => {
+  const { actor } = netrunner();
+  assert.equal(Hack.reach(actor), 6);
+  const up = makeActor({ name: "Upgraded", system: { roleInfo: { activeNetRole: "roleNet" } } }, [
+    { _id: "roleNet", name: "Netrunner", type: "role", system: { rank: 6 } },
+    { _id: "ru", name: "Range Upgrade", type: "itemUpgrade" },
+    { _id: "sb", name: "Orbital Air Sigbooster", type: "itemUpgrade" },
+    { _id: "deck1", name: "Cyberdeck", type: "cyberdeck", system: { equipped: "equipped", installedItems: { list: ["ru", "sb"] } } }
+  ]);
+  assert.equal(Hack.reach(up), 18);
+  const suite = makeActor({ name: "Suited" }, [
+    { _id: "deck1", name: "Cyberdeck", type: "cyberdeck", system: { isInstalled: true, installedItems: { list: [] } } },
+    { _id: "cs", name: "Cybersuite", type: "cyberware", system: { isInstalled: true } }
+  ]);
+  assert.equal(Hack.reach(suite), 50);
+  // Neon At Home knows how the deck is connected (a Cybersuite's owner running a hand-held deck).
+  game.modules.set(HOME, { id: HOME, active: true, api: { rig: () => ({ builtIn: [], range: { arch: 6, port: 8 } }) } });
+  assert.equal(Hack.reach(suite), 8);
+  game.modules.set(HOME, { id: HOME, active: true, api: { rig: () => ({ builtIn: [] }) } });
+  assert.equal(Hack.reach(suite), 50, "an older one that doesn't say");
+  game.modules.delete(HOME);
+});
+
+test("Jack In out of range or out of sight: a card that says by how much, no roll, no link; the setting warns or stands down, and the GM can run it anyway", async () => {
+  const { actor, token } = netrunner();
+  const guard = mark("Guard", { squares: 5 });
+  asGM(false);
+  aim(guard.token);
+  dice.push(9, 1);
+  assert.equal(await Hack.run(actor, ["jackIn"], { token }), null);
+  assert.equal(chat.length, 1, "no roll card: only the refusal");
+  assert.match(lastCard().content, /Guard is out of Lattice&#39;s range|Guard is out of Lattice's range/);
+  assert.match(lastCard().content, /10 m away, and the deck reaches 6 m: 4 m too far/);
+  assert.match(lastCard().content, /No roll, no NET Action spent, no Cooldown/);
+  assert.ok(lastCard().whisper?.length, "the Netrunner's and the GM's");
+  assert.equal(dice.length, 2, "nothing rolled");
+  assert.deepEqual(Hack.state(actor).links, {});
+  // The HUD says it before they try.
+  assert.match(Hack.entries(actor, token).find((e) => e.key === "hack:jackIn").sub, /10 m \/ 6 m · out of range$/);
+
+  // 6 m is in range.
+  moveTo(guard.token, 3);
+  assert.match(Hack.entries(actor, token).find((e) => e.key === "hack:jackIn").sub, /6 m \/ 6 m$/);
+  // A wall between them: in range, not in sight.
+  walls(() => true);
+  chat.length = 0;
+  assert.equal(await Hack.run(actor, ["jackIn"], { token }), null);
+  assert.match(lastCard().content, /no line of sight to Guard/);
+  assert.equal(chat.length, 1);
+  assert.equal(dice.length, 2);
+  assert.match(Hack.entries(actor, token).find((e) => e.key === "hack:jackIn").sub, /no line of sight$/);
+
+  // Warn only: the card warns, and it goes ahead.
+  await Settings.set("hackRange", "warn");
+  chat.length = 0;
+  const warned = await Hack.run(actor, ["jackIn"], { token });
+  assert.equal(warned.won, true);
+  assert.match(chat[0].content, /A warning only/);
+  assert.ok(Hack.state(actor).links[guard.token.id]);
+  await Hack.jackOut(actor);
+
+  // Off: as it always was.
+  await Settings.set("hackRange", "off");
+  moveTo(guard.token, 40);
+  chat.length = 0;
+  dice.push(9, 1);
+  assert.equal((await Hack.run(actor, ["jackIn"], { token })).won, true);
+  assert.ok(chat.every((m) => !/range|sight/i.test(m.content)));
+  assert.equal(Hack.entries(actor, token).find((e) => e.key === "hack:out").sub, "");
+  await Hack.jackOut(actor);
+
+  // Enforced, the GM is told and runs it anyway.
+  await Settings.set("hackRange", "enforce");
+  walls(null);
+  asGM(true);
+  aim(guard.token);
+  chat.length = 0;
+  dice.length = 0;
+  dice.push(9, 1);
+  assert.equal((await Hack.run(actor, ["jackIn"], { token })).won, true);
+  assert.match(chat[0].content, /out of Lattice/);
+  assert.match(chat[0].content, /The GM runs it anyway/);
+});
+
+test("large tokens are measured edge to edge; a Cybersuite reaches across the street", async () => {
+  const { actor, token } = netrunner();
+  const truck = mark("Truck", { squares: 4 });
+  // Three squares across, its middle 10 m away: its near side is 8 m.
+  truck.token.w = 300;
+  truck.token.h = 300;
+  truck.token.center = { x: 550, y: 50 };
+  const r = Hack.reachTo(actor, token, truck.token);
+  assert.deepEqual([r.distance, r.range, r.ok, r.why, r.over], [8, 6, false, "range", 2]);
+  truck.token.center = { x: 450, y: 50 };
+  assert.deepEqual([Hack.reachTo(actor, token, truck.token).distance, Hack.reachTo(actor, token, truck.token).ok], [6, true]);
+  // A wall across its middle, its near corner in the open: in sight.
+  walls((a, b) => b.x === 450);
+  assert.equal(Hack.reachTo(actor, token, truck.token).ok, true);
+  walls(() => true);
+  assert.equal(Hack.reachTo(actor, token, truck.token).why, "sight");
+  walls(null);
+  const bird = mark("Drone", { squares: 3 });
+  // With no token to measure from, nothing's refused.
+  assert.equal(Hack.reachTo(actor, null, bird.token).ok, true);
+});
+
+test("a link whose target leaves range drops, as tokens move and when it's used; out of sight it's kept and refused; the dead hold no link", async () => {
+  const { actor, token } = netrunner();
+  const guard = mark("Guard", { ice: 1, squares: 3 });
+  aim(guard.token);
+  dice.push(9, 1);
+  await Hack.run(actor, ["jackIn"], { token });
+  assert.equal(await Hack.sweep(), 0);
+  assert.ok(Hack.state(actor).links[guard.token.id]);
+
+  // Out of sight: no Breach, no roll, and the link stays (the book ends no link for that).
+  walls(() => true);
+  asGM(false);
+  chat.length = 0;
+  dice.push(9);
+  assert.equal(await Hack.run(actor, ["breach", guard.token.id], { token }), null);
+  assert.match(lastCard().content, /no line of sight to Guard/);
+  assert.equal(dice.length, 1);
+  assert.equal(Hack.state(actor).links[guard.token.id].walls, 1);
+  assert.match(Hack.entries(actor, token).find((e) => e.key === "hack:breach").sub, /^DV6 ×1 · no line of sight$/);
+  asGM(true);
+  assert.equal(await Hack.sweep(), 0, "and moving about out of sight drops nothing");
+  walls(null);
+  dice.length = 0;
+
+  // Warn only: one warning, and the link stays.
+  moveTo(guard.token, 5);
+  assert.match(Hack.entries(actor, token).find((e) => e.key === "hack:breach").sub, /out of range$/);
+  await Settings.set("hackRange", "warn");
+  chat.length = 0;
+  assert.equal(await Hack.sweep(), 0);
+  assert.equal(await Hack.sweep(), 0);
+  assert.equal(chat.length, 1, "said once, till they're back in range");
+  assert.match(chat[0].content, /By the book the connection would drop/);
+  assert.ok(Hack.state(actor).links[guard.token.id]);
+  await Settings.set("hackRange", "off");
+  assert.equal(await Hack.sweep(), 0);
+
+  // Enforced: the GM's client drops it as the token moves. They didn't know: the card is the Netrunner's and the GM's.
+  await Settings.set("hackRange", "enforce");
+  chat.length = 0;
+  assert.equal(await Hack.sweep(), 1);
+  assert.deepEqual(Hack.state(actor).links, {});
+  assert.match(lastCard().content, /Lattice loses the connection to Guard/);
+  assert.match(lastCard().content, /Out of range: 10 m away, and the deck reaches 6 m/);
+  assert.ok(lastCard().whisper?.length);
+  assert.deepEqual(Hack.state(actor).lockouts, {}, "not an Eject: no lockout");
+
+  // A target who knew: the table reads the card. And the hook: a token's move looks again.
+  moveTo(guard.token, 3);
+  dice.push(1, 9);
+  assert.equal((await Hack.run(actor, ["jackIn"], { token })).aware, true);
+  moveTo(guard.token, 6);
+  await guard.token.document.update({ x: 600 });
+  // (the look is debounced)
+  await new Promise((r) => setTimeout(r, 400));
+  await settle();
+  assert.deepEqual(Hack.state(actor).links, {}, "dropped by the move");
+  assert.match(lastCard().content, /loses the connection/);
+  assert.ok(!lastCard().whisper?.length);
+
+  // Used from the player's side once out of range: it drops there too, with no roll.
+  moveTo(guard.token, 3);
+  dice.push(9, 1);
+  await Hack.run(actor, ["jackIn"], { token });
+  moveTo(guard.token, 5);
+  asGM(false);
+  dice.length = 0;
+  dice.push(9);
+  assert.equal(await Hack.run(actor, ["breach", guard.token.id], { token }), null);
+  assert.equal(dice.length, 1);
+  assert.deepEqual(Hack.state(actor).links, {});
+  assert.match(lastCard().content, /loses the connection/);
+  asGM(true);
+
+  // They die: the link goes, whatever the setting says about range.
+  moveTo(guard.token, 3);
+  dice.length = 0;
+  dice.push(9, 1);
+  await Hack.run(actor, ["jackIn"], { token });
+  await Settings.set("hackRange", "off");
+  await Conditions.add("dead", guard.actor);
+  await settle();
+  await Hack.sweep();
+  assert.deepEqual(Hack.state(actor).links, {});
+  assert.ok(chat.some((m) => /Guard is dead/.test(m.content)));
+});
+
+test("a quickhack out of sight: refused before the roll, and no Cooldown runs", async () => {
+  const { actor, token } = netrunner();
+  const guard = mark("Guard", { squares: 3 });
+  aim(guard.token);
+  dice.push(9, 1);
+  await Hack.run(actor, ["jackIn"], { token });
+  walls(() => true);
+  asGM(false);
+  dice.length = 0;
+  dice.push(9);
+  chat.length = 0;
+  assert.equal(await Hack.run(actor, ["run", "qhoverheat"], { token }), null);
+  assert.equal(chat.length, 1);
+  assert.match(lastCard().content, /no line of sight/);
+  assert.equal(dice.length, 1);
+  assert.deepEqual(Hack.state(actor).cooldowns, {});
+  walls(null);
+  const out = await Hack.run(actor, ["run", "qhoverheat"], { token });
+  assert.equal(out.hit, true);
+  asGM(true);
+});
+
+test("aboard the vehicle: plugged in, in range and in sight whatever the map says; getting out pulls the cord", async () => {
+  const run = makeActor({ name: "Rider", system: { roleInfo: { activeNetRole: "roleNet" } } }, [
+    { _id: "roleNet", name: "Netrunner", type: "role", system: { rank: 6 } },
+    { _id: "deck1", name: "Cyberdeck", type: "cyberdeck", system: { equipped: "equipped", installedItems: { list: [] } } }
+  ]);
+  run.uuid = `Actor.${run.id}`;
+  run.getActiveTokens = () => [];
+  const car = makeActor({ name: "Thorton Galena", type: "mook" }, [{ _id: "nd", name: "NewDash", type: "itemUpgrade" }]);
+  car.flags["mmutons-cyberpunk-red-vas"] = { positions: [{ id: "s1", order: 0, occupants: [] }, { id: "s2", order: 1, occupants: [run.uuid] }] };
+  const carTok = makeToken(car, { x: 300 });
+  car.getActiveTokens = () => [carTok];
+  const prevFrom = globalThis.fromUuidSync;
+  globalThis.fromUuidSync = (uuid) => (uuid === run.uuid ? run : prevFrom?.(uuid) ?? null);
+  try {
+    walls(() => true);
+    aim(carTok);
+    const inn = await Hack.run(run, ["jackIn"], {});
+    if (inn) {
+      assert.equal(Hack.state(run).links[carTok.id].direct, true);
+      assert.equal(await Hack.sweep(), 0);
+      // Out of the car, on foot beside it: within the deck's 6 m, but the cord is out.
+      car.flags["mmutons-cyberpunk-red-vas"].positions[1].occupants = [];
+      const own = makeToken(run, { x: 400 });
+      run.getActiveTokens = () => [own];
+      walls(null);
+      chat.length = 0;
+      assert.equal(await Hack.sweep(), 1);
+      assert.deepEqual(Hack.state(run).links, {});
+      assert.match(lastCard().content, /The direct connection came out/);
+    } else assert.fail(`the Jack In didn't happen: ${JSON.stringify(notes.at(-1))} ${lastCard()?.content}`);
+  } finally {
+    walls(null);
+    globalThis.fromUuidSync = prevFrom;
+  }
+});
+
+test("every string the range rules use is in the language file", () => {
+  assert.deepEqual([...missingKeys].filter((k) => /Hack|hackRange|HackRange/.test(k)), []);
 });

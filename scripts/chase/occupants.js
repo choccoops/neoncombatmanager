@@ -1,11 +1,13 @@
 import { MODULE_ID, LANG } from "../constants.js";
 import { Settings } from "../settings.js";
 import { Compat } from "../compat.js";
+import { Socket } from "../socket.js";
 import { Conditions } from "../conditions/engine.js";
 import { isVehicle, VAS } from "../cover/data.js";
 import { debounce, L, esc } from "../util.js";
 import { isSuit, LINK_DRIVE } from "./newdash.js";
-import { label, layout, linkKey, portraits, precedence, rowView, seated, targetHolds } from "./occupants-data.js";
+import { CPR } from "../cpr.js";
+import { concealedFrom, label, layout, linkKey, portraits, precedence, rowView, seated, targetHolds } from "./occupants-data.js";
 
 const ID = "ncm-occupants";
 /** User flag (under the module scope): the occupant this user targets, { scene, vehicleTokenId, actorUuid }. */
@@ -57,6 +59,20 @@ export const Occupants = {
   init() {
     const soon = debounce(() => this.render(), 40);
     this.soon = soon;
+    // The rolls and cards posted for someone aboard go by who may know them (scripts/cpr.js).
+    CPR.masker = (actor) => this.mask(actor);
+    // The real card of such a roll, posted by the GM for a user who may not read it (only ever a whisper of this module's own).
+    Socket.on("maskedRoll", async (data) => {
+      if (!Array.isArray(data?.whisper) || !data.whisper.length || data?.flags?.[MODULE_ID]?.maskedRoll !== "real") return false;
+      await ChatMessage.create({ content: String(data.content ?? ""), speaker: data.speaker ?? {}, whisper: data.whisper, flags: { [MODULE_ID]: data.flags[MODULE_ID] } });
+      return true;
+    });
+    // Whoever posts both cards knows them: the one under the vehicle and seat isn't for them.
+    Hooks.on(Compat.chatRenderHook, (message, html) => {
+      if (message?.flags?.[MODULE_ID]?.maskedRoll !== "alias" || !message.whisper?.length || message.whisper.includes(game.user?.id)) return;
+      const el = Compat.element(html);
+      if (el?.style) el.style.display = "none";
+    });
     Hooks.on("hoverToken", (token, hovered) => this._onHover(token, hovered));
     for (const h of ["controlToken", "createToken", "canvasReady", `${MODULE_ID}.refreshUI`,
       // who's in which seat, the GM's concealment, a portrait
@@ -195,6 +211,48 @@ export const Occupants = {
     return label({ name, ride: token?.name ?? token?.actor?.name ?? "", seat });
   },
 
+  /** The vehicle's token someone rides on this scene with no token of their own, or null. */
+  rideOf(actor) {
+    if (!actor) return null;
+    const ride = tokens().find((t) => t.actor && t.actor !== actor && this.isRide(t.actor) && this.people(t.actor).some((p) => p.actor === actor)) ?? null;
+    return ride && !this.tokenOf(actor, ride) ? ride : null;
+  },
+
+  /**
+   * Who may not know someone aboard by name, as things stand now: null when everyone may (they
+   * aren't aboard anything, they have a token of their own, or no one's a stranger to them), else
+   * { alias (their vehicle and seat), hide: the ids of the users they're concealed from, show: the
+   * rest (the GM, their players, whoever knows the vehicle), token: the vehicle's }.
+   */
+  mask(actor, users = game.users) {
+    if (!this.on || !actor) return null;
+    const token = this.rideOf(actor);
+    if (!token) return null;
+    const people = this.people(token.actor);
+    const owns = (u, doc) => !!u?.isGM || !!doc?.testUserPermission?.(u, "OWNER");
+    const mode = Settings.get("occupantsShown");
+    const hide = [];
+    const show = [];
+    for (const u of users ?? []) {
+      const strange = concealedFrom({
+        gm: !!u.isGM,
+        owner: owns(u, actor),
+        hidden: !!token.document?.hidden,
+        knows: owns(u, token.actor) || people.some((p) => owns(u, p.actor)),
+        concealed: this.concealed(token.actor),
+        mode
+      });
+      (strange ? hide : show).push(u.id);
+    }
+    if (!hide.length) return null;
+    return { alias: label({ ride: token.name ?? token.actor?.name ?? "", seat: people.find((p) => p.actor === actor)?.seat ?? "" }), hide, show, token };
+  },
+
+  /** What a card open to the table calls someone aboard: their vehicle and seat while they're concealed from anyone, else null (their name will do). */
+  alias(actor) {
+    return this.mask(actor)?.alias ?? null;
+  },
+
   /* ---------------------------------------- */
   /*  The occupant target                     */
   /* ---------------------------------------- */
@@ -316,14 +374,15 @@ export const Occupants = {
 
   /**
    * Of the tokens an attack is aimed at, the ones that stand for someone aboard: { <vehicle token
-   * id>: { uuid (as their seat lists them), id, name, ride, seat, world (a world actor, whose id
+   * id>: { uuid (as their seat lists them), id, name (what the attack's cards call them: their
+   * vehicle and seat while they're concealed from anyone), ride, seat, world (a world actor, whose id
    * Cyberpunk RED's card can find) } },
    * or null. Never the attacker themself.
    */
   forTargets(targets = [], attacker = null) {
     const occ = this.target();
     if (!occ || occ.actor === attacker || !targets.some((t) => t.id === occ.vehicleTokenId)) return null;
-    return { [occ.vehicleTokenId]: { uuid: occ.actorUuid, id: occ.actor.id, name: occ.name, ride: occ.token.name ?? "", seat: occ.seat, world: !!game.actors?.get?.(occ.actor.id) && game.actors.get(occ.actor.id) === occ.actor } };
+    return { [occ.vehicleTokenId]: { uuid: occ.actorUuid, id: occ.actor.id, name: this.alias(occ.actor) ?? occ.name, ride: occ.token.name ?? "", seat: occ.seat, world: !!game.actors?.get?.(occ.actor.id) && game.actors.get(occ.actor.id) === occ.actor } };
   },
 
   /** The actors a list of targeted tokens stands for: a vehicle's token whose occupant is picked is that occupant. */

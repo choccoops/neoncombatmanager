@@ -1,6 +1,7 @@
 import { MODULE_ID, SYSTEM_ID, LANG } from "./constants.js";
 import { Compat } from "./compat.js";
 import { slug, esc } from "./util.js";
+import { unnamed } from "./chase/occupants-data.js";
 import { Bridge } from "./roller/bridge.js";
 
 const { getProperty } = foundry.utils;
@@ -11,6 +12,53 @@ const { getProperty } = foundry.utils;
  * throwing.
  */
 export const CPR = {
+  /**
+   * Who may not know a character by name (scripts/chase/occupants.js sets it: someone aboard a
+   * vehicle, concealed): (actor) => null | { alias, hide: user ids, show: user ids }.
+   */
+  masker: null,
+
+  /** The GM and an actor's players, by id. */
+  _privy(actor) {
+    return game.users.filter((u) => u.isGM || actor?.testUserPermission?.(u, "OWNER")).map((u) => u.id);
+  },
+
+  /**
+   * Post a character's roll. Someone whose name isn't everyone's to know (the masker's word) gets
+   * two cards for one roll: the real one, whispered to those who know them, and the same dice and
+   * total under their vehicle and seat, whispered to the rest. Foundry lets the one who posts a
+   * whisper read it, so when this user is one of "the rest" the real card is the GM's to post;
+   * with no GM on, only the second card is posted, to everyone.
+   * @param {object} data - the message: content, speaker, flags
+   * @param {object} [o] - secret: the GM's and the actor's players' alone (no second card: they all know them)
+   */
+  async say(actor, data, { secret = false } = {}) {
+    if (secret) return ChatMessage.create({ ...data, whisper: this._privy(actor) });
+    let mask = null;
+    try {
+      mask = this.masker?.(actor) ?? null;
+    } catch (err) {
+      console.warn(`${MODULE_ID} | who may know them`, err);
+    }
+    if (!mask?.hide?.length) return ChatMessage.create(data);
+    const flags = { ...(data.flags ?? {}), [MODULE_ID]: { ...(data.flags?.[MODULE_ID] ?? {}) } };
+    const twin = { ...data, content: unnamed(data.content, actor?.name, mask.alias), speaker: { alias: mask.alias }, flags: { ...flags, [MODULE_ID]: { ...flags[MODULE_ID], maskedRoll: "alias" } } };
+    const real = { ...data, whisper: [...mask.show], flags: { ...flags, [MODULE_ID]: { ...flags[MODULE_ID], maskedRoll: "real" } } };
+    let posted = null;
+    if (!mask.hide.includes(game.user?.id)) posted = await ChatMessage.create(real);
+    else {
+      try {
+        const { Socket } = await import("./socket.js");
+        posted = await Socket.request("maskedRoll", real);
+      } catch (err) {
+        console.warn(`${MODULE_ID} | no GM to post the roll for those who know them`, err);
+      }
+    }
+    // (with no real card posted, the one under the vehicle and seat is everyone's)
+    await ChatMessage.create(posted ? { ...twin, whisper: [...mask.hide] } : twin);
+    return posted;
+  },
+
   /** Actor types that take part in combat as meat (Black ICE and Demons have no body). */
   /** A person: a character or a mook, but not a Neon Cover piece (a mook that's a table or a wall) or a security device's token. */
   isMeat(actor) {
@@ -253,7 +301,7 @@ export const CPR = {
     roll.criticalCard = typeof roll.wasCritical === "function" ? roll.wasCritical() : false;
     if (roll.rollCard) {
       const content = await Compat.renderTemplate(roll.rollCard, roll);
-      await ChatMessage.create({ content, speaker: ChatMessage.getSpeaker({ actor }) });
+      await this.say(actor, { content, speaker: ChatMessage.getSpeaker({ actor }) });
     }
     const failed = game.i18n.localize("CPR.rolls.failed");
     const passed = result ? result !== failed : Number(roll.resultTotal) < this.stat(actor, "body") && roll.initialRoll !== 10;
@@ -296,7 +344,8 @@ export const CPR = {
 
   /**
    * Put a roll that's been made in chat as Cyberpunk RED's own roll card: the dice, the modifiers,
-   * the criticals. Whispered to the GM and the actor's players when it's a secret.
+   * the criticals. Whispered to the GM and the actor's players when it's a secret; for someone aboard
+   * a vehicle and concealed, see `say`.
    * @param {object} roll - a CPRRoll, rolled
    * @param {object} [o] - { item, token, tokens: the tokens a damage card offers to apply to, secret }
    */
@@ -305,9 +354,7 @@ export const CPR = {
     roll.entityData = { actor: actor?.id ?? null, token: token?.id ?? null, item: item?.id ?? null, tokens };
     roll.criticalCard = crit || (typeof roll.wasCritical === "function" ? roll.wasCritical() : false);
     const content = await Compat.renderTemplate(roll.rollCard, roll);
-    const data = { content, speaker: ChatMessage.getSpeaker({ actor }) };
-    if (secret) data.whisper = game.users.filter((u) => u.isGM || actor?.testUserPermission?.(u, "OWNER")).map((u) => u.id);
-    return ChatMessage.create(data);
+    return this.say(actor, { content, speaker: ChatMessage.getSpeaker({ actor }) }, { secret });
   },
 
   /**
@@ -318,9 +365,7 @@ export const CPR = {
   async showPlain(actor, { title, base = 0, faces = [], total = 0, secret = false } = {}) {
     const dice = faces.map((f, i) => `<span class="ncm-die">${i ? (faces[0] === 1 ? "−" : "+") : ""}${f}</span>`).join(" ");
     const content = `<div class="neon-combat ncm-plain-roll"><b>${esc(title)}</b><p>${base} + 1d10 ${dice} = <b>${total}</b></p></div>`;
-    const data = { content, speaker: ChatMessage.getSpeaker({ actor }), flags: { [MODULE_ID]: { plainRoll: true } } };
-    if (secret) data.whisper = game.users.filter((u) => u.isGM || actor?.testUserPermission?.(u, "OWNER")).map((u) => u.id);
-    return ChatMessage.create(data);
+    return this.say(actor, { content, speaker: ChatMessage.getSpeaker({ actor }), flags: { [MODULE_ID]: { plainRoll: true } } }, { secret });
   },
 
   /**

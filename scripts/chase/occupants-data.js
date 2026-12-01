@@ -139,6 +139,28 @@ export function label({ name = null, ride = "", seat = "" } = {}) {
   return [ride, seat].filter(Boolean).join(" · ");
 }
 
+/**
+ * Is someone aboard a stranger to a user: they'd get a silhouette for them, or no row at all? Never
+ * to the GM or to their own players.
+ * @param {object} o - gm, hidden, knows, concealed, mode: as rowView; owner: the user owns that occupant
+ */
+export function concealedFrom({ gm = false, owner = false, hidden = false, knows = false, concealed = null, mode = "shown" } = {}) {
+  if (gm || owner) return false;
+  return rowView({ gm, hidden, knows, concealed, mode }) !== "full";
+}
+
+/**
+ * A card's HTML with someone's name taken out of what's read (the text between its tags), their
+ * vehicle and seat in its place. Whole words only; markup is left as it is.
+ */
+export function unnamed(content, name, alias) {
+  const n = String(name ?? "").trim();
+  if (!content || !n) return content;
+  const forms = [...new Set([n, htmlEsc(n)])].map(reEsc).join("|");
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${forms})(?![\\p{L}\\p{N}])`, "gu");
+  return String(content).replace(/(<[^>]*>)|([^<]+)/g, (m, tag, text) => (tag ? tag : text.replace(re, () => htmlEsc(alias))));
+}
+
 /* ---------------------------------------- */
 /*  The target                              */
 /* ---------------------------------------- */
