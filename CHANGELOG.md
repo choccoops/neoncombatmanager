@@ -1,5 +1,48 @@
 # Changelog
 
+## 1.76.0
+
+Fitted gear does what its entry says. An audit of the Item Compendium's attachments, upgrades, cyberware and
+enhancements found 232 that were left to the table; this release, with Neon Hub 1.35.0 and Neon At Home 1.19.0,
+automates most of them. Everything here is new and untested at a live table: expect rough edges, and tell us.
+
+- **Attachments feed the weapon's rules.** What is fitted to a weapon (also inside a Variable Scope Mount or Magrail
+  Kit) now adds to the rules read from the weapon's own card: attack and Autofire modifiers, Aimed Shot dice,
+  Critical Injury bonus damage, extra ablation, reload changes, reminders on the right card. Bleedout, Headtoll,
+  Zenith, Foregrip, Auto-Compensator, Haemocide, Firecracker, K.O., Match Trigger, Supercharger and some thirty more.
+- **Switches on the weapon's HUD entry.** Bipod deployed, Cocking Lever, Heavy Barrel, Airburst, Airstrike, Recoil
+  Padding, Pax, Folded, Held Action for the Kanetsugu and Saika scopes, Burst for Burst Mod Internals, and the Combat
+  Software charges. One-shot switches clear after the roll.
+- **Scopes and sights add their +1 by distance.** Short Scope and Glow Sights to 12 m, Long Scope 13 to 50 m, Sniping
+  Scope and TeleOptics from 51 m; two of the same band don't add. Sawn Off, Chainsaw Grip and Steadied Scope use the
+  same bands.
+- **In hand:** Race Build, Reflex Sight and Low Latency give their Initiative while the weapon is held. Gambiteer and
+  Panorama change the Smart retry. Angled Foregrip and Rubber Grip take back part of a penalty. Clutch Padding and
+  Isometric Stabilizer count toward a weapon's BODY requirement.
+- **Underbarrels and popup guns are weapons**: they get a DV, their rules and their area like any other.
+- **Variants:** Weapon Tuning, Bladesmith, Burst Mod Internals, Modified Plating, Nanoweave Rebuild and the tires
+  follow the option Neon Hub asks for when they're fitted.
+- **Defences:** Critical Injury immunity (Advanced Neural Link, RacerBracer, Reinforced Cyberlimb, Titanium Bones,
+  Countershell, Crumple Shell); ProxiShield, Peripheral Inverse and Ablative Grid against hits from within 6 m;
+  ThreatEvac; Scar Coalescer; the first-loss-each-Round rules of Armored Hide, Tower Style, Nanoweave and Reactive
+  Armor Panels; Anti-Blast Layer; Blast Resistance Kit; Dragon Skin; Mag Boots; Sealed Environment; Climate Control.
+  The close-range cuts need the attacker, so they only apply to damage applied from a damage card or an area.
+- **Actions on the HUD:** Dazzle (Flashbulb, Sparkle-ize, Laser Pointer) against Anti-Dazzle and OptiShield; Second
+  Heart and Cardiac Surge on a failed Death Save; Shock Tip; Gang Jazzler; Synaptic Accelerator's reroll; Detox Cycle;
+  Kairos 6-M; Scarab, Trauma Response Nanomatrix and Fleshweave's repair on skin armor; Rocket Boosters, Breaching
+  Shoulder Armor, thrown shields, Deployable Armor, Assault Style; Porcupine Hands.
+- **Timed chrome:** Adrenaline Convertor, Reflex Tuner and Revulsor run for their Rounds and then rest; Adreno-Trigger,
+  Axolotl, Newton Module and Quantum Tuner change the times. Chameleon Coating drops when its wearer moves 2 m.
+- **Uses are counted**: once a fight, once a day (24 hours of world time) and cooldowns. `api.uses.reset(actor)` clears
+  them.
+- **Chases:** tires, thrusters, Stunt Frame, a trailer in tow and the AV-4 Engine Upgrade change the driver's rolls;
+  Hardwired Locks, Crash Control System, KRASH Barrier and Hardened Circuitry do their part.
+- **Quickhacks:** RAM Manager, RAM Reallocator, Feen-X, RAM Recoup, Bioconductor, COX-2 and the Integrated Netstation.
+- **Fixes on the way:** SP shown by the module counts armor upgrades and skin armor; the armor penalty is read per
+  STAT; "LL/IR/UV" on a card gives all three senses and a cloak's card no longer gives its wearer Infrared and UV;
+  Brimstone Coating can't be set On Fire; Level Damper can't be deafened; a Cyber-Mask is breathing gear; a Universal
+  Booster adds 5 to Speedheal.
+
 ## 1.75.0
 
 - **Active Effects that outlive their cause are found and cleared.** A Critical Injury puts a
