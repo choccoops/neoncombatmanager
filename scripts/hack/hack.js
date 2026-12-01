@@ -11,6 +11,7 @@ import { Registry } from "../conditions/registry.js";
 import { L, esc, slug } from "../util.js";
 import { squaresBetween } from "../arsenal/timing.js";
 import { isVehicle, VAS } from "../cover/data.js";
+import { hasNewDash, jackInBlock, LINK_DRIVE } from "../chase/newdash.js";
 import * as Rules from "./rules.js";
 import { arrival } from "./fx-plan.js";
 import { HackFx } from "./fx.js";
@@ -434,6 +435,8 @@ export const Hack = {
     const locked = Number(st.lockouts[tt.id]) || 0;
     if (locked > now.time) return this._fail("LockedOut", { target: esc(tt.name), minutes: Math.ceil((locked - now.time) / 60) });
     const names = { name: esc(actor.name), target: esc(tt.name) };
+    // A vehicle's NewDash: none, and there's nothing to jack in to; a driver on the Personal Link is in the way.
+    if (isVehicle(victim) && (await this._dashRefuses(actor, tt, names))) return null;
 
     // The basic firewall: Interface 1-2 has to beat DV6 first; failing doesn't alert them.
     const fw = Rules.firewallDv(rig.rank);
@@ -493,6 +496,36 @@ export const Hack = {
     return { ...out, walls };
   },
 
+  /** Is the Netrunner plugged into a vehicle itself? Aboard it, they can be (nothing else says who's plugged in where). */
+  plugged(actor, vehicle) {
+    return !!actor && this.occupants(vehicle).includes(actor);
+  },
+
+  /** How a vehicle's NewDash meets this Netrunner's Jack In: { why: "noDash" | "driver" | null, driver }. */
+  dashBlock(actor, vehicle) {
+    const driver = this.driver(vehicle);
+    const linked = !!driver && Conditions.has(LINK_DRIVE, driver);
+    const driverLink = linked ? this.links(actor).find((l) => l.token.actor === driver)?.link ?? null : null;
+    return { why: jackInBlock({ dash: hasNewDash(vehicle), linked, plugged: this.plugged(actor, vehicle), driverLink }), driver };
+  },
+
+  /** The card for a Jack In a NewDash (or the lack of one) turns away, with no roll. True when it did. */
+  async _dashRefuses(actor, tt, names) {
+    const { why, driver } = this.dashBlock(actor, tt.actor);
+    if (!why) return false;
+    if (why === "noDash") await this._noDash(actor, names);
+    else {
+      const who = { ...names, driver: esc(driver?.name ?? "") };
+      await this.card(actor, { title: L(`${LANG}.Hack.Card.ViaDriver`, who), lines: [L(`${LANG}.Hack.Card.ViaDriverText`, who), L(`${LANG}.Hack.Card.ViaDriverPlug`, who)], tone: "pink", secret: true });
+    }
+    return true;
+  },
+
+  /** No NewDash: no architecture to be in, so nothing runs on it. */
+  _noDash(actor, names) {
+    return this.card(actor, { title: L(`${LANG}.Hack.Card.NoDash`, names), lines: [L(`${LANG}.Hack.Card.NoDashText`, names)], tone: "pink", secret: true });
+  },
+
   /** The link to act on: the one named, the only one, or the one whose token is targeted. */
   _link(actor, targetId = null) {
     const links = this.links(actor);
@@ -526,6 +559,7 @@ export const Hack = {
     if (!(l.link.walls > 0)) return this._fail("NoWalls", names);
     const me = this._token(actor, token);
     const vehicle = !!l.link.vehicle;
+    if (vehicle && !hasNewDash(l.token.actor)) return (await this._noDash(actor, names), null);
     const ice = vehicle ? Rules.vehicleIce(l.token.actor.items) : null;
     const dv = Rules.breachDv(l.link.total ?? l.link.walls) + (ice?.breachDv ?? 0);
     const mods = [...(vehicle ? Rules.driveLink(rig.hardware) : []), ...Rules.suiteMods(Rules.suiteOf(actor.items), { step: "breach", target: this._targetKind(l.token.actor) })];
@@ -606,6 +640,7 @@ export const Hack = {
     // Vehicle quickhacks run on vehicles, the rest on Neuroports.
     const vehicle = !!l.link.vehicle;
     if (q.vehicle !== vehicle) return this._fail(vehicle ? "NeedsVehicleHack" : "NeedsVehicle", names);
+    if (vehicle && !hasNewDash(l.token.actor)) return (await this._noDash(actor, names), null);
 
     const me = this._token(actor, token);
     const victim = l.token.actor;

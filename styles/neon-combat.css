@@ -1491,3 +1491,85 @@ li.effect .effect-item .ncm-effect-note { margin-top: 2px; font-size: 0.85em; li
 .ncm-fxc-none { padding: 6px; opacity: 0.7; }
 .effects-list .ncm-effect-delete { cursor: pointer; margin-left: 4px; }
 .effects-list .ncm-effect-check { cursor: pointer; margin-left: 12px; }
+
+/* ---------- The NewDash gauge: a ride's diagnostics, for whoever's linked to it ----------
+   One small box against the right edge of the play area, under the Alert countdown (JS sets
+   --ncm-dg-right / --ncm-dg-top from where the sidebar ends). The box is all there is: nothing
+   wider sits over the map, so only what's drawn takes clicks. */
+#ncm-dash-gauge {
+  --dg: var(--ncm-cyan); --dg-glow: rgba(5, 217, 232, 0.28);
+  position: fixed; top: var(--ncm-dg-top, 250px); right: var(--ncm-dg-right, calc(var(--sidebar-width, 300px) + 28px)); z-index: 60;
+  width: min(216px, calc(100vw - 16px)); max-height: calc(100vh - 16px); display: flex; flex-direction: column;
+  pointer-events: auto; font-family: "Signika", sans-serif; color: var(--ncm-text);
+  background: linear-gradient(160deg, rgba(6, 20, 25, 0.94), rgba(7, 7, 11, 0.94) 60%);
+  border: 1px solid var(--ncm-line-2); border-left: 2px solid var(--dg);
+  box-shadow: 0 0 16px var(--dg-glow), 0 6px 16px rgba(0, 0, 0, 0.6);
+  clip-path: var(--ncm-notch);
+}
+#ncm-dash-gauge.is-worn { --dg: var(--ncm-yellow); --dg-glow: rgba(243, 230, 0, 0.2); }
+#ncm-dash-gauge.is-damaged { --dg: var(--ncm-orange); --dg-glow: rgba(255, 138, 31, 0.26); }
+#ncm-dash-gauge.is-critical, #ncm-dash-gauge.is-alarm { --dg: var(--ncm-pink); --dg-glow: rgba(255, 42, 109, 0.34); }
+#ncm-dash-gauge.is-destroyed { --dg: var(--ncm-dim); --dg-glow: rgba(0, 0, 0, 0); }
+#ncm-dash-gauge button { width: auto; margin: 0; line-height: 1.2; background: transparent; border: 0; box-shadow: none; color: inherit; cursor: pointer; }
+#ncm-dash-gauge .ncm-dg-head { display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 8px; min-width: 0; }
+#ncm-dash-gauge .ncm-dg-title { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0; text-align: left; }
+#ncm-dash-gauge .ncm-dg-title > i { flex: none; font-size: 15px; color: var(--dg); text-shadow: 0 0 8px var(--dg-glow); }
+#ncm-dash-gauge .ncm-dg-name { display: grid; min-width: 0; }
+#ncm-dash-gauge .ncm-dg-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8px; line-height: 1.3; }
+#ncm-dash-gauge .ncm-dg-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--ncm-display); font-weight: 400; font-size: 13px; line-height: 1.25; letter-spacing: 0.06em; color: #fff; }
+#ncm-dash-gauge .ncm-dg-title:hover .ncm-dg-name b, #ncm-dash-gauge .ncm-dg-title:focus-visible .ncm-dg-name b { color: var(--ncm-yellow); }
+#ncm-dash-gauge .ncm-dg-flag { flex: none; display: grid; place-items: center; width: 20px; height: 20px; font-size: 11px; border: 1px solid currentColor; }
+#ncm-dash-gauge .ncm-dg-flag.is-link { color: var(--ncm-violet); }
+#ncm-dash-gauge .ncm-dg-flag.is-alarm { color: var(--ncm-pink); animation: ncm-dg-alarm 1s steps(2) infinite; }
+#ncm-dash-gauge .ncm-dg-collapse { flex: none; padding: 4px 6px; font-size: 10px; color: var(--ncm-dim); }
+#ncm-dash-gauge .ncm-dg-collapse:hover { color: #fff; }
+#ncm-dash-gauge .ncm-dg-body { display: grid; gap: 4px; padding: 2px 10px 10px 8px; min-height: 0; overflow-y: auto; }
+#ncm-dash-gauge .ncm-dg-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+#ncm-dash-gauge .ncm-dg-label { font-family: var(--ncm-display); font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ncm-dim); }
+#ncm-dash-gauge .ncm-dg-num { font-family: var(--ncm-display); font-size: 11px; letter-spacing: 0.06em; color: var(--ncm-dim); font-variant-numeric: tabular-nums; }
+#ncm-dash-gauge .ncm-dg-num b { font-weight: 400; font-size: 15px; color: #fff; }
+#ncm-dash-gauge .ncm-dg-num.is-ablated b { color: var(--ncm-orange); }
+#ncm-dash-gauge .ncm-dg-tag { font-family: var(--ncm-display); font-size: 9px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ncm-cyan); }
+#ncm-dash-gauge .ncm-dg-tag.band-worn { color: var(--ncm-yellow); }
+#ncm-dash-gauge .ncm-dg-tag.band-damaged { color: var(--ncm-orange); }
+#ncm-dash-gauge .ncm-dg-tag.band-critical { color: var(--ncm-pink); }
+#ncm-dash-gauge .ncm-dg-tag.band-destroyed { padding: 0 5px; color: #07070b; background: var(--ncm-pink); }
+/* The SDP bar: translucent fill with a bright leading edge, as the carousel's HP bars are. */
+#ncm-dash-gauge .ncm-dg-bar, #ncm-dash-gauge .ncm-dg-strip { --edge: var(--ncm-cyan); --from: rgba(5, 217, 232, 0.12); --to: rgba(5, 217, 232, 0.45); position: relative; overflow: hidden; background: rgba(216, 219, 236, 0.08); }
+#ncm-dash-gauge .ncm-dg-bar { height: 18px; border: 1px solid var(--ncm-line-2); }
+#ncm-dash-gauge .band-worn { --edge: var(--ncm-yellow); --from: rgba(243, 230, 0, 0.1); --to: rgba(243, 230, 0, 0.4); }
+#ncm-dash-gauge .band-damaged { --edge: var(--ncm-orange); --from: rgba(255, 138, 31, 0.12); --to: rgba(255, 138, 31, 0.45); }
+#ncm-dash-gauge .band-critical { --edge: var(--ncm-pink); --from: rgba(255, 42, 109, 0.15); --to: rgba(255, 42, 109, 0.5); }
+#ncm-dash-gauge .ncm-dg-fill { position: absolute; inset: 0 auto 0 0; width: var(--pct, 100%); background: linear-gradient(90deg, var(--from), var(--to)); border-right: 2px solid var(--edge); box-shadow: 2px 0 8px var(--edge); transition: width 400ms ease-out; }
+#ncm-dash-gauge .band-critical .ncm-dg-fill { animation: ncm-dg-alarm 1s steps(2) infinite; }
+#ncm-dash-gauge .band-destroyed .ncm-dg-fill { display: none; }
+#ncm-dash-gauge .ncm-dg-bar.band-destroyed { border-color: var(--ncm-pink); background: repeating-linear-gradient(135deg, rgba(255, 42, 109, 0.22) 0 6px, transparent 6px 12px); }
+#ncm-dash-gauge .ncm-dg-bartext { position: relative; display: block; text-align: center; font-family: var(--ncm-display); font-size: 11px; line-height: 16px; letter-spacing: 0.1em; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; font-variant-numeric: tabular-nums; }
+#ncm-dash-gauge .ncm-dg-pips { display: flex; flex-wrap: wrap; gap: 2px; }
+#ncm-dash-gauge .ncm-dg-pips i { flex: 1 1 6px; max-width: 12px; height: 5px; background: transparent; border: 1px solid var(--ncm-line-2); }
+#ncm-dash-gauge .ncm-dg-pips i.is-on { background: var(--ncm-cyan); border-color: var(--ncm-cyan); box-shadow: 0 0 4px rgba(5, 217, 232, 0.6); }
+#ncm-dash-gauge .ncm-dg-chase { font-size: 11px; color: var(--ncm-yellow); }
+#ncm-dash-gauge .ncm-dg-chase.is-out { color: var(--ncm-orange); }
+#ncm-dash-gauge .ncm-dg-kit { display: grid; gap: 1px; margin-top: 2px; padding-top: 4px; border-top: 1px dashed var(--ncm-line-2); font-size: 11px; }
+#ncm-dash-gauge .ncm-dg-kit li { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+#ncm-dash-gauge .ncm-dg-kit li i { flex: none; width: 13px; text-align: center; font-size: 9px; color: var(--ncm-dim); }
+#ncm-dash-gauge .ncm-dg-kit li span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ncm-dash-gauge .ncm-dg-kit li b { flex: none; font-family: var(--ncm-display); font-weight: 400; letter-spacing: 0.04em; color: #fff; font-variant-numeric: tabular-nums; }
+#ncm-dash-gauge .ncm-dg-kit li.is-low b { color: var(--ncm-orange); }
+#ncm-dash-gauge .ncm-dg-kit li.is-empty { color: var(--ncm-dim); }
+#ncm-dash-gauge .ncm-dg-kit li.is-empty b { color: var(--ncm-pink); }
+#ncm-dash-gauge .ncm-dg-intrusion { display: flex; align-items: center; gap: 8px; margin-top: 2px; padding: 4px 8px; color: #fff; background: rgba(255, 42, 109, 0.16); border: 1px solid var(--ncm-pink); }
+#ncm-dash-gauge .ncm-dg-intrusion > i { flex: none; color: var(--ncm-pink); animation: ncm-dg-alarm 1s steps(2) infinite; }
+#ncm-dash-gauge .ncm-dg-intrusion span { display: grid; min-width: 0; }
+#ncm-dash-gauge .ncm-dg-intrusion b { font-family: var(--ncm-display); font-weight: 400; font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ncm-pink); }
+#ncm-dash-gauge .ncm-dg-intrusion em { font-style: normal; font-size: 11px; overflow-wrap: anywhere; }
+/* Folded: the title, and one line with the SDP behind it. */
+#ncm-dash-gauge.is-collapsed .ncm-dg-name small { display: none; }
+#ncm-dash-gauge .ncm-dg-strip { height: 14px; border-top: 1px solid var(--ncm-line); }
+#ncm-dash-gauge .ncm-dg-striptext { position: relative; display: block; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--ncm-display); font-size: 9px; line-height: 13px; letter-spacing: 0.1em; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; font-variant-numeric: tabular-nums; }
+#ncm-dash-gauge .ncm-dg-strip.band-destroyed .ncm-dg-striptext { color: var(--ncm-pink); }
+@keyframes ncm-dg-alarm { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) {
+  #ncm-dash-gauge .ncm-dg-flag.is-alarm, #ncm-dash-gauge .ncm-dg-intrusion > i, #ncm-dash-gauge .band-critical .ncm-dg-fill { animation: none; }
+  #ncm-dash-gauge .ncm-dg-fill { transition: none; }
+}

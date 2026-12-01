@@ -4,9 +4,11 @@ import { Cards } from "../combat/cards.js";
 import { Hack } from "../hack/hack.js";
 import { Conditions } from "../conditions/engine.js";
 import { isVehicle, VAS } from "../cover/data.js";
-import { L, esc } from "../util.js";
+import { Compat } from "../compat.js";
+import { L, esc, debounce } from "../util.js";
 import * as Rules from "./rules.js";
 import { Chase, NOS_FLAG } from "./chase.js";
+import { hasNewDash, hasNeuroport, linkBlock, rounds, LINK_DRIVE, NO_DASH } from "./newdash.js";
 
 const ICON = "icons/svg/wing.svg";
 /** Vehicle actor flag (under the module scope): its Security Upgrade's locks are sealed. */
@@ -40,8 +42,80 @@ export const SPIKE = { dv: 17, damage: "4d6" };
  * The wheel fires the NOS, rams, drops spike strips and works the locks; a seat with a gun on it
  * fires it; a suit's pilot fires the weapons built into its cyberware. (In a chase the chase's own
  * Positioning, Maneuvers, help, seats and leaps are added by scripts/chase/chase.js.)
+ *
+ * The NewDash (scripts/chase/newdash.js): the driver with a Neuroport drives by Personal Link (a
+ * condition on them, gone when they leave the wheel), the dash reads out what's counted here, and
+ * a vehicle without one costs its driver -2 to Drive Land Vehicle (a condition, kept by the GM's
+ * client as people take and leave the wheel).
  */
 export const Rides = {
+  init() {
+    const sync = debounce((prune) => this.sync({ prune }).catch((err) => console.error(`${MODULE_ID} | NewDash`, err)), 150);
+    // Someone takes or leaves a seat, or a vehicle leaves the scene.
+    Hooks.on("updateActor", (actor, changed) => {
+      if (changed?.flags?.[VAS] || changed?.flags?.[MODULE_ID]?.newDash !== undefined) sync(true);
+    });
+    Hooks.on("deleteToken", (doc) => {
+      if (this._isRide(doc?.actor)) sync(true);
+    });
+    // A scene opens: whoever's at a wheel here gets what's theirs (nothing is taken off for a vehicle that's elsewhere).
+    Hooks.on("canvasReady", () => sync(false));
+  },
+
+  _isRide(vehicle) {
+    return !!vehicle && (isVehicle(vehicle) || Array.isArray(vehicle.flags?.[VAS]?.positions));
+  },
+
+  /** Does a vehicle have a NewDash? (Every one does, unless a flag or its entry's text says "No NewDash".) */
+  hasNewDash(vehicle) {
+    return hasNewDash(vehicle?.actor ?? vehicle);
+  },
+
+  /** Can this character drive by Personal Link: a Neuroport (or a Neural Link) installed? */
+  hasNeuroport(actor) {
+    return hasNeuroport(actor?.items ?? []);
+  },
+
+  /** Is this character driving through their Personal Link (hands free)? */
+  linked(actor) {
+    return !!actor && Conditions.has(LINK_DRIVE, actor);
+  },
+
+  /**
+   * The GM's client keeps the drivers' conditions in step with the seats on this scene: driving by
+   * Personal Link ends away from the wheel of a NewDash (or without the Neuroport), and a vehicle
+   * with no NewDash marks whoever drives it.
+   * @param {object} [o] - prune: false only adds (a scene that's just opened)
+   */
+  async sync({ prune = true } = {}) {
+    if (!Compat.isActiveGM) return null;
+    const drivers = new Map();
+    for (const token of globalThis.canvas?.tokens?.placeables ?? []) {
+      const vehicle = token?.actor;
+      const driver = this._isRide(vehicle) ? Hack.driver(vehicle) : null;
+      if (!driver) continue;
+      const d = drivers.get(driver) ?? { dash: false, bare: false };
+      if (hasNewDash(vehicle)) d.dash = true;
+      else d.bare = true;
+      drivers.set(driver, d);
+    }
+    const changed = [];
+    for (const actor of new Set([...drivers.keys(), ...(prune ? Conditions._actorsInPlay() : [])])) {
+      const d = drivers.get(actor);
+      if (prune && Conditions.has(LINK_DRIVE, actor) && !(d?.dash && hasNeuroport(actor.items ?? []))) {
+        await Conditions.remove(LINK_DRIVE, actor);
+        changed.push(actor);
+      }
+      const bare = !!d?.bare;
+      if (Conditions.has(NO_DASH, actor) !== bare && (bare || prune)) {
+        await Conditions.toggle(NO_DASH, actor, { active: bare });
+        changed.push(actor);
+      }
+    }
+    if (changed.length) Hooks.callAll(`${MODULE_ID}.refreshUI`);
+    return changed;
+  },
+
   /** The vehicles on the scene someone is aboard: [{ token, vehicle, seat, driving }]. */
   aboard(actor) {
     if (!actor) return [];
@@ -104,6 +178,7 @@ export const Rides = {
     for (const ride of this.aboard(actor)) {
       const chasing = this._inChase(ride.token);
       const id = ride.token.id;
+      const dash = hasNewDash(ride.vehicle);
       // The chase lists a seat's mounted guns itself.
       for (const gun of this.guns(ride, actor).filter((g) => !(chasing && g.type === "weapon"))) {
         const modes = gun.system?.fireModes ?? {};
@@ -133,8 +208,15 @@ export const Rides = {
         if (wheel.hitch) buttons.push({ key: `ride:tow:${id}`, label: L(`${LANG}.Ride.Hud.Tow`), icon: "fa-solid fa-trailer", on: !!vf.towing });
         if (wheel.av4) buttons.push({ key: `ride:fly:${id}`, label: L(`${LANG}.Ride.Hud.Fly`), icon: "fa-solid fa-plane-up", on: !!vf.flying });
         if (wheel.camo) buttons.push({ key: `ride:cloak:${id}`, label: L(`${LANG}.Ride.Hud.Cloak`), icon: "fa-solid fa-user-secret", on: Conditions.has("chromeCloak", ride.vehicle) });
+        // A NewDash and a Neuroport: drive through the Personal Link, hands free.
+        if (dash && hasNeuroport(actor.items ?? [])) buttons.push({ key: `ride:link:${id}`, label: L(`${LANG}.Ride.Hud.Link`), icon: "fa-solid fa-brain", on: this.linked(actor) });
         if (kit.security) buttons.push({ key: `ride:lock:${id}`, label: L(`${LANG}.Ride.Hud.${ride.vehicle.flags?.[MODULE_ID]?.[LOCK_FLAG] ? "Unlock" : "Lock"}`), icon: ride.vehicle.flags?.[MODULE_ID]?.[LOCK_FLAG] ? "fa-solid fa-lock-open" : "fa-solid fa-lock" });
         if (buttons.length) out.push({ key: "ride:wheel", label: L(`${LANG}.Ride.Hud.Wheel`), sub: ride.token.name, icon: "fa-solid fa-car-side", buttons });
+      }
+      // The NewDash, for the driver and anyone aboard whose Neuroport is linked to it: what it reads out.
+      if (dash && (ride.driving || hasNeuroport(actor.items ?? []))) {
+        const d = this.dash(ride.token);
+        out.push({ key: `ride:dash:${id}`, run: `ride:dash:${id}`, label: L(`${LANG}.Ride.Hud.Dash`), sub: L(`${LANG}.Ride.Hud.DashSub`, { sdp: d.sdp.value, max: d.sdp.max, sp: d.sp, move: d.move }), icon: "fa-solid fa-gauge-high", alert: d.intruders.length > 0 });
       }
       out.push({ key: `ride:sheet:${id}`, run: `ride:sheet:${id}`, label: L(`${LANG}.Ride.Hud.Sheet`, { vehicle: ride.token.name }), sub: ride.seat.name ?? "", icon: "fa-solid fa-id-card" });
     }
@@ -267,6 +349,96 @@ export const Rides = {
     return on;
   },
 
+  /**
+   * Drive by Personal Link, or take the wheel in hand again: for a driver with a Neuroport, in a
+   * vehicle with a NewDash. While it's on their hands are free, and a Netrunner who isn't plugged
+   * into the vehicle has to go through their Neuroport (scripts/hack/hack.js).
+   */
+  async link(actor, id) {
+    const ride = this._ride(actor, id, { driver: true });
+    if (!ride) return null;
+    const on = !this.linked(actor);
+    const block = on ? linkBlock({ dash: hasNewDash(ride.vehicle), port: hasNeuroport(actor.items ?? []) }) : null;
+    if (block) return this._fail(block === "noDash" ? "NoDash" : "NoPort", { name: ride.token.name, who: actor.name });
+    await Conditions.toggle(LINK_DRIVE, actor, { active: on });
+    await this.card(actor, { title: L(`${LANG}.Ride.Card.Link.${on ? "On" : "Off"}`, { name: esc(ride.token.name), who: esc(actor.name) }), lines: [on ? L(`${LANG}.Ride.Card.Link.Text`) : null], img: ride.token.document?.texture?.src ?? ICON });
+    Hooks.callAll(`${MODULE_ID}.refreshUI`);
+    return on;
+  },
+
+  /** Is this ride a powered suit (ACPA): MMuton's sheet doubling as one, with its chrome built in, and not a Neon Hub 2070 vehicle? */
+  isSuit(vehicle) {
+    return !!vehicle && !vehicle.flags?.["cpr-neon-hub"]?.vehicle2070 && [...(vehicle.items ?? [])].some((i) => i.type === "cyberware" && (i.system?.isInstalled || i.flags?.[VAS]?.installed));
+  },
+
+  /**
+   * What a vehicle's NewDash reads out, from what's counted: its SDP and SP (as it stands, and
+   * whole), its MOVE (and how it positions in a chase), the rounds in each onboard weapon (and in
+   * the weapons built into a suit), NOS tanks and spike strips left, the Netrunners in its systems
+   * that those aboard know of, who drives it and whether they're on the Personal Link. Nothing the
+   * module doesn't track (fuel, pressures) is made up. null without a NewDash.
+   */
+  dash(token) {
+    const vehicle = token?.actor;
+    if (!vehicle || !hasNewDash(vehicle)) return null;
+    const hp = vehicle.system?.derivedStats?.hp ?? {};
+    const kit = driverKit(this._names(vehicle));
+    const t = this.tanks(vehicle);
+    const p = this._inChase(token) ? Chase.info(token.id).positioning : null;
+    const driver = Hack.driver(vehicle);
+    const suit = this.isSuit(vehicle);
+    const items = [...(vehicle.items ?? [])];
+    return {
+      sdp: { value: Number(hp.value) || 0, max: Number(hp.max) || 0 },
+      sp: CPR.armor(vehicle).body,
+      spMax: CPR.armorFull(vehicle).body,
+      move: CPR.stat(vehicle, "move"),
+      chase: p ? { speed: p.speed ?? null, dv: p.dv ?? null } : null,
+      weapons: items.filter((i) => i.type === "weapon").map((w) => ({ name: w.name, rounds: rounds(w) })),
+      built: suit ? items.filter((i) => i.type === "cyberware" && i.system?.isWeapon && (i.system?.isInstalled || i.flags?.[VAS]?.installed)).map((w) => ({ name: w.name, rounds: rounds(w) })) : [],
+      nos: t.tanks ? { left: t.left, tanks: t.tanks } : null,
+      strips: kit.strips ? { left: stripsLeft(kit.strips, vehicle.flags?.[MODULE_ID]?.[STRIP_FLAG]?.used), total: kit.strips } : null,
+      intruders: Hack.intruders(token).map((x) => x.runner.name),
+      driver: driver?.name ?? null,
+      linked: this.linked(driver),
+      suit
+    };
+  },
+
+  /**
+   * The dash, read out as a card for whoever asked (and the GM): it changes nothing.
+   * @param {object} [o] - gm: the GM reads any ride's, aboard or not (the card is the GM's alone)
+   */
+  async showDash(actor, id, { gm = false } = {}) {
+    const asGM = gm && !!game.user?.isGM;
+    let ride = null;
+    if (asGM) {
+      const token = Chase.token(id);
+      if (!this._isRide(token?.actor)) return null;
+      ride = { token, vehicle: token.actor, driving: true };
+    } else ride = this._ride(actor, id);
+    if (!ride) return null;
+    const d = this.dash(ride.token);
+    if (!d) return this._fail("NoDash", { name: ride.token.name });
+    if (!asGM && !ride.driving && !hasNeuroport(actor.items ?? [])) return this._fail("NotLinked", { name: ride.token.name });
+    const K = `${LANG}.Ride.Card.Dash`;
+    const driver = Hack.driver(ride.vehicle);
+    const lines = [
+      L(`${K}.Body`, { sdp: d.sdp.value, max: d.sdp.max, sp: d.sp }),
+      `${L(`${K}.Move`, { move: d.move })}${d.chase ? ` ${d.chase.speed === null ? L(`${K}.ChaseOut`) : L(`${K}.Chase`, { speed: d.chase.speed, dv: d.chase.dv })}` : ""}`,
+      ...d.weapons.map((w) => (w.rounds ? L(`${K}.Rounds`, { weapon: esc(w.name), value: w.rounds.value, max: w.rounds.max }) : L(`${K}.NoRounds`, { weapon: esc(w.name) }))),
+      d.nos ? L(`${K}.Nos`, d.nos) : null,
+      d.strips ? L(`${K}.Strips`, d.strips) : null,
+      d.intruders.length ? L(`${K}.Intruders`, { names: esc(d.intruders.join(", ")) }) : L(`${K}.NoIntruders`),
+      this.linked(driver) ? L(`${K}.Linked`, { who: esc(driver.name) }) : null
+    ];
+    await Cards.post({
+      actor: asGM ? ride.vehicle : actor, kicker: L(`${LANG}.Ride.Hud.Dash`), title: esc(ride.token.name), img: ride.token.document?.texture?.src ?? ICON, tone: d.intruders.length ? "red" : "cyan",
+      body: lines.filter(Boolean).map((l) => `<p>${l}</p>`).join(""), whisper: asGM ? Cards.gms() : Cards.owners(actor), flags: { ride: true }
+    });
+    return d;
+  },
+
   /** An Optical Camo Chassis: the driver cloaks the vehicle, or drops it. */
   async cloak(actor, id) {
     const ride = this._ride(actor, id, { driver: true });
@@ -310,6 +482,10 @@ export const Rides = {
         return this.flag(actor, id, "flying");
       case "cloak":
         return this.cloak(actor, id);
+      case "link":
+        return this.link(actor, id);
+      case "dash":
+        return this.showDash(actor, id);
       case "sheet":
         return this.aboard(actor).find((r) => r.token.id === id)?.vehicle?.sheet?.render?.(true) ?? null;
       default:
