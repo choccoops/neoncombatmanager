@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.75.0
+
+- **Active Effects that outlive their cause are found and cleared.** A Critical Injury puts a
+  marker effect on the character; if the injury came off the sheet while no GM's client was there
+  to tidy up, the marker stayed, and Cyberpunk RED's Effects tab offers no delete button for it
+  (it only shows one on effects whose source is the character itself).
+  - **When the world loads**, the GM's client removes every effect left behind: an injury's marker
+    whose injury is gone, an effect that came along with a condition since removed, and an effect
+    whose source no longer exists. It says how many went.
+  - **Check effects**, a new GM button at the foot of the sheet's Effects tab, lists every effect
+    on the character with its state (applies, switched off, left behind and why, run out, or from
+    which item), clears the ones that no longer apply in one click, and has a bin on each of the
+    character's own effects.
+  - **A delete button for the GM** on every one of the character's own effects in the Effects tab
+    that the system gives none. An item's effect still goes when the item does.
+  - `api.effects.report(actor)`, `purge(actor)`, `remove(actor, effectId)` and `open(actor)`.
+
 ## 1.74.1
 
 - **Fixed: tokens beside the Initiative carousel couldn't be hovered or clicked.** The carousel is

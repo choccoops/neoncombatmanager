@@ -2648,6 +2648,27 @@
         "NoStrips": "{name} has no spike strips left: reload them when it's stopped."
       }
     },
+    "Effects": {
+      "Title": "{name}: Active Effects",
+      "Hint": "Every effect on this character. One whose cause is gone can be cleared; the bin deletes any of the character's own effects. An item's effect goes when the item does.",
+      "None": "No effects.",
+      "Check": "Check effects",
+      "Delete": "Delete this effect",
+      "Confirm": "Delete {effect} from {name}?",
+      "Purge": "Remove the {n} that no longer apply",
+      "Close": "Done",
+      "Purged": "{name}: removed {list}.",
+      "Swept": "Neon Combat Manager: {n} Active Effects whose cause was gone have been removed.",
+      "Reason": {
+        "ok": "Applies",
+        "off": "Switched off",
+        "injury": "Left behind: its Critical Injury is gone",
+        "also": "Left behind: the condition it came with is gone",
+        "source": "Left behind: its source no longer exists",
+        "time": "Run out",
+        "item": "From {item}"
+      }
+    },
     "ChaseMap": {
       "Made": "{name} is in the Scenes sidebar. The road runs past by itself; set its speed with the Chase Highway: road speed macro.",
       "NoScroll": "The chase scene is made, but the Tile Scroll module isn't active, so the road stands still. Switch Tile Scroll on and reload.",

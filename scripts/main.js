@@ -47,6 +47,7 @@ import { Blood } from "./blood/blood.js";
 import { Awareness } from "./awareness/awareness.js";
 import { Hub } from "./hub/hub.js";
 import { Chase } from "./chase/chase.js";
+import { EffectsCheck } from "./conditions/effects-check.js";
 import { ChaseMap, SPEEDS } from "./maps/chase-map.js";
 import { Roller } from "./roller/roller.js";
 import { EncounterMode } from "./combat/mode.js";
@@ -458,6 +459,17 @@ const api = {
     /** The linked distance between two tokens, or null. */
     distance: (a, b) => Far.distance(a, b)
   },
+  /** A character's Active Effects: what state each is in, and clearing the ones whose cause is gone. */
+  effects: {
+    /** Every effect on an actor (its own and its items'): [{ id, name, source, state: "ok"|"orphan"|"expired"|"item", reason, disabled }]. */
+    report: (actor) => EffectsCheck.report(actor),
+    /** GM: remove the ones that no longer apply (left behind, or run out). Returns their names. */
+    purge: (actor, options) => EffectsCheck.purge(actor, options),
+    /** GM: delete one of the actor's own effects by id. */
+    remove: (actor, effectId) => EffectsCheck.remove(actor, effectId),
+    /** GM: open the Check effects window for an actor. */
+    open: (actor) => EffectsCheck.open(actor)
+  },
   /** Sight range: the naked-eye range and the haze past it. */
   sight: {
     /** Why the haze is or isn't showing for the token you have selected: { on, haze, viewer, range, lightPerception, set, drawn, ... }. */
@@ -606,6 +618,7 @@ Hooks.once("init", () => {
   Senses.init();
   Cloak.init();
   Sight.init();
+  EffectsCheck.init();
   Far.init();
   Levels.init();
   FloorView.init();
@@ -664,6 +677,7 @@ Hooks.once("ready", async () => {
   }
   Comms.ready();
   Sight.ready();
+  EffectsCheck.ready().catch((err) => console.error(`${MODULE_ID} | effects check`, err));
   // Night City Messenger in the 2070s: its spam, and the map's dead ground as its dead zones.
   NcmSpam.apply().catch((err) => console.error(`${MODULE_ID} | spam`, err));
   Mail.ready().catch((err) => console.error(`${MODULE_ID} | mail`, err));
