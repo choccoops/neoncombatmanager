@@ -733,6 +733,10 @@
         "name": "Rattled",
         "hint": "Hit in melee by someone with Dense Marrow: −2 to the next Evasion Check (a tick in the roll), until that attacker's next Turn."
       },
+      "furyRecovering": {
+        "name": "Recovering (Blazing Fury)",
+        "hint": "A Blazing Fury went wide and left them flailing: on their next Turn an Action goes to recovering before they do anything else with one."
+      },
       "shockTipped": {
         "name": "Jolted",
         "hint": "A Shock Tip went off on them: whatever they held is on the ground, and their next Turn has no Move Action."
@@ -1692,6 +1696,7 @@
       "noMove": "{name} moved more than 4 m/yds last Turn: no Move Action this Turn.",
       "reopened": "{condition} reopens (moved {metres} m/yds)",
       "qhCrippleMovement": "Cripple Movement: cyberlegs locked, no Move Action this Turn or next (one cyberleg: MOVE halved instead).",
+      "furyRecovering": "Recovering from a missed Blazing Fury: an Action goes to it this Turn, before any other.",
       "qhPuppet": "Puppet: the Netrunner takes this Turn's Action and Move Action, with this character's STATs and Skills.",
       "qhCyberpsychosis": "Cyberpsychosis (quickhack): attack the nearest person with whatever's in hand. After 3 Rounds, 2d6 Humanity Loss.",
       "extremeCyberpsychosis": "Extreme Cyberpsychosis: the GM has the sheet. Each Round the player may spend 1 LUCK to try to retake the Move Action (Endurance) or the Action (Concentration), at a DV the GM sets."
@@ -3187,7 +3192,26 @@
         "noLink": "Smart weapon without a link",
         "linkGivenUp": "Link bonus given up",
         "maskingInk": "Masking Ink on the target",
-        "fitted": "Weapon Tuning"
+        "fitted": "Weapon Tuning",
+        "twin": "Linked Attack: lowest Skill ({skill} {level})",
+        "twinDamage": "Linked Attack"
+      },
+      "Twin": {
+        "Refuse": {
+          "alone": "{weapon}: no other Twin-Linked gun in hand to link with.",
+          "suppressive": "{weapon}: a Linked Attack is one attack at one target, so not Suppressive Fire. Switch the link off for that.",
+          "mode": "{weapon}: linked guns all fire in the same mode, and {name} has no Autofire.",
+          "mixed": "{weapon}: linked guns are all explosive or none, and {name} isn't the same kind.",
+          "empty": "{weapon}: {name} has {has} of the {rounds} rounds this would spend. Reload it, or switch the link off.",
+          "bigger": "{weapon}: the Linked Attack rolls the biggest gun's damage. Make it with {name}."
+        }
+      },
+      "FuryAsk": {
+        "Title": "{name}: Blazing Fury",
+        "Body": "{weapon}: no Evasion roll to read for this hit. The damage is halved, then multiplied by how much the attack beat the Evasion by.",
+        "Label": "Beat the Evasion by",
+        "Go": "Roll the damage",
+        "No": "Roll it plain"
       },
       "Ricochet": "Ricochet",
       "TableButton": "Roll this weapon's 1d{die}",
@@ -3214,6 +3238,7 @@
         "tunnel": "Data Tunnelling",
         "weakSpot": "Weak Spot",
         "fury": "Blazing Fury",
+        "linked": "Linked Attack",
         "volley": "Full Launch"
       },
       "SwitchNeeds": {
@@ -3315,6 +3340,14 @@
         "critBonus": "This weapon's Critical Injuries deal +{bonus} Bonus Damage (counted if the dice make one).",
         "ablate": "This weapon ablates {extra} more SP.",
         "firstAblate": "A sharpened edge: its first hit this Round ablates {extra} more SP.",
+        "twin": "Linked Attack, fired together with {list}: one roll for them all.",
+        "twinDv": "The highest DV among them is {name}'s: DV{dv}.",
+        "twinSkill": "Rolled with the lowest Skill among them: {skill} {level}.",
+        "twinSpent": "{name} fired too: {rounds} spent.",
+        "twinRefused": "No Linked Attack, so this is the gun's own shot. {text}",
+        "twinDamage": "Linked Attack: +{bonus}, 1 for each d6 {list} would have rolled.",
+        "fury": "Blazing Fury: {rolled} halved to {half}, ×{mult} (it beat the Evasion by {margin}; ×{cap} at most, half the Skill) = {total}.",
+        "furyDodged": "This Blazing Fury was dodged: the damage doesn't land.",
         "damageMod": "Its tuning changes the damage by {value}, after any multiplier and before armor.",
         "ruleCrit": "A Critical Injury by this weapon's rule ({face}s count as 6s): roll the injury and add its {bonus} Bonus Damage, which the total above doesn't include.",
         "remind": "This weapon's own rule: {text}",
@@ -3652,14 +3685,12 @@
         "bladesmithGuided": "{name} (Guided): a miss by 5 or less can be tried again at 14 + 1d10 (+ LUCK), as a guided round would.",
         "bladesmithSerrated": "{name} (Serrated): the first Critical Injury of this attack adds 1 to the target's Base Death Save Penalty; a Foreign Object result is rolled again until it's something else, and they take both.",
         "bladesmithVolatile": "{name} (Volatile): if the damage got through armor, the target is On Fire (the button below; someone already burning goes up a stage).",
-        "twinLinked": "{name}: with another Twin-Linked gun in hand, both can fire as one attack at one target, in the same fire mode. Use the higher DV of the two and the lower of your two Skills; each spends its own ammo.",
-        "twinLinkedDamage": "{name}: fired together, roll the bigger gun's damage (on Autofire, the higher rating) and add 1 for every d6 the other gun would have rolled.",
         "gunShield": "{name}: the shield is out. It covers like a Bulletproof Shield only with the gun in both hands and 4 m or less moved this Round.",
         "dataTunnelling": "{name}: this hit is a direct line into the target's Neuroport. A Netrunner gets one free NET Action this Turn, for the quickhack loaded in the wire and nothing else.",
         "weakSpotAutofire": "{name}: on Autofire the 2d6 are added after the multiplier. Roll them and add them to the total.",
         "launchVolley": "{name}: all 5 went at once. Roll this damage again for each target in the area.",
         "weakSpotCrit": "{name}: roll this Critical Injury three times and choose.",
-        "blazingFury": "{name}: on a miss, their next Action goes to recovering. On a hit it counts as two hits for Martial Arts moves that ask for them.",
+        "blazingFury": "{name}: a hit counts as two hits for Martial Arts moves that ask for them. Its damage is halved, then multiplied by how much the attack beat the Evasion by.",
         "blazingFuryDamage": "{name}: halve this damage (round up), then multiply it by how much the attack beat the Evasion by, up to half the Skill used (round up)."
       },
       "MarrowButton": "Dense Marrow: −2 to their next Evasion",

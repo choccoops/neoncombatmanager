@@ -23,6 +23,8 @@ export const DODGE_TEXT = /dodge (?:bullets|ranged attacks)[^.]{0,20}?(?:regardl
  */
 export const TRACK_CHROME = /\b(kerenzikov|sandevistan|speedware)\b/i;
 export const TRACK_OPTICS = /\b(low[- ]?light|infra-?red|ultra-?violet|night ?vision|thermo-?graph\w*|thermal|IR|UV)\b/i;
+/** What a missed Blazing Fury leaves its attacker with: their next Action goes to recovering. */
+export const FURY_MISS = "furyRecovering";
 /** The penalty to dodge a ricochet you can track. */
 export const RICOCHET_DODGE = -4;
 
@@ -136,6 +138,8 @@ export const Defense = {
       const target = tok?.actor;
       if (!target) continue;
       const base = { attack: a.total, attacker: attacker?.name ?? "", weapon: weapon?.name ?? "", target: tok.uuid, message: message?.id ?? "" };
+      // A Blazing Fury: a miss costs the attacker their next Action (resolve puts the condition on them).
+      if (a.fury && a.tokenId) Object.assign(base, { fury: 1, source: a.tokenId, scene: scene?.id ?? "" });
       if (!a.ranged) {
         const mode = Settings.get("arsenalDefenseMelee");
         if (mode === "auto") await Socket.request("arsenalDefend", { ...base, melee: true });
@@ -230,12 +234,19 @@ export const Defense = {
       if (d.template && outcome === "dodged") await Socket.request("arsenalDodged", { template: d.template, token: tok?.id });
     }
     if (message?.isOwner) await message.setFlag(MODULE_ID, "done", true).catch(() => null);
+    // What the attack was answered with, kept on the card: how far it beat the Evasion (a Blazing Fury's damage goes by it).
+    const rolled = !(d.tank || d.tank === "true") && Number.isFinite(Number(d.evasion));
+    const defended = rolled ? { attack: d.message || null, target: tok?.id ?? null, outcome, by: Number(d.attack) - Number(d.evasion) } : null;
+    if (Number(d.fury) && outcome === "dodged" && d.source) {
+      await Socket.request("arsenalConditions", { scene: d.scene || tok?.parent?.id, tokens: [d.source], ids: [FURY_MISS], nextTurn: true }).catch((err) => console.warn(`${MODULE_ID} | Blazing Fury`, err));
+    }
     await Cards.post({
       actor: tok?.actor ?? null,
       kicker: L(`${LANG}.Arsenal.Defense.Kicker`),
       title: L(`${LANG}.Arsenal.Defense.Result.${key}`, { name: esc(name), attacker: esc(d.attacker ?? ""), attack: d.attack, evasion: d.evasion ?? "", dv: d.dv ?? "" }),
       tone: outcome === "dodged" || outcome === "missed" ? "cyan" : "pink",
-      whisper: Settings.get("arsenalDefenseVisibility") === "gm" ? [...new Set([...Cards.gms(), ...Cards.owners(tok?.actor)])] : null
+      whisper: Settings.get("arsenalDefenseVisibility") === "gm" ? [...new Set([...Cards.gms(), ...Cards.owners(tok?.actor)])] : null,
+      ...(defended ? { flags: { defended } } : {})
     });
     return outcome;
   },

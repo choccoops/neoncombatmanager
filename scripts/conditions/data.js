@@ -142,6 +142,8 @@ export const CONDITIONS = [
   { id: "denseMarrowHit", category: "combat", img: `${A}/into-the-wall.svg`, page: "2070", hud: false, duration: 3, changes: [{ key: "bonuses.evasion", value: -2, situational: true, onByDefault: true }] },
   // A Shock Tip's jolt: what was in hand is dropped, and the next Turn has no Move Action.
   { id: "shockTipped", category: "combat", img: `${A}/electrocuted.svg`, page: "2070", hud: false, duration: 6, loseMove: true },
+  // A Blazing Fury that missed: the attacker's next Turn opens with an Action spent recovering (scripts/arsenal/defense.js).
+  { id: "furyRecovering", category: "combat", img: `${A}/into-the-wall.svg`, page: "2070", hud: false, endsTurn: true, remindOnce: true },
   // Gear that lasts until a Turn is over (scripts/neonfx/defence.js, gear.js).
   { id: "scarCoalescer", category: "combat", img: `${A}/chrome-running.svg`, page: "2070", hud: false, endsTurn: true, changes: [{ key: "bonuses.universalDamageReduction", value: 2 }] },
   { id: "rocketBoost", category: "combat", img: `${A}/chrome-running.svg`, page: "2070", hud: false, endsTurn: true, changes: [{ key: "system.stats.move.value", value: 10, mode: 5, priority: 60 }] },

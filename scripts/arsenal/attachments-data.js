@@ -78,6 +78,7 @@
  *   firstAblate      SP more ablated by the weapon's first damage roll each Round
  *   burstFire        rounds a Burst Fire adds to a Single Shot (named on the card; Neon Hub spends them)
  *   burstAp          a burst that had its rounds counts as Armor-Piercing
+ *   fury             a Blazing Fury: the damage is halved (round up) and multiplied by how far the attack beat the Evasion
  *   noAutofire       switched on
  *   volley           { rounds, size, dodge }: a Single Shot fires that many rounds as one explosion over size × size m,
  *                    dodged at that penalty (the whole load goes; short of it, it's an ordinary shot)
@@ -269,7 +270,8 @@ export const ATTACHMENTS = [
   /* ---------------------------------------- */
   /*  Reminders and a toggle                  */
   /* ---------------------------------------- */
-  { id: "twinLinked", match: "twin-?linked", rules: [{ when: { ranged: true, twinned: true }, set: { remind: [{ on: "attack", key: "twinLinked" }, { on: "damage", key: "twinLinkedDamage" }] } }] },
+  // With another Twin-Linked gun in hand: the "linked" switch makes this gun's attack a Linked Attack (scripts/arsenal/twin.js).
+  { id: "twinLinked", match: "twin-?linked", rules: [{ when: { ranged: true, twinned: true }, set: { switch: { id: "linked" } } }] },
   // The shield itself stays a carried armor item (a mount can't hold armor): the switch says it's up.
   { id: "gunShieldMount", match: "gun shield mount", rules: [
     { when: { ranged: true, notWeaponType: "bow" }, set: { switch: { id: "gunShield", card: true } } },
@@ -304,10 +306,10 @@ export const ATTACHMENTS = [
     { when: { software: "vulnerability", explosive: false }, set: { switch: { id: "weakSpot", once: true, fight: true, card: true } } },
     { when: { software: "vulnerability", explosive: false, sw: "weakSpot", mode: ["single", "autofire"] }, set: { attackMod: -4, dice: 2, ablate: { extra: 2 }, remind: [{ on: "autofire", key: "weakSpotAutofire" }, { on: "crit", key: "weakSpotCrit" }] } }
   ] },
-  // Chrome in the hands, for a Brawling or Martial Arts attack: the −4 is done, the damage sum is said.
+  // Chrome in the hands, for a Brawling or Martial Arts attack: −4, and damage by how far it beat the Evasion (Arsenal.furyDamage).
   { id: "blazingFury", match: "blazing fury cyberhands", rules: [
     { when: { weaponType: ["unarmed", "martialArts"] }, set: { switch: { id: "fury", once: true, card: true } } },
-    { when: { weaponType: ["unarmed", "martialArts"], sw: "fury" }, set: { attackMod: -4, remind: [{ on: "attack", key: "blazingFury" }, { on: "damage", key: "blazingFuryDamage" }] } }
+    { when: { weaponType: ["unarmed", "martialArts"], sw: "fury" }, set: { attackMod: -4, fury: true, remind: [{ on: "attack", key: "blazingFury" }] } }
   ] }
 ];
 
@@ -537,6 +539,7 @@ export function mergeSpecials(base, rules = [], text = (key) => key, { twoHandSw
         case "burstAp":
         case "burstEvery":
         case "noAutofire":
+        case "fury":
           if (v) out[k] = true;
           break;
         case "bodyReqAdd":
@@ -682,4 +685,19 @@ export function heavyFormula(formula) {
   if (!m) return formula;
   const n = Number(m[1]) - 1;
   return n > 0 ? `${n}d6${m[2] ?? ""} + 1d10` : "1d10";
+}
+
+/**
+ * A Blazing Fury's damage, pure: the usual damage halved (round up), times how far the attack beat the
+ * Evasion, the multiplier no more than half the Skill used (round up).
+ * @param {number} rolled - the usual damage, as rolled (dice and what's added)
+ * @param {number} margin - how much the attack beat the Evasion by
+ * @param {number} level - the Brawling or Martial Arts level used
+ * @returns {{ half: number, mult: number, cap: number, total: number }}
+ */
+export function furyDamage(rolled, margin, level) {
+  const cap = Math.max(1, Math.ceil((Number(level) || 0) / 2));
+  const mult = Math.max(1, Math.min(Math.floor(Number(margin) || 0), cap));
+  const half = Math.ceil(Math.max(0, Number(rolled) || 0) / 2);
+  return { half, mult, cap, total: half * mult };
 }
