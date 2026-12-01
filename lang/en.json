@@ -1667,6 +1667,14 @@
       "chaseInitiative": {
         "name": "A chase puts everyone aboard into Initiative",
         "hint": "When a chase starts, and when someone gets in during one, everyone sitting in its vehicles (MMuton's vehicle sheet) joins the Initiative order and rolls, with or without a token on the scene. In a chase the drivers roll like everyone else."
+      },
+      "dashGauge": {
+        "name": "NewDash gauge on screen",
+        "hint": "A vehicle's NewDash puts its diagnostics on screen for whoever's linked to it: its driver (or a powered suit's pilot) and anyone aboard with a Neuroport see its SDP, SP, MOVE, what its weapons, NOS and spike strips have left, and a warning when a Netrunner they know of is in its systems. The GM sees the gauge of the ride they select. Off: the Action HUD's NewDash line and its card remain."
+      },
+      "dashGaugeShow": {
+        "name": "Show the NewDash gauge",
+        "hint": "The gauge of the vehicle your character drives, or rides in with a Neuroport, at the right edge of the map. Its arrow folds it to a strip; its title posts the full readout as a card. Off hides it on this screen only."
       }
     },
     "SceneWeather": {
@@ -2680,6 +2688,31 @@
         "end": "End the chase",
         "offroad": "The chase goes off-road",
         "pavement": "The chase is back on pavement"
+      }
+    },
+    "Gauge": {
+      "Title": "NewDash",
+      "Suit": "Suit link",
+      "OpenCard": "Read the whole dash out as a card",
+      "Collapse": "Fold the gauge to a strip",
+      "Expand": "Open the gauge",
+      "Sdp": "SDP",
+      "Sp": "SP",
+      "Move": "MOVE",
+      "Nos": "NOS tanks",
+      "Strips": "Spike strips",
+      "SpWhole": "SP {value}: nothing ablated.",
+      "SpAblated": "SP {value} of {full}: {lost} ablated.",
+      "Chase": "Positions at {speed} · DV{dv}",
+      "ChaseOut": "Too slow to position",
+      "Linked": "{who} is driving by Personal Link",
+      "Intrusion": "Intrusion",
+      "Band": {
+        "ok": "Sound",
+        "worn": "Worn",
+        "damaged": "Damaged",
+        "critical": "Critical",
+        "destroyed": "Destroyed"
       }
     },
     "Ride": {

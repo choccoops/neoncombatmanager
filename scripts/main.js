@@ -48,6 +48,7 @@ import { Awareness } from "./awareness/awareness.js";
 import { Hub } from "./hub/hub.js";
 import { Chase } from "./chase/chase.js";
 import { Rides } from "./chase/rides.js";
+import { Gauge } from "./chase/gauge.js";
 import { EffectsCheck } from "./conditions/effects-check.js";
 import { ChaseMap, SPEEDS } from "./maps/chase-map.js";
 import { Roller } from "./roller/roller.js";
@@ -229,8 +230,10 @@ const api = {
     linked: (actor) => Rides.linked(actor),
     /** The driver switches driving by Personal Link on or off (tokenId: the vehicle's token). */
     link: (actor, tokenId) => Rides.link(actor, tokenId),
-    /** What a vehicle token's NewDash reads out: { sdp, sp, move, chase, weapons, nos, strips, intruders }, or null without one. */
+    /** What a vehicle token's NewDash reads out: { sdp, sp, spMax, move, chase, weapons, built, nos, strips, intruders, driver, linked, suit }, or null without one. */
     dash: (token) => Rides.dash(token),
+    /** The NewDash gauge on this screen: whose dash this user reads ({ token, vehicle, actor, gm } or null), and a redraw. */
+    gauge: { target: () => Gauge.target(), render: () => Gauge.render() },
     /** The vehicles on the scene someone is aboard: [{ token, vehicle, seat, driving }]. */
     aboard: (actor) => Rides.aboard(actor),
     /** GM: bring the drivers' conditions (driving by Personal Link, no NewDash) in step with the seats. */
@@ -560,6 +563,7 @@ Hooks.once("init", () => {
   Settings.register(SettingsMenu);
   Compat.loadTemplates([
     `${TEMPLATE_PATH}/carousel.hbs`,
+    `${TEMPLATE_PATH}/dash-gauge.hbs`,
     `${TEMPLATE_PATH}/action-hud.hbs`,
     `${TEMPLATE_PATH}/action-hud-editor.hbs`,
     `${TEMPLATE_PATH}/stage-director.hbs`,
@@ -650,6 +654,7 @@ Hooks.once("init", () => {
   Alert.init();
   Chase.init();
   Rides.init();
+  Gauge.init();
   Cover.init();
   NeonRuler.init();
   Scope.init();
@@ -695,6 +700,7 @@ Hooks.once("ready", async () => {
   CombatTime.apply();
   Carousel.render();
   Hud.render();
+  Gauge.soon();
   Chat.ready();
   if (Compat.isActiveGM) {
     try {

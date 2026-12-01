@@ -93,6 +93,29 @@ export const CPR = {
   },
 
   /**
+   * Worn armor SP with nothing ablated: { head, body }. The armor's own SP with what its upgrades
+   * add, else what the system tracks as the location's maximum; never less than what it has now.
+   */
+  armorFull(actor) {
+    const now = this.armor(actor);
+    const read = (loc, key) => {
+      const cur = getProperty(actor, `system.externalData.${key}`) ?? {};
+      const item = cur.id ? actor?.items?.get?.(cur.id) : null;
+      const place = item?.system?.[`${loc}Location`];
+      let up = null;
+      try {
+        up = typeof item?.getTotalUpgradeValues === "function" ? item.getTotalUpgradeValues(`${loc}Sp`) : null;
+      } catch {
+        up = null;
+      }
+      const base = Number(place?.sp) || Number(cur.max) || 0;
+      const full = place && up && Number(up.value) ? (up.type === "override" ? Number(up.value) : base + Number(up.value)) : base;
+      return Math.max(full, now[loc]);
+    };
+    return { head: read("head", "currentArmorHead"), body: read("body", "currentArmorBody") };
+  },
+
+  /**
    * The armor penalty on a STAT ("ref", "dex" or "move"), as a positive number (0 without one).
    * With Neon Hub's armor upgrades it differs by STAT; with no STAT asked for, the worst of the three.
    */

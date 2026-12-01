@@ -326,7 +326,7 @@ test("the NewDash on the HUD: what's counted, for the driver and whoever aboard 
   assert.deepEqual(d.nos, { left: 2, tanks: 2 });
   assert.deepEqual(d.strips, { left: 1, total: 1 });
   assert.deepEqual(d.intruders, []);
-  assert.deepEqual(Object.keys(d).sort(), ["chase", "intruders", "move", "nos", "sdp", "sp", "strips", "weapons"], "nothing it doesn't count: no fuel, no pressures");
+  assert.deepEqual(Object.keys(d).sort(), ["built", "chase", "driver", "intruders", "linked", "move", "nos", "sdp", "sp", "spMax", "strips", "suit", "weapons"], "nothing it doesn't count: no fuel, no pressures");
 
   // The driver has the line (no Neuroport needed to look at a dashboard), a linked passenger too; the other one doesn't.
   const line = catalog(doc).turn.find((e) => e.key === `ride:dash:${id}`);

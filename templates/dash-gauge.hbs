@@ -1,0 +1,54 @@
+<header class="ncm-dg-head">
+  <button type="button" class="ncm-dg-title" data-ncm="card" data-tooltip="NEONCOMBAT.Gauge.OpenCard" aria-label="{{localize 'NEONCOMBAT.Gauge.OpenCard'}}">
+    <i class="{{this.icon}}"></i>
+    <span class="ncm-dg-name"><small class="ncm-kicker">// {{this.kicker}}</small><b>{{this.name}}</b></span>
+  </button>
+  {{#if this.linked}}<span class="ncm-dg-flag is-link" data-tooltip="{{this.linkedTip}}" aria-label="{{this.linkedTip}}"><i class="fa-solid fa-brain"></i></span>{{/if}}
+  {{#if this.intrusion}}<span class="ncm-dg-flag is-alarm" data-tooltip="{{localize 'NEONCOMBAT.Gauge.Intrusion'}}: {{this.intruderNames}}" aria-label="{{localize 'NEONCOMBAT.Gauge.Intrusion'}}"><i class="fa-solid fa-triangle-exclamation"></i></span>{{/if}}
+  <button type="button" class="ncm-dg-collapse" data-ncm="collapse" data-tooltip="{{this.collapseTip}}" aria-label="{{this.collapseTip}}">
+    <i class="fa-solid {{#if this.collapsed}}fa-chevron-down{{else}}fa-chevron-up{{/if}}"></i>
+  </button>
+</header>
+{{#if this.collapsed}}
+<div class="ncm-dg-strip band-{{sdp.band}}" style="--pct: {{sdp.pct}}%">
+  <span class="ncm-dg-fill"></span>
+  <span class="ncm-dg-striptext">{{#if sdp.destroyed}}{{this.band}}{{else}}{{localize "NEONCOMBAT.Gauge.Sdp"}} {{sdp.value}}/{{sdp.max}}{{/if}} · {{localize "NEONCOMBAT.Gauge.Sp"}} {{sp.value}}</span>
+</div>
+{{else}}
+<div class="ncm-dg-body">
+  <div class="ncm-dg-row">
+    <span class="ncm-dg-label">{{localize "NEONCOMBAT.Gauge.Sdp"}}</span>
+    <span class="ncm-dg-tag band-{{sdp.band}}">{{this.band}}</span>
+  </div>
+  <div class="ncm-dg-bar band-{{sdp.band}}" style="--pct: {{sdp.pct}}%" role="meter" aria-valuemin="0" aria-valuemax="{{sdp.max}}" aria-valuenow="{{sdp.value}}" aria-label="{{localize 'NEONCOMBAT.Gauge.Sdp'}}">
+    <span class="ncm-dg-fill"></span>
+    <span class="ncm-dg-bartext">{{sdp.value}} / {{sdp.max}}</span>
+  </div>
+  <div class="ncm-dg-row" data-tooltip="{{this.spTip}}">
+    <span class="ncm-dg-label">{{localize "NEONCOMBAT.Gauge.Sp"}}</span>
+    <span class="ncm-dg-num{{#if sp.ablated}} is-ablated{{/if}}"><b>{{sp.value}}</b> / {{sp.full}}</span>
+  </div>
+  {{#if sp.pips}}
+  <div class="ncm-dg-pips" aria-hidden="true">{{#each sp.pips}}<i{{#if this}} class="is-on"{{/if}}></i>{{/each}}</div>
+  {{/if}}
+  <div class="ncm-dg-row">
+    <span class="ncm-dg-label">{{localize "NEONCOMBAT.Gauge.Move"}}</span>
+    <span class="ncm-dg-num"><b>{{this.move}}</b> {{this.unit}}</span>
+  </div>
+  {{#if this.chase}}
+  <div class="ncm-dg-chase{{#if chase.out}} is-out{{/if}}"><i class="fa-solid fa-flag-checkered"></i> {{this.chaseText}}</div>
+  {{/if}}
+  {{#if this.hasKit}}
+  <ul class="ncm-dg-kit">
+    {{#each this.guns}}
+    <li class="{{#if this.rounds.empty}}is-empty{{else if this.rounds.low}}is-low{{/if}}"><i class="fa-solid fa-gun"></i><span title="{{this.name}}">{{this.name}}</span><b>{{#if this.rounds}}{{this.rounds.value}}/{{this.rounds.max}}{{else}}—{{/if}}</b></li>
+    {{/each}}
+    {{#if this.nos}}<li class="{{#if nos.empty}}is-empty{{/if}}"><i class="fa-solid fa-fire-flame-simple"></i><span>{{localize "NEONCOMBAT.Gauge.Nos"}}</span><b>{{nos.value}}/{{nos.max}}</b></li>{{/if}}
+    {{#if this.strips}}<li class="{{#if strips.empty}}is-empty{{/if}}"><i class="fa-solid fa-road-spikes"></i><span>{{localize "NEONCOMBAT.Gauge.Strips"}}</span><b>{{strips.value}}/{{strips.max}}</b></li>{{/if}}
+  </ul>
+  {{/if}}
+  {{#if this.intrusion}}
+  <div class="ncm-dg-intrusion" role="alert"><i class="fa-solid fa-triangle-exclamation"></i><span><b>{{localize "NEONCOMBAT.Gauge.Intrusion"}}</b><em>{{this.intruderNames}}</em></span></div>
+  {{/if}}
+</div>
+{{/if}}

@@ -10,7 +10,7 @@ export const MENUS = {
   chat: ["chatFormatting", "chatMerge", "chatEditing", "adventureLog", "adventureLogName", "stageEnabled"],
   fx: ["neonTheme", "fxEnabled", "fxConditions", "fxChrome", "fxPause", "bloodFx", "bloodTrails", "bloodMax", "chromeCards", "interruptTurn", "chromeTokenHud", "fxTactile", "hackFx", "hackGhostFx", "fxMacros"],
   arsenal: ["arsenalAnimations", "arsenalAutoInstall", "arsenalSounds", "sightRange", "sightBase", "farLinks", "levels", "levelsView", "levelsFalls", "stairs", "stairsAsk", "stairsMarks", "climbing", "climbContests", "security", "securityLadder", "securityVoices", "securityTokens", "securityDivePass", "holds", "scopeVision", "scopeAngle", "visionModes", "visionOutlines", "visionHeat", "cloakCheck", "torchAction", "torchAngle", "arsenalAreas", "arsenalAreaClear", "arsenalBlowBack", "arsenalRebuilds", "arsenalRebuildConditions", "arsenalShotFx", "arsenalXray", "arsenalThinDoors", "arsenalSmartPrompt", "arsenalRicochetDodge", "arsenalHitCheck", "arsenalHideDiwakoHit", "arsenalDefense", "arsenalDefenseMelee", "arsenalDefenseTies", "arsenalDefenseVisibility", "arsenalDvDisplay", "arsenalPlayerFlashes", "coverOn", "coverDoors", "coverLabels", "coverPieceWalls"],
-  rules: ["rollerHooks", "rideEdge", "chainReactions", "tarotCriticals", "flashOfLuck", "awarenessLadder", "combatRaisesAlert", "awarenessTokens", "alertTimer", "alertClears", "hackFlow", "chaseGrid", "chaseInitiative"],
+  rules: ["rollerHooks", "rideEdge", "chainReactions", "tarotCriticals", "flashOfLuck", "awarenessLadder", "combatRaisesAlert", "awarenessTokens", "alertTimer", "alertClears", "hackFlow", "chaseGrid", "chaseInitiative", "dashGauge"],
   hub: ["hubPlayers", "hubDiscovery", "hubRevealDossier", "hubTravel", "hubSignal", "hubDeadZones", "hubSignalScenes", "hubGigs", "hubGigJournal"],
   environment: [
     "weatherSource", "weatherFx", "weatherEveryone", "sceneWeatherDefault", "shelterKeywords", "weatherOnByDefault", "weatherHazardCards", "visibilityEnabled",
@@ -28,6 +28,9 @@ const DEFS = [
   ["carouselCollapsed", "client", Boolean, false, { config: false }],
   ["actionHud", "client", Boolean, true, { config: true, onChange: () => Hooks.callAll(`${MODULE_ID}.refreshUI`) }],
   ["actionHudState", "client", Object, {}, { config: false }],
+  // The NewDash gauge: this user's own switch, and whether it's folded to a strip
+  ["dashGaugeShow", "client", Boolean, true, { config: true, onChange: () => Hooks.callAll(`${MODULE_ID}.refreshUI`) }],
+  ["dashGaugeCollapsed", "client", Boolean, false, { config: false }],
   ["chatPortraits", "client", String, "token", { config: true, choices: { token: K("ChatPortraits.token"), actor: K("ChatPortraits.actor"), off: K("ChatPortraits.off") } }],
   ["chatPortraitSize", "client", Number, 36, { config: true, range: { min: 20, max: 64, step: 2 } }],
   ["chatPortraitShape", "client", String, "notch", { config: true, choices: { notch: K("PortraitShape.notch"), circle: K("PortraitShape.circle"), square: K("PortraitShape.square") } }],
@@ -123,6 +126,8 @@ const DEFS = [
   ["hackFlow", "world", Boolean, true, { onChange: () => Hooks.callAll(`${MODULE_ID}.refreshUI`) }],
   // Hot Pursuit (2070 ch.11): chases played on the scene, and everyone aboard joining the Initiative order
   ["chaseGrid", "world", Boolean, true, { onChange: () => Hooks.callAll(`${MODULE_ID}.refreshUI`) }],
+  // The NewDash gauge on screen, for whoever's linked to a vehicle (the GM's switch for the world)
+  ["dashGauge", "world", Boolean, true, { onChange: () => Hooks.callAll(`${MODULE_ID}.refreshUI`) }],
   ["chaseInitiative", "world", Boolean, true, {}],
   ["hackFx", "world", Boolean, true, { onChange: () => Hooks.callAll(`${MODULE_ID}.fxChanged`) }],
   ["hackGhostFx", "world", String, "owners", { choices: { owners: K("HackGhostFx.owners"), all: K("HackGhostFx.all"), off: K("HackGhostFx.off") }, onChange: () => Hooks.callAll(`${MODULE_ID}.fxChanged`) }],

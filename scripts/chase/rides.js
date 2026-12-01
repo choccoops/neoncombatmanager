@@ -366,11 +366,17 @@ export const Rides = {
     return on;
   },
 
+  /** Is this ride a powered suit (ACPA): MMuton's sheet doubling as one, with its chrome built in, and not a Neon Hub 2070 vehicle? */
+  isSuit(vehicle) {
+    return !!vehicle && !vehicle.flags?.["cpr-neon-hub"]?.vehicle2070 && [...(vehicle.items ?? [])].some((i) => i.type === "cyberware" && (i.system?.isInstalled || i.flags?.[VAS]?.installed));
+  },
+
   /**
-   * What a vehicle's NewDash reads out, from what's counted: its SDP and SP, its MOVE (and how it
-   * positions in a chase), the rounds in each onboard weapon, NOS tanks and spike strips left, and
-   * the Netrunners in its systems that those aboard know of. Nothing the module doesn't track
-   * (fuel, pressures) is made up. null without a NewDash.
+   * What a vehicle's NewDash reads out, from what's counted: its SDP and SP (as it stands, and
+   * whole), its MOVE (and how it positions in a chase), the rounds in each onboard weapon (and in
+   * the weapons built into a suit), NOS tanks and spike strips left, the Netrunners in its systems
+   * that those aboard know of, who drives it and whether they're on the Personal Link. Nothing the
+   * module doesn't track (fuel, pressures) is made up. null without a NewDash.
    */
   dash(token) {
     const vehicle = token?.actor;
@@ -379,25 +385,42 @@ export const Rides = {
     const kit = driverKit(this._names(vehicle));
     const t = this.tanks(vehicle);
     const p = this._inChase(token) ? Chase.info(token.id).positioning : null;
+    const driver = Hack.driver(vehicle);
+    const suit = this.isSuit(vehicle);
+    const items = [...(vehicle.items ?? [])];
     return {
       sdp: { value: Number(hp.value) || 0, max: Number(hp.max) || 0 },
       sp: CPR.armor(vehicle).body,
+      spMax: CPR.armorFull(vehicle).body,
       move: CPR.stat(vehicle, "move"),
       chase: p ? { speed: p.speed ?? null, dv: p.dv ?? null } : null,
-      weapons: [...(vehicle.items ?? [])].filter((i) => i.type === "weapon").map((w) => ({ name: w.name, rounds: rounds(w) })),
+      weapons: items.filter((i) => i.type === "weapon").map((w) => ({ name: w.name, rounds: rounds(w) })),
+      built: suit ? items.filter((i) => i.type === "cyberware" && i.system?.isWeapon && (i.system?.isInstalled || i.flags?.[VAS]?.installed)).map((w) => ({ name: w.name, rounds: rounds(w) })) : [],
       nos: t.tanks ? { left: t.left, tanks: t.tanks } : null,
       strips: kit.strips ? { left: stripsLeft(kit.strips, vehicle.flags?.[MODULE_ID]?.[STRIP_FLAG]?.used), total: kit.strips } : null,
-      intruders: Hack.intruders(token).map((x) => x.runner.name)
+      intruders: Hack.intruders(token).map((x) => x.runner.name),
+      driver: driver?.name ?? null,
+      linked: this.linked(driver),
+      suit
     };
   },
 
-  /** The dash, read out as a card for whoever asked (and the GM): it changes nothing. */
-  async showDash(actor, id) {
-    const ride = this._ride(actor, id);
+  /**
+   * The dash, read out as a card for whoever asked (and the GM): it changes nothing.
+   * @param {object} [o] - gm: the GM reads any ride's, aboard or not (the card is the GM's alone)
+   */
+  async showDash(actor, id, { gm = false } = {}) {
+    const asGM = gm && !!game.user?.isGM;
+    let ride = null;
+    if (asGM) {
+      const token = Chase.token(id);
+      if (!this._isRide(token?.actor)) return null;
+      ride = { token, vehicle: token.actor, driving: true };
+    } else ride = this._ride(actor, id);
     if (!ride) return null;
     const d = this.dash(ride.token);
     if (!d) return this._fail("NoDash", { name: ride.token.name });
-    if (!ride.driving && !hasNeuroport(actor.items ?? [])) return this._fail("NotLinked", { name: ride.token.name });
+    if (!asGM && !ride.driving && !hasNeuroport(actor.items ?? [])) return this._fail("NotLinked", { name: ride.token.name });
     const K = `${LANG}.Ride.Card.Dash`;
     const driver = Hack.driver(ride.vehicle);
     const lines = [
@@ -410,8 +433,8 @@ export const Rides = {
       this.linked(driver) ? L(`${K}.Linked`, { who: esc(driver.name) }) : null
     ];
     await Cards.post({
-      actor, kicker: L(`${LANG}.Ride.Hud.Dash`), title: esc(ride.token.name), img: ride.token.document?.texture?.src ?? ICON, tone: d.intruders.length ? "red" : "cyan",
-      body: lines.filter(Boolean).map((l) => `<p>${l}</p>`).join(""), whisper: Cards.owners(actor), flags: { ride: true }
+      actor: asGM ? ride.vehicle : actor, kicker: L(`${LANG}.Ride.Hud.Dash`), title: esc(ride.token.name), img: ride.token.document?.texture?.src ?? ICON, tone: d.intruders.length ? "red" : "cyan",
+      body: lines.filter(Boolean).map((l) => `<p>${l}</p>`).join(""), whisper: asGM ? Cards.gms() : Cards.owners(actor), flags: { ride: true }
     });
     return d;
   },
