@@ -11,7 +11,7 @@ import { Registry } from "../conditions/registry.js";
 import { L, esc, slug } from "../util.js";
 import { squaresBetween } from "../arsenal/timing.js";
 import { isVehicle, VAS } from "../cover/data.js";
-import { hasNewDash, jackInBlock, LINK_DRIVE } from "../chase/newdash.js";
+import { hasNewDash, isSuit, jackInBlock, LINK_DRIVE } from "../chase/newdash.js";
 import * as Rules from "./rules.js";
 import { arrival } from "./fx-plan.js";
 import { HackFx } from "./fx.js";
@@ -311,7 +311,9 @@ export const Hack = {
       kind: Rules.vehicleKind(actor?.flags?.[VAS]?.positions ?? []),
       text: [...items.filter((i) => i.type === "itemUpgrade" || i.type === "cyberware" || i.type === "gear").map((i) => i.name ?? ""), String(actor?.system?.information?.description ?? "").replace(/<[^>]+>/g, " ")].join(" ").trim(),
       weapons: items.filter((i) => i.type === "weapon").length,
-      driver: !!this.driver(actor)
+      driver: !!this.driver(actor),
+      // on the wire: driving by Personal Link, or piloting a powered suit (always plugged in)
+      linked: !!this.driver(actor) && (Conditions.has(LINK_DRIVE, this.driver(actor)) || isSuit(actor, VAS))
     };
   },
 

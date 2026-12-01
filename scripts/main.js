@@ -224,6 +224,9 @@ const api = {
   rides: {
     /** Does a vehicle (its actor, token or item) have a NewDash? Every one does unless a flag or its entry's text says "No NewDash". */
     hasNewDash: (vehicle) => Rides.hasNewDash(vehicle),
+    /** Is this ride a powered suit? setSuit(vehicle, true|false|null) is the GM's override (null: work it out again). */
+    isSuit: (vehicle) => Rides.isSuit(vehicle),
+    setSuit: (vehicle, value = true) => Rides.setSuit(vehicle, value),
     /** Can a character drive by Personal Link: a Neuroport (or a Neural Link) installed? */
     hasNeuroport: (actor) => Rides.hasNeuroport(actor),
     /** Is a character driving through their Personal Link? */

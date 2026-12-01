@@ -178,7 +178,7 @@ export const rebootSkill = (kind) => ({ air: "Air Vehicle Tech", sea: "Sea Vehic
  * @param {string} key - the quickhack
  * @param {object} v - { kind: air|sea|land|null, text: its upgrades as written (items' names, its description), weapons: mounted weapons, driver: someone's at the wheel }
  */
-export function vehicleNeed(key, { kind = null, text = "", weapons = 0, driver = false } = {}) {
+export function vehicleNeed(key, { kind = null, text = "", weapons = 0, driver = false, linked = false } = {}) {
   const listed = String(text).trim().length > 0;
   const has = (re) => (re.test(text) ? true : listed ? false : null);
   switch (key) {
@@ -189,7 +189,8 @@ export function vehicleNeed(key, { kind = null, text = "", weapons = 0, driver =
     // seldom written down: found is a yes, not found says nothing
     case "selfeject": return /eject/i.test(text) ? true : null;
     case "onboardhijack": return weapons > 0 || /onboard (weapon|machine|rocket|flame|gun)|weapon mount/i.test(text) ? true : listed ? false : null;
-    case "neurospike": return !!driver;
+    // the spike rides the wire: someone at the wheel isn't enough, they must be driving by Personal Link
+    case "neurospike": return !!driver && !!linked;
     default: return null;
   }
 }

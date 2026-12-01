@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.80.1
+
+- **Neuro-Spike needs the wire.** It only runs on a vehicle whose driver is driving by Personal Link (or on a powered
+  suit, whose pilot is always plugged in). Someone at the wheel with their hands on it isn't a target.
+- **Powered suits are recognised properly**, so their pilot gets the NewDash gauge. A suit is, in order: what the GM
+  says (`api.rides.setSuit(vehicle, true)`, `false`, or `null` to work it out again); one of Neon Hub's suits; or a
+  hand-made one-seat ride that has built-in chrome or is called a suit (ACPA, power armor, exo-suit, mech). A ride
+  with more seats needs both the name and the chrome. Neon Hub's vehicles never count.
+
 ## 1.80.0
 
 - **The NewDash.** Every vehicle has one unless its entry says "No NewDash".
