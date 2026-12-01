@@ -58,12 +58,30 @@ export const CPR = {
     return Number(getProperty(actor, `system.stats.${name}.value`)) || 0;
   },
 
-  /** Worn armor SP: { head, body } (current values, after ablation). */
+  /**
+   * Worn armor SP: { head, body } (current values, after ablation), with what the armor's
+   * upgrades add (Carbon Plated's +1...). The system counts an upgrade's SP when it soaks damage
+   * (CPRActorUtils.calculateArmorSP) but not in the value it tracks on the actor, so it's worked
+   * out here the same way: the armor's SP, plus or overridden by its upgrades, less its ablation.
+   */
   armor(actor) {
-    return {
-      head: Number(getProperty(actor, "system.externalData.currentArmorHead.value")) || 0,
-      body: Number(getProperty(actor, "system.externalData.currentArmorBody.value")) || 0
+    const read = (loc, key) => {
+      const cur = getProperty(actor, `system.externalData.${key}`) ?? {};
+      const tracked = Number(cur.value) || 0;
+      const item = cur.id ? actor?.items?.get?.(cur.id) : null;
+      let up = null;
+      try {
+        up = typeof item?.getTotalUpgradeValues === "function" ? item.getTotalUpgradeValues(`${loc}Sp`) : null;
+      } catch {
+        up = null;
+      }
+      const place = item?.system?.[`${loc}Location`];
+      if (!up || !Number(up.value) || !place) return tracked;
+      const sp = up.type === "override" ? Number(up.value) : (Number(place.sp) || 0) + Number(up.value);
+      const ablation = Number(place.ablation) || 0;
+      return ablation < 0 ? Math.min(sp - ablation, sp) : Math.max(sp - ablation, 0);
     };
+    return { head: read("head", "currentArmorHead"), body: read("body", "currentArmorBody") };
   },
 
   /** The armor penalty CPR applies to REF/DEX/MOVE, as a positive number (0 without one). */

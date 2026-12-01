@@ -121,6 +121,7 @@ export const Chase = {
       id, token, actor, v, kind, skill, move, damaged, conds, driver, seat, override, lowLight, tanks,
       tanksLeft: tanks === null ? null : Rules.nosLeft(tanks, actor.flags?.[MODULE_ID]?.[NOS_FLAG], this._now()),
       plow: actor ? /combat plow/i.test(Hack._vehicle(actor).text) : false,
+      crashControl: actor ? Rules.crashControl(Hack._vehicle(actor).text) : false,
       name: token?.name ?? actor?.name ?? id,
       img: token?.document?.texture?.src ?? actor?.img ?? ICON,
       occupants: actor ? Hack.occupants(actor) : [],
@@ -611,6 +612,8 @@ export const Chase = {
     const lines = [roll ? L(`${LANG}.Chase.Card.VsManeuver`, { skill: esc(info.skill), total: roll.total, dv }) : L(`${LANG}.Chase.Card.SteeringLock`), roll?.mods || null];
     if (ok || key === "nos") lines.push(L(`${LANG}.Chase.Effect.${key}${ok ? "" : "Fail"}`, { name: esc(info.name), target: esc(target?.name ?? "") }));
     if (ram) lines.push(L(`${LANG}.Chase.Card.${info.plow ? "RamPlow" : "RamDamage"}`, ram));
+    // A Crash Control System on either side of a ram: nobody aboard that one suffers Whiplash.
+    if (ram) for (const i of [info, target]) if (i?.crashControl) lines.push(L(`${LANG}.Chase.Card.CrashControl`, { name: esc(i.name) }));
     if (cost) lines.push(L(`${LANG}.Chase.Card.${cost === "back" ? "DropsBack" : "LoseControl"}`, { name: esc(info.name) }));
     const gm = (action, label, icon) => ({ action, label: L(`${LANG}.Chase.Card.${label}`), icon, gm: true, data: { vehicle: id } });
     await this.card(info.driver, {
@@ -822,7 +825,7 @@ export const Chase = {
       const info = this.info(id, chase);
       const rolled = Number((await new Roll(Rules.RAM_DAMAGE).evaluate()).total) || 0;
       const taken = info.actor ? await this._hurt(info.actor, rolled) : 0;
-      await this.card(null, { title: L(`${LANG}.Chase.Card.Hit`, { name: esc(info.name) }), lines: [L(`${LANG}.Chase.Card.HitText`, { name: esc(info.name), rolled, taken, formula: Rules.RAM_DAMAGE })], tone: "red", img: info.img });
+      await this.card(null, { title: L(`${LANG}.Chase.Card.Hit`, { name: esc(info.name) }), lines: [L(`${LANG}.Chase.Card.HitText`, { name: esc(info.name), rolled, taken, formula: Rules.RAM_DAMAGE }), info.crashControl ? L(`${LANG}.Chase.Card.CrashControl`, { name: esc(info.name) }) : null], tone: "red", img: info.img });
     } else return null;
     if (message?.setFlag) await message.setFlag(MODULE_ID, "done", true);
     return true;

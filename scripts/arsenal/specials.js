@@ -3,6 +3,8 @@
  * the catalog words the same way on every weapon that has them. Read from the item's text, so a
  * weapon already on a sheet counts without being replaced, and one a GM writes in the same words
  * does too. Pure: everything here takes text and returns data.
+ * What's fitted to the weapon adds to these rules by name, not by its text
+ * (scripts/arsenal/attachments-data.js; scripts/arsenal/attachments.js gives the two together).
  *
  * What's read (and what Neon Arsenal does with it):
  *   burst        "Single Shot fires a 3-round burst" / "Every shot is a 3-round burst": a line on
@@ -301,8 +303,8 @@ export function wielderCheck(sp, { body = 0, cyberarms = 0, prone = false } = {}
   return out;
 }
 
-/** Attachments a weapon with "No capacity attachments" can't take. */
-export const CAPACITY = /\b(extended|drum) magazine\b/i;
+/** Attachments a weapon with "No capacity attachments" can't take: the four magazines, and a battery weapon's. */
+export const CAPACITY = /\b(?:(?:extended|drum|backpack) magazine|belt[- ]box|expanded battery)\b/i;
 
 /**
  * The stat penalties a character takes for the weapons they hold without the BODY (or the paired

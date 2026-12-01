@@ -492,7 +492,9 @@ export const Hack = {
       }
       if (ice.stun) lines.push(L(`${LANG}.Hack.Card.IceStun`));
       if (ice.trace) lines.push(L(`${LANG}.Hack.Card.IceTrace`));
-      if (ice.disconnect) {
+      const barrier = ice.disconnect ? Rules.holdsOn(rig.hardware) : null;
+      if (barrier) lines.push(L(`${LANG}.Hack.Card.Barrier`, { name: names.name, item: esc(barrier) }));
+      else if (ice.disconnect) {
         thrown = true;
         lines.push(L(`${LANG}.Hack.Card.IceDisconnect`));
       }
@@ -785,7 +787,9 @@ export const Hack = {
     const theirRig = this.rig(runner.actor);
     const hold = Rules.rollMods("eject", theirRig.hardware);
     const theirs = await this.contest(runner.actor, L(`${LANG}.Hack.Roll.HoldOn`), theirRig.rank + hold.reduce((n, m) => n + m.value, 0));
-    const { ejected } = Rules.eject({ target: mineTotal, runner: theirs });
+    // A KRASH Barrier in the Netrunner's deck: they can't be forced out, whatever the dice say.
+    const barrier = Rules.holdsOn(theirRig.hardware);
+    const ejected = !barrier && Rules.eject({ target: mineTotal, runner: theirs }).ejected;
     const names = { name: esc(runner.name), target: esc(target.name) };
     if (ejected) {
       HackFx.send("eject", { runner: runner.id, target: mine.id });
@@ -796,7 +800,7 @@ export const Hack = {
     }
     await this.card(target, {
       title: L(`${LANG}.Hack.Card.${ejected ? "Ejected" : "EjectFail"}`, names),
-      lines: [L(`${LANG}.Hack.Card.VsEject`, { target: mineTotal, runner: theirs }), dog ? L(`${LANG}.Hack.Card.Watchdog`, { n: dog }) : null, this._modLine(hold), ejected ? L(`${LANG}.Hack.Card.Lockout`) : null],
+      lines: [L(`${LANG}.Hack.Card.VsEject`, { target: mineTotal, runner: theirs }), dog ? L(`${LANG}.Hack.Card.Watchdog`, { n: dog }) : null, this._modLine(hold), barrier ? L(`${LANG}.Hack.Card.Barrier`, { name: names.name, item: esc(barrier) }) : null, ejected ? L(`${LANG}.Hack.Card.Lockout`) : null],
       tone: ejected ? "cyan" : "pink"
     });
     return { ejected };

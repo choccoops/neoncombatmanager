@@ -16,11 +16,12 @@ export const STRIP_FLAG = "strips";
 /** Spike strips still aboard: one per install, less the ones dropped. */
 export const stripsLeft = (installed, used) => Math.max(0, (Number(installed) || 0) - Math.max(0, Number(used) || 0));
 
-/** What an upgrade's name says a Security Upgrade's bypass DV is: Simple 15, Complex 17, Advanced 21. */
+/** What an upgrade's name says a Security Upgrade's bypass DV is: Simple 15, Complex 17, Advanced 21; Hardwired Locks on it, +2. */
 export function securityDv(names = []) {
-  const n = names.map((x) => String(x ?? "")).find((x) => /^security (upgrade|system)/i.test(x));
+  const all = names.map((x) => String(x ?? ""));
+  const n = all.find((x) => /^security (upgrade|system)/i.test(x));
   if (!n) return null;
-  return /advanced/i.test(n) ? 21 : /complex/i.test(n) ? 17 : 15;
+  return (/advanced/i.test(n) ? 21 : /complex/i.test(n) ? 17 : 15) + (all.some((x) => /^hardwired locks/i.test(x)) ? 2 : 0);
 }
 
 /** The upgrades by name on a vehicle that are things its driver uses: { nos, plow, strips, security }. */
@@ -188,7 +189,11 @@ export const Rides = {
     const hit = [...targets.map((t) => t.id), ...(kit.plow ? [] : [id])];
     await this.card(actor, {
       title: L(`${LANG}.Ride.Card.Ram`, { name: esc(ride.token.name), target: esc(targets.map((t) => t.name).join(", ") || L(`${LANG}.Ride.Card.Something`)) }),
-      lines: [L(`${LANG}.Ride.Card.RamText`, { formula }), L(`${LANG}.Ride.Card.${kit.plow ? "RamPlow" : "RamBoth"}`), L(`${LANG}.Ride.Card.Whiplash`)],
+      lines: [
+        L(`${LANG}.Ride.Card.RamText`, { formula }), L(`${LANG}.Ride.Card.${kit.plow ? "RamPlow" : "RamBoth"}`), L(`${LANG}.Ride.Card.Whiplash`),
+        // A Crash Control System on either side: nobody aboard that one suffers it.
+        ...[{ name: ride.token.name, actor: ride.vehicle }, ...targets].filter((t) => Rules.crashControl(this._names(t.actor))).map((t) => L(`${LANG}.Ride.Card.CrashControl`, { name: esc(t.name) }))
+      ],
       tone: "red", img: ride.token.document?.texture?.src ?? ICON,
       buttons: [this._damageButton(L(`${LANG}.Ride.Card.RamName`), formula, hit)]
     });

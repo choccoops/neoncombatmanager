@@ -41,6 +41,13 @@ export const CHARGE_ROUNDS = 20;
 export const CHARGE_IGNORE_PERCENT = 50;
 /** What a Smart gun needs to fire smart (and what Neon Hub calls it). */
 export const LINK = /\b(neuroport|personal link|subdermal grip|smart ?gun link|interface plugs)\b/i;
+/**
+ * A link fitted to the gun itself: a Smartgun Link, or an Integrated Smartlink (built in). It isn't
+ * LINK: an Integrated Smartlink doesn't connect anyone, it still needs the shooter's own link.
+ */
+export const GUN_LINK = /\b(?:smart ?gun link|integrated smart ?link)\b/i;
+/** A gun link that only works for a shooter who is linked (the Integrated Smartlink won't fire without). */
+export const GUN_LINK_NEEDS = /\bintegrated smart ?link\b/i;
 
 const defs = new Map();
 
@@ -144,19 +151,41 @@ export const chargeHolds = (until, now) => Number.isFinite(Number(until)) && Num
 /* ---------------------------------------- */
 
 export const Rebuilds = {
-  /** The upgrades installed in a weapon, with the tier Neon At Home's bench chose for each. */
+  /**
+   * The upgrades installed in a weapon, with the tier Neon At Home's bench chose for each. What's
+   * fitted inside a holder (Neon Hub's Variable Scope Mount, Magrail Kit) counts too, however deep:
+   * those carry `inside`, the holder's name.
+   */
   upgradesOf(weapon, actor = weapon?.actor) {
-    let list = [];
-    try {
-      if (typeof weapon?.getInstalledItems === "function") list = weapon.getInstalledItems("itemUpgrade") ?? [];
-    } catch {
-      list = [];
-    }
-    if (!list.length) {
-      const ids = weapon?.system?.installedItems?.list ?? [];
-      list = ids.map((id) => actor?.items?.get(id)).filter((i) => i?.type === "itemUpgrade");
-    }
-    return list.map((u) => ({ name: u.name, tier: u.flags?.["cpr-neon-at-home"]?.rebuildTier ?? null, attack: Number(u.system?.modifiers?.attackmod?.value) || 0 }));
+    const direct = (host) => {
+      let list = [];
+      try {
+        if (typeof host?.getInstalledItems === "function") list = host.getInstalledItems("itemUpgrade") ?? [];
+      } catch {
+        list = [];
+      }
+      if (!list.length) {
+        const ids = host?.system?.installedItems?.list ?? [];
+        list = ids.map((id) => actor?.items?.get(id)).filter((i) => i?.type === "itemUpgrade");
+      }
+      return list;
+    };
+    const out = [];
+    const seen = new Set();
+    const walk = (host, inside = null) => {
+      for (const u of direct(host)) {
+        if (!u || seen.has(u)) continue;
+        seen.add(u);
+        const variant = u.flags?.[MODULE_ID]?.variant ?? u.flags?.["cpr-neon-hub"]?.variant ?? null;
+        out.push({
+          name: u.name, tier: u.flags?.["cpr-neon-at-home"]?.rebuildTier ?? null, attack: Number(u.system?.modifiers?.attackmod?.value) || 0,
+          ...(variant ? { variant } : {}), ...(inside ? { inside } : {})
+        });
+        walk(u, u.name);
+      }
+    };
+    walk(weapon);
+    return out;
   },
 
   /** Does the character have what a Smart gun needs (2070: a Neuroport/Personal Link or Subdermal Grip)? */

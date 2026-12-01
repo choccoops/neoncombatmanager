@@ -260,6 +260,9 @@ export function nosLeft(tanks, spent = null, now = 0) {
   return Math.max(0, (Number(tanks) || 0) - (stale ? 0 : used));
 }
 
+/** Does a vehicle carry a Crash Control System (its upgrades' names, or one text of them)? Nobody aboard it suffers Whiplash. */
+export const crashControl = (names = []) => /\bcrash control system\b/i.test([names].flat().join("; "));
+
 /** What a ram does to the other side: 6d6, and a Combat Plow's 2d6 more when the NOS fired this Round. */
 export const ramDamage = ({ plow = false, nos = false } = {}) => (plow && nos ? `${RAM_DAMAGE}+${PLOW_NOS}` : RAM_DAMAGE);
 

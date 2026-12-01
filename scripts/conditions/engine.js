@@ -289,7 +289,9 @@ export const Conditions = {
       if (purge.length) await this.remove(purge, actor);
     }
     if (c.heal && CPR.woundState(actor) !== "mortallyWounded") {
-      const healed = await CPR.healHP(actor, (await this.roll(c.heal, actor)).total);
+      // Chrome that makes it heal more (a Universal Booster: Speedheal heals 5 more).
+      const more = c.healBonus?.items?.length && CPR.hasGear(actor, c.healBonus.items) ? Number(c.healBonus.value) || 0 : 0;
+      const healed = await CPR.healHP(actor, (await this.roll(c.heal, actor)).total + more);
       if (healed) await Cards.note(actor, L(`${LANG}.Card.Healed`, { name: esc(actor.name), amount: healed, condition: esc(c.name) }));
     }
     if (c.stabilize && CPR.woundState(actor) === "mortallyWounded") {

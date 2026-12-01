@@ -2552,7 +2552,8 @@
         "HelpText": "{skill}: {total}. A Complementary Check: if it's good enough, the driver's next Check of that kind is at +1.",
         "HelpButton": "Give the +1",
         "Seat": "{name} moves to {vehicle}'s {seat}",
-        "SeatText": "A Move Action."
+        "SeatText": "A Move Action.",
+        "CrashControl": "{name} has a Crash Control System: nobody aboard it suffers Whiplash."
       },
       "Error": {
         "GmOnly": "Only the GM starts a chase.",
@@ -2636,7 +2637,8 @@
         "LockText": "Bypassing them is DV{dv} Electronics/Security Tech; a wrong key or a failed bypass seals them and raises the alarm.",
         "StripLeft": "{left} of {total} strips left aboard.",
         "Restrip": "{name}'s spike strips are reloaded",
-        "RestripText": "{n} strip(s) replaced for {cost}eb, with the vehicle stopped. The eddies aren't taken for you."
+        "RestripText": "{n} strip(s) replaced for {cost}eb, with the vehicle stopped. The eddies aren't taken for you.",
+        "CrashControl": "{name} has a Crash Control System: nobody aboard it suffers Whiplash."
       },
       "Error": {
         "NotYours": "That isn't yours to use.",
@@ -2831,7 +2833,8 @@
         "Ejected": "{target} kicks {name} out",
         "EjectFail": "{target} can't shake {name}",
         "Lockout": "An unsafe Jack Out: no hacking them for 60 minutes.",
-        "EjectButton": "Eject (an Action)"
+        "EjectButton": "Eject (an Action)",
+        "Barrier": "{name}'s {item} holds: they can't be forced out."
       }
     },
     "Hands": {
@@ -3112,7 +3115,8 @@
         "actions": "reloading takes {count} Reload Actions.",
         "oneHand": "With one hand free, it reloads for your Move Action.",
         "twoHanded": "Held in two hands, it reloads for your Move Action.",
-        "always": "It can reload for your Move Action."
+        "always": "It can reload for your Move Action.",
+        "half": "That Move Action reload takes only half your MOVE (given up before you move); a reload by Action takes one more."
       },
       "NoAimed": "{name} can't make Aimed Shots.",
       "NoSingle": "{name} can only Autofire or lay down Suppressive Fire right now.",
@@ -3161,7 +3165,10 @@
         "chargedDamage": "Charged Tech shot: ignores half the target's SP (on the Apply Damage button).",
         "traits": "Weapon traits on this roll: {list}.",
         "push": "Propulsion Impact: whoever this hits is pushed {metres} m/yds away (done).",
-        "round": "This shot's round: {ammo}."
+        "round": "This shot's round: {ammo}.",
+        "fitted": "Fitted to this weapon: {text}",
+        "critFitted": "On this Critical Injury, fitted to this weapon: {text}",
+        "gunNoLink": "Integrated Smartlink without a Personal Link or Subdermal Grip: the gun won't fire."
       },
       "SmartRetry": "Improved Smart retry (vs DV{dv})",
       "SmartRetryFlavor": "Improved Smart Ammunition: 14 + 1d10, with the first shot's penalties",
@@ -3434,6 +3441,24 @@
       "Mixed": {
         "Button": "Next round",
         "Chambered": "{weapon}: the next shot fires {ammo}."
+      },
+      "Attachment": {
+        "firecrackerCover": "{name}: this weapon's rounds already carried through cover, so they deal double damage to cover (and only to cover).",
+        "hackatomy": "{name}: if the target has a Neuroport, one DV6 or DV8 quickhack of your choice lands on them too (DV10 allowed on an Aimed Shot), on top of the injury.",
+        "ko": "{name}: a hit to the head. The target beats DV13 Athletics or goes Prone; already Prone, DV13 Endurance or Unconscious for 10 Rounds.",
+        "kneel": "{name}: a Broken Leg from this leg shot deals +5 Bonus Damage; a leg already broken is dismembered instead.",
+        "sliceEmUp": "{name}: roll the Critical Injury twice and choose.",
+        "solvent": "{name}: the hit also splashes acid. Armor at that location loses 1 SP, even if no damage got through.",
+        "vivisector": "{name}: roll the shell's Critical Injury twice and choose.",
+        "critochet": "{name}: this was a ricochet. Roll the random Critical Injury twice and choose.",
+        "pyro": "{name}: in place of the Power Rebuild's +5 Bonus Damage, a random Critical Injury sets the target Mildly On Fire, or raises a fire this attack already lit by one tier.",
+        "swissCheese": "{name}: in place of the Power Rebuild's +5 Bonus Damage, if this Critical Injury ablated armor it takes 1 more SP.",
+        "severance": "{name}: an Aimed Shot that damages a Seriously Wounded target treats them as Mortally Wounded; against a Mortally Wounded one, you pick the Critical Injury.",
+        "oppressor": "{name}: resisting this Suppressive Fire takes −2.",
+        "cyclone": "{name}: if you moved more than 8m since your last Turn began and this is its second damage to the same target this Turn, they take 3 more straight to HP.",
+        "improvedSilencer": "{name}: silenced. Hearing the shot takes −2 to Perception (−4 with Subsonic ammo).",
+        "elegantSpeed": "{name}: with your speedware running, LUCK spent on this attack (not a throw) counts +1 more.",
+        "modifiedPlating": "{name}: if its Thermal plating was chosen, this ablates 1 extra SP."
       }
     },
     "Ruler": {

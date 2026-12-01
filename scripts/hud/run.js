@@ -33,14 +33,15 @@ export const Run = {
       case "supp": {
         if (!item) return null;
         if (kind === "atk" || kind === "aim") {
-          const { specialsOf, singleShots } = await import("../arsenal/specials.js");
+          const { singleShots } = await import("../arsenal/specials.js");
+          const { Attachments } = await import("../arsenal/attachments.js");
           const { Rebuilds } = await import("../arsenal/rebuilds.js");
-          if (!singleShots(specialsOf(item), Rebuilds.isCharged(actor, item))) {
+          if (!singleShots(Attachments.specials(item, actor), Rebuilds.isCharged(actor, item))) {
             ui.notifications?.warn(L(`${LANG}.Arsenal.NoSingle`, { name: item.name }));
             return null;
           }
         }
-        if (kind === "aim" && (await import("../arsenal/specials.js")).specialsOf(item)?.noAimed) {
+        if (kind === "aim" && (await import("../arsenal/attachments.js")).Attachments.specials(item, actor)?.noAimed) {
           ui.notifications?.warn(L(`${LANG}.Arsenal.NoAimed`, { name: item.name }));
           return null;
         }
@@ -91,8 +92,8 @@ export const Run = {
       case "rld": {
         if (!item?.doAction) return null;
         // The weapon's own reload rule (its card), said as it's reloaded.
-        const rl = (await import("../arsenal/specials.js")).specialsOf(item)?.reload;
-        if (rl) ui.notifications?.info(`${item.name}: ${[rl.actions > 1 ? L(`${LANG}.Arsenal.ReloadRule.actions`, { count: rl.actions }) : "", rl.move ? L(`${LANG}.Arsenal.ReloadRule.${rl.move}`) : ""].filter(Boolean).join(" ")}`);
+        const rl = (await import("../arsenal/attachments.js")).Attachments.specials(item, actor)?.reload;
+        if (rl) ui.notifications?.info(`${item.name}: ${[rl.actions > 1 ? L(`${LANG}.Arsenal.ReloadRule.actions`, { count: rl.actions }) : "", rl.move ? L(`${LANG}.Arsenal.ReloadRule.${rl.move}`) : "", rl.half ? L(`${LANG}.Arsenal.ReloadRule.half`) : ""].filter(Boolean).join(" ")}`);
         return item.doAction(actor, { "data-action": { nodeValue: "reload-ammo" } });
       }
       case "ammo":

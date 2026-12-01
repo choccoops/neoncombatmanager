@@ -31,6 +31,7 @@
  *   purges      categories removed when this is added (Rapidetox)
  *   immune      { items: [names] } gear or cyberware that makes the bearer immune
  *   heal        HP healed when added (Speedheal), unless Mortally Wounded
+ *   healBonus   { items: [names], value }: chrome that adds to that heal (a Universal Booster)
  *   stabilize   a Mortally Wounded bearer goes to 1 HP, Unconscious for a minute, Death Save penalty reset
  *   addiction   an addiction (Rapidetox doesn't purge it)
  *   secondary   { dv, adds }: when the drug wears off, a Resist Torture/Drugs Check against dv or gain `adds`
@@ -127,7 +128,7 @@ export const CONDITIONS = [
   { id: "suppressed", category: "combat", img: `${S}/suppressed.svg`, page: 174 },
   { id: "netrunning", category: "combat", img: `${S}/netrunning.svg`, page: 197 },
   { id: "blind", category: "combat", img: `${S}/blinded.svg`, page: 130, sight: -4 },
-  { id: "deaf", category: "combat", img: `${S}/deafened.svg`, page: 130, changes: [{ key: "bonuses.perceptionHearing", value: -4 }] },
+  { id: "deaf", category: "combat", img: `${S}/deafened.svg`, page: 130, changes: [{ key: "bonuses.perceptionHearing", value: -4 }], immune: { items: ["Level Damper"] } },
   // 2070: a flashbang is a Damaged Eye and a Damaged Ear for a minute (no Bonus Damage).
   { id: "flashbanged", category: "combat", img: `${A}/flashbang.svg`, page: "346 · 2070", duration: 60, immune: { items: ["Anti-Dazzle"] }, also: ["damagedEye", "damagedEar"] },
   { id: "teargassed", category: "combat", img: `${A}/teargas.svg`, page: 347, duration: 60, changes: [{ key: "bonuses.ranged", value: -2 }, { key: "bonuses.perceptionSight", value: -2 }] },
@@ -149,9 +150,9 @@ export const CONDITIONS = [
   /* ------------------------------------------------------------------ */
   /*  Other ways to get hurt (p.180-181)                                */
   /* ------------------------------------------------------------------ */
-  { id: "onFireMild", category: "hazard", img: `${S}/on_fire_mild.svg`, page: 180, group: "fire", fire: 1, turnEnd: { damage: 2 } },
-  { id: "onFireStrong", category: "hazard", img: `${S}/on_fire_strong.svg`, page: 180, group: "fire", fire: 2, turnEnd: { damage: 4 } },
-  { id: "onFireDeadly", category: "hazard", img: `${S}/on_fire_deadly.svg`, page: 180, group: "fire", fire: 3, turnEnd: { damage: 6 } },
+  { id: "onFireMild", category: "hazard", img: `${S}/on_fire_mild.svg`, page: 180, group: "fire", fire: 1, turnEnd: { damage: 2 }, immune: { items: ["Brimstone Coating"] } },
+  { id: "onFireStrong", category: "hazard", img: `${S}/on_fire_strong.svg`, page: 180, group: "fire", fire: 2, turnEnd: { damage: 4 }, immune: { items: ["Brimstone Coating"] } },
+  { id: "onFireDeadly", category: "hazard", img: `${S}/on_fire_deadly.svg`, page: 180, group: "fire", fire: 3, turnEnd: { damage: 6 }, immune: { items: ["Brimstone Coating"] } },
   { id: "drowning", category: "hazard", img: `${S}/drowning.svg`, page: 180, turnStart: { damage: "@body" } },
   { id: "asphyxiating", category: "hazard", img: `${S}/asphyxiating.svg`, page: 180, turnStart: { damage: "@body" } },
   { id: "electrocuted", category: "hazard", img: `${A}/electrocuted.svg`, page: 180, turnEnd: { damage: "6d6", armor: true } },
@@ -210,7 +211,7 @@ export const CONDITIONS = [
     changes: [{ key: "bonuses.ranged", value: -2, situational: true, onByDefault: true }] },
   { id: "qhLimbSeize", category: "quickhack", img: `${A}/qh-limb-seize.svg`, page: "2070", duration: R3 },
   { id: "qhSpeedwareCrash", category: "quickhack", img: `${A}/qh-speedware.svg`, page: "2070", duration: R20 },
-  { id: "qhSonicShock", category: "quickhack", img: `${A}/qh-sonic.svg`, page: "2070", duration: R20, also: ["damagedEar"] },
+  { id: "qhSonicShock", category: "quickhack", img: `${A}/qh-sonic.svg`, page: "2070", duration: R20, also: ["damagedEar"], immune: { items: ["Level Damper"] } },
   { id: "qhFrameLock", category: "quickhack", img: `${A}/qh-frame-lock.svg`, page: "2070", duration: R3,
     changes: [{ key: "bonuses.allActions", value: -4, situational: true, onByDefault: true }] },
   { id: "qhQKrash", category: "quickhack", img: `${A}/qh-qkrash.svg`, page: "2070", duration: R20 },
@@ -279,7 +280,7 @@ export const CONDITIONS = [
   /* ------------------------------------------------------------------ */
   { id: "antibiotics", category: "drug", img: `${S}/antibiotics.svg`, page: 150, duration: 7 * DAY },
   { id: "rapidetox", category: "drug", img: `${S}/rapiddetox.svg`, page: 150, purges: ["drug"] },
-  { id: "speedheal", category: "drug", img: `${S}/speedheal.svg`, page: 150, duration: DAY, heal: "@body+@will" },
+  { id: "speedheal", category: "drug", img: `${S}/speedheal.svg`, page: 150, duration: DAY, heal: "@body+@will", healBonus: { items: ["Universal Booster"], value: 5 } },
   { id: "stim", category: "drug", img: `${S}/stim.svg`, page: 150, duration: HOUR, changes: [{ key: "bonuses.hasPainSuppression", value: 1 }] },
   { id: "surge", category: "drug", img: `${S}/surge.svg`, page: 150, duration: DAY },
   { id: "blackLace", category: "drug", secondary: { dv: 17, adds: "blackLaceAddiction" }, img: `${S}/black_lace.svg`, page: 227, duration: DAY, changes: [{ key: "bonuses.hasPainSuppression", value: 1 }] },

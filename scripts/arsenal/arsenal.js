@@ -10,7 +10,7 @@ import { Core } from "../neonfx/core.js";
 import { Bridge } from "../roller/bridge.js";
 import { shellAutofire, classify, profileKeys, smartBaked } from "./kinds.js";
 import { soundPlan } from "./profile.js";
-import { Rebuilds, RebuildRegistry, REBUILD_HOOK, traitsOf, attackMods, damageArgs } from "./rebuilds.js";
+import { Rebuilds, RebuildRegistry, REBUILD_HOOK, FLAVOR_TRAITS, GUN_LINK, GUN_LINK_NEEDS, traitsOf, attackMods, damageArgs } from "./rebuilds.js";
 import { AA, loadedAmmo } from "./aa.js";
 import { Cover } from "../cover/cover.js";
 import { Hold } from "../combat/hold.js";
@@ -27,6 +27,7 @@ import { specialsOf, specialMods, moreDice, ruleCrit, wielderCheck, CAPACITY, re
 import { Stakes } from "../stakes/stakes.js";
 import { L, esc } from "../util.js";
 import { Iconics } from "./iconics.js";
+import { Attachments } from "./attachments.js";
 
 /** How long a roll waits for its card. */
 const PENDING_MS = 30000;
@@ -209,7 +210,8 @@ export const Arsenal = {
     const info = classify(item, loadedAmmo(item, actor), upgrades);
     // The weapon's own rules (its card): a flat modifier by name, and what the magazine held before the shot.
     const name = String(roll.constructor?.name ?? "");
-    const sp = specialsOf(item);
+    // With what its attachments add (the roll's location and ricochet aren't known yet: nothing here goes by them).
+    const sp = Attachments.specials(item, actor);
     const st = Rebuilds.state(actor, item);
     // "Its first Single Shot of a fight": once per combat (outside one, every shot is a first).
     const firstShot = !!sp?.firstShot && !/Aimed|Autofire|Suppressive/.test(name) && (!game.combat?.id || st.firstShot !== game.combat.id);
@@ -264,13 +266,20 @@ export const Arsenal = {
     const kind = rollKind(roll);
     if (!actor || !kind || !["weapon", "cyberware"].includes(item.type)) return;
     // A magazine of several kinds of ammo fires the kind the shooter chambered.
-    const mixed = specialsOf(item)?.mixed ? Iconics.chambered(actor, item) : null;
+    const mixed = Attachments.specials(item, actor)?.mixed ? Iconics.chambered(actor, item) : null;
     const ammo = mixed ?? loadedAmmo(item, actor);
     const upgrades = Rebuilds.upgradesOf(item, actor);
     const info = classify(item, ammo, upgrades);
     const traits = traitsOf(info.flavor, upgrades);
     const mode = actor.flags?.[SYSTEM_ID]?.[`firetype-${item.id}`] || "single";
     const state = Rebuilds.state(actor, item);
+    // The weapon's own rules (its card) with its attachments', as this roll finds them: the round
+    // fired, a charge, and on a damage roll where an Aimed Shot went and whether the shot was a ricochet.
+    const sp = Attachments.specials(item, actor, kind === "damage"
+      ? { ammo, charged: !!state.fired, head: mode === "aimed" && roll.location === "head", leg: mode === "aimed" && roll.location === "leg", ricochet: !!state.rico }
+      : { ammo, charged: Rebuilds.isCharged(actor, item) });
+    // An attachment that trades the Power Rebuild's Bonus Damage for something else (Pyro, Swiss Cheese).
+    if (sp?.noPowerBonus && info.flavor === "power") traits.critBonus = Math.max(0, traits.critBonus - FLAVOR_TRAITS.power.critBonus);
     const token = this.tokenFor(actor);
     // A ranged attack at someone behind a Human Shield goes at the shield.
     const shielded = Hold.retarget([...(game.user.targets ?? [])], { ranged: !!info.ranged && kind !== "damage" });
@@ -279,7 +288,7 @@ export const Arsenal = {
       kind, actorId: actor.id, itemId: item.id, tokenId: token?.id ?? null, mode, weapon: info.kind, flavor: info.flavor,
       ammoType: info.ammoType, ammoVariety: info.ammoVariety, explosive: info.explosive, area: !!info.area, ranged: info.ranged,
       tags: traits.tags, sources: traits.sources, targets: targets.map((t) => t.id), ricochet: false, charged: false, dv: null,
-      critBonus: traits.critBonus, smartLink: info.flavor !== "smart" && upgrades.some((u) => /smart ?gun link/i.test(u.name ?? ""))
+      critBonus: traits.critBonus, smartLink: info.flavor !== "smart" && upgrades.some((u) => GUN_LINK.test(u.name ?? ""))
     };
     const rebuilds = !!Settings.get("arsenalRebuilds");
     // The control group with shells: Autofire is a Shotgun Shell attack (the Autofire Skill, 4 shells, dodged at -3).
@@ -293,7 +302,6 @@ export const Arsenal = {
     if (kind === "attack") {
       const aimed = mode === "aimed" || (Bridge.rolls?.CPRAimedAttackRoll && roll instanceof Bridge.rolls.CPRAimedAttackRoll);
       // The weapon's own rules: a burst is named on the card; fired short, its damage is the card's.
-      const sp = specialsOf(item);
       const pre0 = this.pre.get(roll) ?? {};
       if (sp?.burst && info.ranged && (sp.burst.every || !["autofire", "suppressive"].includes(mode))) {
         const had = Number.isFinite(pre0.magazine) ? pre0.magazine : Infinity;
@@ -307,8 +315,10 @@ export const Arsenal = {
       const last = lastRound(state.mem, now);
       const memo = (sp?.memo ?? []).filter((m) => (m.when === "auto" && last.auto && mode === "autofire") || (m.when === "fired" && last.fired) || (m.when === "crit" && last.crit));
       if (memo.length) tag.memo = memo.map((m) => m.text);
-      const onAuto = mode === "autofire" ? (sp?.remind ?? []).filter((r) => r.on === "autofire").map((r) => r.text) : [];
-      if (onAuto.length) tag.remind = onAuto;
+      // Reminders for this attack: every one, an Autofire one, a Suppressive Fire one.
+      const onAttack = (sp?.remind ?? []).filter((r) => r.on === "attack" || (r.on === "autofire" && mode === "autofire") || (r.on === "suppressive" && mode === "suppressive"));
+      if (onAttack.some((r) => !r.fitted)) tag.remind = onAttack.filter((r) => !r.fitted).map((r) => r.text);
+      if (onAttack.some((r) => r.fitted)) tag.fitted = onAttack.filter((r) => r.fitted).map((r) => r.text);
       if (now.combat) {
         const mem = remember(state.mem, { ...now, kind: "attack", autofire: mode === "autofire" });
         if (sp?.autoLimit && mem.autoStreak >= sp.autoLimit) tag.autoStreak = { n: mem.autoStreak, over: mem.autoStreak > sp.autoLimit };
@@ -344,7 +354,13 @@ export const Arsenal = {
         if ((roll.mods ?? []).some((m) => m?.id === `${MODULE_ID}-smart` && Number(m.value) > 0)) tag.smartBonus = traits.attackMod;
         else if (info.ranged && info.flavor === "smart" && traits.needsLink && !Rebuilds.linked(actor)) tag.smartNoLink = true;
         tag.ricochet = ricochet;
-        if (state.ricochet) await Rebuilds.setState(actor, item, { ricochet: false });
+        // The switch goes off; that this shot bounced is kept for its damage roll (Critochet).
+        if (state.ricochet || !!state.rico !== ricochet) await Rebuilds.setState(actor, item, { ricochet: false, rico: ricochet });
+        // A link built into the gun (an Integrated Smartlink) that the shooter isn't plugged into.
+        if (tag.smartLink && !Rebuilds.linked(actor) && upgrades.every((u) => !GUN_LINK.test(u.name ?? "") || GUN_LINK_NEEDS.test(u.name ?? ""))) {
+          tag.smartLink = false;
+          tag.gunNoLink = true;
+        }
         // Improved Smart rounds ignore visual obscurement: those penalties come off the roll.
         if (improvedSmart(info)) {
           // Those ticked back on in the dialog come off too: the rounds ignore them.
@@ -380,12 +396,11 @@ export const Arsenal = {
     }
     if (kind === "damage" && info.ranged && !info.area && token && targets.length) {
       const charged = !!Rebuilds.state(actor, item).fired;
-      const cover = targets.map((t) => ({ name: t.name, ...Cover.forShot(token, t, { throughThin: charged && !specialsOf(item)?.noThrough }) })).filter((c) => c.kind);
+      const cover = targets.map((t) => ({ name: t.name, ...Cover.forShot(token, t, { throughThin: charged && !sp?.noThrough }) })).filter((c) => c.kind);
       if (cover.length) tag.cover = cover;
     }
     if (kind === "damage") {
       // The weapon's own rules on its damage: more dice on an Aimed Shot, a short burst's damage, SP ablated, its Critical Injury rule.
-      const sp = specialsOf(item);
       const extra = (roll.rollCardExtraArgs ??= {});
       if (state.shortBurst) {
         roll.formula = state.shortBurst;
@@ -419,10 +434,13 @@ export const Arsenal = {
       const dmgMemo = (sp?.memo ?? []).filter((m) => (m.when === "auto" && last.auto && roll.isAutofire) || (m.when === "crit" && last.crit));
       if (dmgMemo.length) tag.memo = dmgMemo.map((m) => m.text);
       // One-off rules, as reminders: always on the damage card for a target or a kill; on a Critical Injury for the rest.
-      const always = (sp?.remind ?? []).filter((r) => ["target", "kill"].includes(r.on) || (r.on === "autofire" && roll.isAutofire)).map((r) => r.text);
-      if (always.length) tag.remind = always;
-      const onCrit = (sp?.remind ?? []).filter((r) => r.on === "crit" || (r.on === "headCrit" && mode === "aimed" && roll.location === "head")).map((r) => r.text);
-      if (onCrit.length) tag.critRemind = onCrit;
+      // And every damage roll ("damage"), or an Aimed Shot's ("aimedDamage"): what a fitted attachment asks the table to remember.
+      const always = (sp?.remind ?? []).filter((r) => ["target", "kill", "damage"].includes(r.on) || (r.on === "autofire" && roll.isAutofire) || (r.on === "aimedDamage" && mode === "aimed"));
+      if (always.some((r) => !r.fitted)) tag.remind = always.filter((r) => !r.fitted).map((r) => r.text);
+      if (always.some((r) => r.fitted)) tag.fitted = always.filter((r) => r.fitted).map((r) => r.text);
+      const onCrit = (sp?.remind ?? []).filter((r) => r.on === "crit" || (r.on === "headCrit" && mode === "aimed" && roll.location === "head"));
+      if (onCrit.some((r) => !r.fitted)) tag.critRemind = onCrit.filter((r) => !r.fitted).map((r) => r.text);
+      if (onCrit.some((r) => r.fitted)) tag.critFitted = onCrit.filter((r) => r.fitted).map((r) => r.text);
       if (sp?.table) tag.table = sp.table;
       // The first damage roll of the fight, or of the Round.
       const first = sp?.crit?.when === "firstDamage" ? !!now.combat && !before.damageRolls : sp?.crit?.when === "firstRound" ? !!now.combat && before.damageRound !== now.round : false;
@@ -444,7 +462,8 @@ export const Arsenal = {
         if (Number.isFinite(Number(mixed.system?.ablationValue))) extra.ablationValue = Number(mixed.system.ablationValue);
       }
       if (sp?.effect) tag.effect = sp.effect;
-      if (sp?.check) tag.check = sp.check.text;
+      if (sp?.check?.fitted) (tag.fitted ??= []).push(sp.check.text);
+      else if (sp?.check) tag.check = sp.check.text;
       if (sp?.throughCover) tag.throughCover = true;
       if (sp?.ablate) {
         const more = state.fired && sp.ablate.charged ? sp.ablate.charged : sp.ablate.extra;
@@ -611,16 +630,21 @@ export const Arsenal = {
     if (a.round) notes.push(L(`${LANG}.Arsenal.Note.round`, { ammo: esc(a.round) }));
     for (const text of a.remind ?? []) notes.push(L(`${LANG}.Arsenal.Note.remind`, { text: esc(text) }));
     if (a.kind === "damage" && (a.crit || a.ruleCrit)) for (const text of a.critRemind ?? []) notes.push(L(`${LANG}.Arsenal.Note.critRemind`, { text: esc(text) }));
+    for (const text of a.fitted ?? []) notes.push(L(`${LANG}.Arsenal.Note.fitted`, { text: esc(text) }));
+    if (a.kind === "damage" && (a.crit || a.ruleCrit)) for (const text of a.critFitted ?? []) notes.push(L(`${LANG}.Arsenal.Note.critFitted`, { text: esc(text) }));
     for (const text of a.memo ?? []) notes.push(L(`${LANG}.Arsenal.Note.memo`, { text: esc(text) }));
     if (a.kind === "attack" && a.autoStreak) notes.push(L(`${LANG}.Arsenal.Note.${a.autoStreak.over ? "autoStreakOver" : "autoStreak"}`, { count: a.autoStreak.n }));
     if (a.kind === "attack" && a.bodyShort) notes.push(L(`${LANG}.Arsenal.Note.bodyShort`, a.bodyShort));
     if (a.kind === "attack" && a.recoil) notes.push(L(`${LANG}.Arsenal.Note.recoil`, { injury: named(a.recoil) }));
     if (a.kind === "attack" && a.wrongAmmo) notes.push(L(`${LANG}.Arsenal.Note.wrongAmmo`, { ammo: L(`${LANG}.Arsenal.AmmoOnly.${a.wrongAmmo}`) }));
     if (a.kind === "damage" && a.check) notes.push(L(`${LANG}.Arsenal.Note.check`, { text: esc(a.check) }));
-    if (a.kind === "damage" && a.effect && !a.effect.own) notes.push(a.effect.dv ? L(`${LANG}.Arsenal.Note.effectDv`, { dv: a.effect.dv, skill: esc(a.effect.skill), effect: named(a.effect.id) }) : L(`${LANG}.Arsenal.Note.effect`, { effect: named(a.effect.id) }));
+    // An effect that only a Critical Injury brings (Pyro) waits for one.
+    const effectOn = a.kind === "damage" && a.effect && (!a.effect.crit || a.crit || a.ruleCrit);
+    if (effectOn && !a.effect.own && !a.effect.crit) notes.push(a.effect.dv ? L(`${LANG}.Arsenal.Note.effectDv`, { dv: a.effect.dv, skill: esc(a.effect.skill), effect: named(a.effect.id) }) : L(`${LANG}.Arsenal.Note.effect`, { effect: named(a.effect.id) }));
     if (a.kind === "damage" && a.throughCover) notes.push(L(`${LANG}.Arsenal.Note.throughCover`));
     if (a.kind === "attack" && a.smartBonus) notes.push(L(`${LANG}.Arsenal.Note.smartBonus`, { value: a.smartBonus }));
     if (a.kind === "attack" && a.smartNoLink) notes.push(L(`${LANG}.Arsenal.Note.smartNoLink`));
+    if (a.kind === "attack" && a.gunNoLink) notes.push(L(`${LANG}.Arsenal.Note.gunNoLink`));
     if (a.kind === "attack" && a.unobscured) notes.push(L(`${LANG}.Arsenal.Note.unobscured`, { value: a.unobscured, ammo: esc(a.unobscuredBy ?? "") }));
     if (a.kind === "damage" && a.crit && a.critBonus) notes.push(L(`${LANG}.Arsenal.Note.powerCrit`));
     if (a.kind === "damage" && a.charged) notes.push(L(`${LANG}.Arsenal.Note.chargedDamage`));
@@ -634,7 +658,7 @@ export const Arsenal = {
       const doc = Blast.find(a.actorId, a.itemId);
       if (doc) buttons.push(`<button type="button" data-arsenal="apply" data-template="${esc(doc.uuid)}"><i class="fa-solid fa-burst"></i> ${L(`${LANG}.Arsenal.ApplyArea`)}</button>`);
     }
-    if (a.kind === "damage" && a.effect && a.targets?.length && (game.user.isGM || actor?.isOwner)) {
+    if (effectOn && a.targets?.length && (game.user.isGM || actor?.isOwner)) {
       buttons.push(`<button type="button" data-arsenal="effect"><i class="fa-solid fa-fire"></i> ${L(`${LANG}.Arsenal.EffectButton`, { effect: named(a.effect.id), count: a.targets.length })}</button>`);
     }
     if (a.kind === "damage" && a.table && (a.crit || a.ruleCrit) && (game.user.isGM || actor?.isOwner)) {
@@ -834,7 +858,7 @@ export const Arsenal = {
       this.chargeLook(t, item, on);
       if (on) {
         Sound.play("techCharge");
-        await Cards.post({ actor, kicker: L(`${LANG}.Arsenal.Kicker`), title: L(`${LANG}.Arsenal.ChargeTitle`, { name: esc(actor.name), weapon: esc(item.name) }), tone: "cyan", body: `<p>${L(`${LANG}.Arsenal.ChargeBody${{ free: "Free", half: "Half" }[specialsOf(item)?.chargeCost] ?? ""}`)}</p>` });
+        await Cards.post({ actor, kicker: L(`${LANG}.Arsenal.Kicker`), title: L(`${LANG}.Arsenal.ChargeTitle`, { name: esc(actor.name), weapon: esc(item.name) }), tone: "cyan", body: `<p>${L(`${LANG}.Arsenal.ChargeBody${{ free: "Free", half: "Half" }[Attachments.specials(item, actor)?.chargeCost] ?? ""}`)}</p>` });
       }
       return on;
     }

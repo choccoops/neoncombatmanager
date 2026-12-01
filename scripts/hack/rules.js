@@ -320,9 +320,15 @@ export function meetsNeed(key, items = []) {
   return chrome.some((i) => re.test(i.name ?? ""));
 }
 
-/** Deck Hardware on the target that stops a quickhack cold: its name, or null. */
+/** Deck Hardware that can't be thrown out of a system: a forced Jack Out fails against it (not the QKRASH Net). */
+export const holdsOn = (hardware = []) => hardware.find((n) => /(?:^|[^a-z])krash barrier/i.test(String(n ?? ""))) ?? null;
+
+/**
+ * Deck Hardware on the target that stops a quickhack cold: its name, or null. Hardened Circuitry
+ * stops the quickhacks that go for the deck and its programs.
+ */
 export function shieldAgainst(key, items = []) {
-  const want = key === "puppet" || key === "cyberpsychosis" ? /override lock/i : key === "overheat" ? /heat diffuser/i : null;
+  const want = key === "puppet" || key === "cyberpsychosis" ? /override lock/i : key === "overheat" ? /heat diffuser/i : DECK_NEEDS.includes(key) ? /hardened circuitry/i : null;
   if (!want) return null;
   return [...items].find((i) => i?.type === "itemUpgrade" && want.test(i.name ?? ""))?.name ?? null;
 }
