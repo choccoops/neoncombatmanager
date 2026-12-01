@@ -20,6 +20,7 @@ import { singleShots } from "../arsenal/specials.js";
 import { Iconics } from "../arsenal/iconics.js";
 import { Attachments } from "../arsenal/attachments.js";
 import { Switches } from "../neonfx/switches.js";
+import { Gear } from "../neonfx/gear.js";
 import { Hands } from "./hands.js";
 import { EncounterMode } from "../combat/mode.js";
 import { Hack } from "../hack/hack.js";
@@ -228,6 +229,9 @@ export function catalog(actor, { token = null, combat = game.combat } = {}) {
   for (const sw of Switches.of(actor)) {
     out.chrome.push({ key: sw.key, run: `chrome:${sw.key.slice(7)}`, label: sw.label, img: sw.img, icon: sw.img ? undefined : "fa-solid fa-microchip", on: sw.on, alert: sw.on });
   }
+
+  // What their chrome and armor upgrades let them do: a flash, a detox, Rocket Boosters, a shield thrown.
+  out.chrome.push(...Gear.entries(actor, token));
 
   // Utility: this module's windows for this character.
   // Security systems: search for the hidden ones; work on, take or look through the ones in reach.

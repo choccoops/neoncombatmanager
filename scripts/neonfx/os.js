@@ -61,8 +61,8 @@ export function soaked({ loss = 0, soak = null, body = 0, first = true } = {}) {
 /** The rules of a Chrome running condition's chrome ({ kind, os }). */
 export const rulesOf = (chrome) => OS_RULES[chrome?.os ?? chrome?.kind] ?? {};
 
-/** Does the body carry the load (a Full Body Conversion or a Cyberspine)? items: [{ name, type, installed }] */
-export const framed = (items = []) => items.some((i) => i.type === "cyberware" && i.installed && /cyberspine|\bfbc\b|full[- ]body con/i.test(i.name ?? ""));
+/** Does the body carry the load (a Full Body Conversion, a Cyberspine, or an Advanced Neural Link, which counts as one)? items: [{ name, type, installed }] */
+export const framed = (items = []) => items.some((i) => i.type === "cyberware" && i.installed && /cyberspine|advanced neural link|\bfbc\b|full[- ]body con/i.test(i.name ?? ""));
 
 /**
  * What starting it costs right now, pure.
@@ -216,7 +216,11 @@ export const OS = {
     for (const id of rules.turn ?? []) if (Conditions.has(id, actor)) await Conditions.remove(id, actor);
     // A Rage Governor in the Berserk: half an hour's cooldown, and the crash when it stops.
     const governed = kind === "berserk" && fittedTo(actor, /^rage governor\b/i, /berserk/i);
-    const cooldown = governed && rules.cooldown ? Math.min(rules.cooldown, RAGE_COOLDOWN) : rules.cooldown;
+    const base = governed && rules.cooldown ? Math.min(rules.cooldown, RAGE_COOLDOWN) : rules.cooldown;
+    // A Newton Module set on the piece (or its Operating System) halves it; a Quantum Tuner does for all of them.
+    const { Timed } = await import("./timed.js");
+    const { chromeKind } = await import("./chrome.js");
+    const cooldown = Timed.cooldown(actor, [...(actor.items ?? [])].filter((i) => chromeKind(i.name)?.kind === kind).map((i) => i.name), base);
     if (cooldown) await this._keep(actor, kind, { until: now() + cooldown, early: Number(this.cool(actor, kind)?.early) || 0 });
     const lines = [];
     if (governed && !Registry.get(RAGE_CRASH)?.disabled) {

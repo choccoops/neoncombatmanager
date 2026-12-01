@@ -29,7 +29,10 @@
  *   remindOnce  a reminder on the bearer's next Turn start, once
  *   suppressedBy  conditions whose presence switches this one's changes off (addictions)
  *   purges      categories removed when this is added (Rapidetox)
- *   immune      { items: [names] } gear or cyberware that makes the bearer immune
+ *   immune      { items: [names], conditions: [ids] } gear or cyberware in use, or a condition running, that makes the bearer immune
+ *   alsoUnless  { <also id>: [condition ids] }: one of `also` left out for a bearer with one of those running
+ *   endsTurn    goes at the end of the bearer's Turn (the next one, when it's marked to sit the current one out)
+ *   loseMove    the bearer's next Turn has no Move Action; the condition goes as that Turn starts
  *   heal        HP healed when added (Speedheal), unless Mortally Wounded
  *   healBonus   { items: [names], value }: chrome that adds to that heal (a Universal Booster)
  *   stabilize   a Mortally Wounded bearer goes to 1 HP, Unconscious for a minute, Death Save penalty reset
@@ -130,7 +133,19 @@ export const CONDITIONS = [
   { id: "blind", category: "combat", img: `${S}/blinded.svg`, page: 130, sight: -4 },
   { id: "deaf", category: "combat", img: `${S}/deafened.svg`, page: 130, changes: [{ key: "bonuses.perceptionHearing", value: -4 }], immune: { items: ["Level Damper"] } },
   // 2070: a flashbang is a Damaged Eye and a Damaged Ear for a minute (no Bonus Damage).
-  { id: "flashbanged", category: "combat", img: `${A}/flashbang.svg`, page: "346 · 2070", duration: 60, immune: { items: ["Anti-Dazzle"] }, also: ["damagedEye", "damagedEar"] },
+  { id: "flashbanged", category: "combat", img: `${A}/flashbang.svg`, page: "346 · 2070", duration: 60, immune: { items: ["Anti-Dazzle"] }, also: ["damagedEye", "damagedEar"], alsoUnless: { damagedEye: ["chromeOptiShield"] } },
+  // A light thrown in the eyes (a Flashbulb, paired Sparkle-ize, four laser fingers): a Damaged Eye for a minute, no Bonus Damage.
+  { id: "dazzled", category: "combat", img: `${A}/flashbang.svg`, page: "2070", duration: 60, hud: false, immune: { items: ["Anti-Dazzle"], conditions: ["chromeOptiShield"] }, also: ["damagedEye"] },
+  // Caught in a net launcher's net: no Move Action, -2 to anything physical (a toggle in the roll), until cut or wriggled out of.
+  { id: "netted", category: "combat", img: `${S}/grappled.svg`, page: "2070", changes: [{ key: "bonuses.allActions", value: -2, situational: true, onByDefault: true }] },
+  // Hit in melee by someone with Dense Marrow: -2 to the next Evasion, for a Round.
+  { id: "denseMarrowHit", category: "combat", img: `${A}/into-the-wall.svg`, page: "2070", hud: false, duration: 3, changes: [{ key: "bonuses.evasion", value: -2, situational: true, onByDefault: true }] },
+  // A Shock Tip's jolt: what was in hand is dropped, and the next Turn has no Move Action.
+  { id: "shockTipped", category: "combat", img: `${A}/electrocuted.svg`, page: "2070", hud: false, duration: 6, loseMove: true },
+  // Gear that lasts until a Turn is over (scripts/neonfx/defence.js, gear.js).
+  { id: "scarCoalescer", category: "combat", img: `${A}/chrome-running.svg`, page: "2070", hud: false, endsTurn: true, changes: [{ key: "bonuses.universalDamageReduction", value: 2 }] },
+  { id: "rocketBoost", category: "combat", img: `${A}/chrome-running.svg`, page: "2070", hud: false, endsTurn: true, changes: [{ key: "system.stats.move.value", value: 10, mode: 5, priority: 60 }] },
+  { id: "assaultStyle", category: "combat", img: `${S}/cover.svg`, page: "2070", hud: false, endsTurn: true, changes: [{ key: "system.stats.move.value", value: -1 }, { key: "system.stats.move.value", value: 2, mode: 4 }] },
   { id: "teargassed", category: "combat", img: `${A}/teargas.svg`, page: 347, duration: 60, changes: [{ key: "bonuses.ranged", value: -2 }, { key: "bonuses.perceptionSight", value: -2 }] },
   { id: "sleep", category: "combat", img: `${S}/sedative.svg`, page: 346, duration: 60, overlay: true, also: ["prone"] },
   { id: "emp", category: "combat", img: `${S}/emp.svg`, page: 345, duration: 60 },
@@ -173,6 +188,8 @@ export const CONDITIONS = [
   // bonus (off until the GM switches it on in the roll). Follows Humanity when mirrorCyberpsychosis is on.
   { id: "extremeCyberpsychosis", category: "situation", img: `${A}/extreme-cyberpsychosis.svg`, page: "2070", remindOnce: true,
     changes: [{ key: "bonuses.allActions", value: 2, situational: true }] },
+  // A Sponsored Cybereye's ad, when the GM likes: -1 to anything by sight until an Action closes it.
+  { id: "adPopup", category: "situation", img: `${A}/qh-popup.svg`, page: "2070", sight: -1 },
   { id: "smoke", category: "situation", img: `${A}/smoke.svg`, page: 347, duration: 60, sight: -4 },
   // The 2070 gun in hand (2070 Ch07, The Three Flavors): put on and taken off by Neon Arsenal as
   // weapons are equipped. No changes: Neon Arsenal adds the numbers on the roll itself.
@@ -269,6 +286,8 @@ export const CONDITIONS = [
   { id: "chromeCloak", category: "chrome", img: `${A}/chrome-running.svg`, page: "2070" },
   { id: "chromeMicrorotors", category: "chrome", img: `${A}/chrome-running.svg`, page: "2070", duration: 6 },
   { id: "chromeKers", category: "chrome", img: `${A}/chrome-running.svg`, page: "2070" },
+  // Kiroshi OptiShield: the mirrorshades are out. No flash blinds (a flashbang still deafens).
+  { id: "chromeOptiShield", category: "chrome", img: `${A}/chrome-running.svg`, page: "2070" },
   // Tactile Boost (p.359): a hand on a surface feels motion within 20 m/yds; Neon FX shows it (scripts/neonfx/tactile.js).
   { id: "tactileBoost", category: "chrome", img: `${A}/tactile-boost.svg`, page: "p.359" },
 

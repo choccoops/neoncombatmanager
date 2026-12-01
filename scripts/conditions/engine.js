@@ -108,6 +108,12 @@ export const Conditions = {
     return made;
   },
 
+  /** Is the bearer protected from a condition: by gear in use (`immune.items`), or by a condition running on them (`immune.conditions`)? */
+  immune(actor, c) {
+    if (c?.immune?.items?.length && CPR.hasGear(actor, c.immune.items)) return true;
+    return !!c?.immune?.conditions?.length && c.immune.conditions.some((id) => this.has(id, actor));
+  },
+
   async _addOne(actor, c, options) {
     if (!actor.isOwner) return Socket.request("addCondition", { actor: actor.uuid, id: c.id, options });
     // Already On Fire (2070): a fire that wouldn't raise the stage still pushes it up one.
@@ -119,7 +125,7 @@ export const Conditions = {
         c = next;
       }
     }
-    if (!options.force && c.immune?.items?.length && CPR.hasGear(actor, c.immune.items)) {
+    if (!options.force && this.immune(actor, c)) {
       ui.notifications?.info(L(`${LANG}.Notify.Immune`, { name: actor.name, condition: c.name }));
       return null;
     }
@@ -250,7 +256,7 @@ export const Conditions = {
       if (!effect.flags?.[MODULE_ID]?.[FLAGS.condition]) update[`flags.${MODULE_ID}.${FLAGS.condition}`] = c.id;
       if (effect.duration?.seconds && !Number.isFinite(effect.duration?.startTime)) update["duration.startTime"] = game.time.worldTime;
       const actor = effect.parent;
-      if (!options?.[MODULE_ID]?.source && c.immune?.items?.length && actor?.documentName === "Actor" && CPR.hasGear(actor, c.immune.items)) {
+      if (!options?.[MODULE_ID]?.source && actor?.documentName === "Actor" && this.immune(actor, c)) {
         ui.notifications?.info(L(`${LANG}.Notify.Immune`, { name: actor.name, condition: c.name }));
         return false;
       }
@@ -282,6 +288,8 @@ export const Conditions = {
     // Tagged with this effect, so removing it takes them off too.
     for (const id of c.also ?? []) {
       if (this.has(id, actor)) continue;
+      // One it brings only to someone without the protection (a flashbang's Damaged Eye, behind mirrorshades).
+      if ((c.alsoUnless?.[id] ?? []).some((x) => this.has(x, actor))) continue;
       await this.add(id, actor, { duration: Registry.get(id)?.duration ?? c.duration, flags: { [MODULE_ID]: { [FLAGS.alsoOf]: effect.id } } });
     }
     if (c.purges?.length) {
@@ -394,8 +402,11 @@ export const Conditions = {
   /** A Critical Injury item arrived some other way (rolled on CPR's tables, dragged on): show it. */
   async onCreateItem(item, options, userId) {
     if (item.type !== "criticalInjury" || options?.[MODULE_ID]?.fromCondition || !this._runs(userId)) return;
-    if (!Settings.get("mirrorCriticals")) return;
     const actor = item.parent;
+    // Chrome that keeps this injury off its bearer: it's gone again, and there's nothing to show.
+    const { Defence } = await import("../neonfx/defence.js");
+    if (await Defence.onCritical(item, actor)) return;
+    if (!Settings.get("mirrorCriticals")) return;
     const c = Registry.all().find((x) => x.critical && x.critical.name.toLowerCase() === item.name.toLowerCase());
     if (!actor || !c || c.disabled) return;
     if (actor.effects.some((e) => e.getFlag(MODULE_ID, FLAGS.item) === item.id)) return;

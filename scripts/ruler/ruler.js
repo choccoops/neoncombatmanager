@@ -83,8 +83,10 @@ export const NeonRuler = {
     return reach(CPR.stat(actor, "move"), {
       prone: Conditions.has("prone", actor),
       grappled: Conditions.has("grappled", actor),
-      // Behind a deployed Bipod there's no Move Action either.
-      noMove: !!cb?.flags?.[MODULE_ID]?.[PATH_FLAG]?.noMove || Attachments.pinned(actor)
+      // Behind a deployed Bipod there's no Move Action either, nor in a net.
+      noMove: !!cb?.flags?.[MODULE_ID]?.[PATH_FLAG]?.noMove || Attachments.pinned(actor) || Conditions.has("netted", actor),
+      // Skate Feet: 6 m more on a Run (the system's bonuses.run where an effect gives it, else by the chrome's name).
+      runBonus: Math.max(Number(actor.bonuses?.run) || 0, CPR.hasGear(actor, ["Skate Foot"]) ? 6 : 0)
     });
   },
 

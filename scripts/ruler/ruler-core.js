@@ -15,15 +15,17 @@ export const COLORS = { move: 0x05d9e8, run: 0xf3e600, over: 0xff2a6d, history: 
 /**
  * How far a character gets this Turn, in m/yds: { move, run, why }.
  * @param {number} MOVE - the character's MOVE now (conditions included)
- * @param {object} [ctx] - { prone, grappled, noMove } (noMove: a lost Move Action, e.g. Damaged Ear)
+ * @param {object} [ctx] - { prone, grappled, noMove, runBonus } (noMove: a lost Move Action, e.g. Damaged Ear;
+ *   runBonus: metres a Run adds beyond the MOVE's own, e.g. Skate Feet's 6)
  */
-export function reach(MOVE, { prone = false, grappled = false, noMove = false } = {}) {
+export function reach(MOVE, { prone = false, grappled = false, noMove = false, runBonus = 0 } = {}) {
+  const more = Math.max(0, Number(runBonus) || 0);
   const step = Math.max(0, Number(MOVE) || 0) * 2;
   if (prone) return { move: 0, run: 0, why: "prone" };
   if (grappled) return { move: 0, run: 0, why: "grappled" };
   // A lost Move Action leaves the Run (the Action) as the only way to move.
-  if (noMove) return { move: 0, run: step, why: "noMove" };
-  return { move: step, run: step * 2, why: null };
+  if (noMove) return { move: 0, run: step + more, why: "noMove" };
+  return { move: step, run: step * 2 + more, why: null };
 }
 
 /**

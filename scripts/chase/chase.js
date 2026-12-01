@@ -38,6 +38,10 @@ export const NOS_FLAG = "nos";
  * The chase lives on the combat (flags[MODULE].chase), written by the active GM; every client
  * draws from it. A driver's client rolls, and asks the GM to write what the roll decided.
  */
+/** The upgrades mounted on a vehicle: [{ name, variant }] (the choice made on one that covers several, where it's been made). */
+export const mounted = (vehicle) => [...(vehicle?.items ?? [])].filter((i) => i.type === "itemUpgrade" && (i.flags?.[VAS]?.mounted ?? true))
+  .map((i) => ({ name: i.name, variant: i.flags?.[MODULE_ID]?.variant ?? i.flags?.["cpr-neon-hub"]?.variant ?? null }));
+
 export const Chase = {
   get on() {
     return !!Settings.get("chaseGrid");
@@ -105,7 +109,12 @@ export const Chase = {
     const actor = token?.actor ?? null;
     const v = chase?.vehicles?.[id] ?? null;
     const seats = actor?.flags?.[VAS]?.positions ?? [];
-    const kind = Rules.kindOf(seats, actor?.flags?.[HUB]?.vehicle2070?.kind ?? null);
+    // An AV-4 Engine Upgrade in the air: it flies, and it's flown.
+    const flying = !!actor?.flags?.[MODULE_ID]?.flying && Rules.wheelKit(mounted(actor).map((u) => u.name)).av4;
+    const kind = flying ? "air" : Rules.kindOf(seats, actor?.flags?.[HUB]?.vehicle2070?.kind ?? null);
+    const surface = (v ? game.combat : null)?.flags?.[MODULE_ID]?.chaseSurface === "offroad" ? "offroad" : "pavement";
+    const towing = !!actor?.flags?.[MODULE_ID]?.towing;
+    const upgrades = mounted(actor);
     const hp = actor?.system?.derivedStats?.hp ?? {};
     const move = Number(actor?.system?.stats?.move?.value) || 0;
     const damaged = Rules.isDamaged(hp.value, hp.max);
@@ -126,6 +135,9 @@ export const Chase = {
       img: token?.document?.texture?.src ?? actor?.img ?? ICON,
       occupants: actor ? Hack.occupants(actor) : [],
       limits: Rules.limits(conds, { kind, lowLight }),
+      // What its upgrades add to the driver's Checks: by what the Check is for.
+      gear: { maneuver: Rules.rideMods(upgrades, { what: "maneuver", kind, surface, towing }), position: Rules.rideMods(upgrades, { what: "position", kind, surface, towing }) },
+      flying, towing, surface,
       positioning: Rules.positioning({ move, damaged, pit: !!v?.pit })
     };
   },
@@ -528,7 +540,10 @@ export const Chase = {
     if (info.override) mods.push(L(`${LANG}.Chase.Card.ModOverride`, { n: rank }));
     if (info.limits.mod) mods.push(L(`${LANG}.Chase.Card.ModHack`, { n: info.limits.mod }));
     if (help) mods.push(L(`${LANG}.Chase.Card.ModHelp`, { n: help }));
-    return { total: (Number(check.total) || 0) + rank + info.limits.mod + help, mods: mods.join(", ") };
+    // Tires, thrusters, a Stunt Frame, a trailer in tow.
+    const gear = info.gear?.[what === "position" ? "position" : "maneuver"] ?? { value: 0, parts: [] };
+    for (const g of gear.parts) mods.push(L(`${LANG}.Chase.Card.ModGear`, { name: esc(g.name), n: g.value > 0 ? `+${g.value}` : g.value }));
+    return { total: (Number(check.total) || 0) + rank + info.limits.mod + help + gear.value, mods: mods.join(", ") };
   },
 
   _mine(id, combat) {
@@ -968,6 +983,8 @@ export const Chase = {
       buttons.push(B("endRound", "fa-solid fa-forward-step"));
       if (inIt.some((t) => !chase.vehicles[t.id].out)) buttons.push(B("stopped", "fa-solid fa-hand"), B("crash", "fa-solid fa-car-burst"));
       if (inIt.length) buttons.push(B("refill", "fa-solid fa-fire-flame-simple"));
+      // What's under the wheels: Racing Tires count on pavement, Offroad Tires off it.
+      buttons.push(B(combat?.flags?.[MODULE_ID]?.chaseSurface === "offroad" ? "pavement" : "offroad", "fa-solid fa-road"));
     }
     if (chase) buttons.push(B("end", "fa-solid fa-xmark"));
     const pick = await Compat.DialogV2.wait({
@@ -996,6 +1013,10 @@ export const Chase = {
         return true;
       case "end":
         return this.end(combat);
+      case "offroad":
+      case "pavement":
+        await combat?.setFlag?.(MODULE_ID, "chaseSurface", what);
+        return what;
       default:
         return null;
     }

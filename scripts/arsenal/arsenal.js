@@ -30,6 +30,8 @@ import { Iconics } from "./iconics.js";
 import { fittedTo } from "../neonfx/enhancements.js";
 import { Attachments, isArm } from "./attachments.js";
 import { bandMod, reliefOf, liveSwitches, lowDieBonus, heavyFormula } from "./attachments-data.js";
+import { weaponBody, hasChrome, rerollOnes, speedBoost } from "../neonfx/gear-data.js";
+import { Defence, FIRE } from "../neonfx/defence.js";
 
 /** How long a roll waits for its card. */
 const PENDING_MS = 30000;
@@ -262,6 +264,10 @@ export const Arsenal = {
         }
       }
       if (improvedSmart(info)) done.unobscured = this.unobscure(actor, roll);
+      // Masking Ink on whoever is targeted: Improved Smart rounds find them 2 harder.
+      if (improvedSmart(info) && target?.actor && hasChrome([...(target.actor.items ?? [])], /^masking ink\b/i) && !has(`${MODULE_ID}-masking`)) {
+        roll.mods.push({ id: `${MODULE_ID}-masking`, value: -2, source: L(`${LANG}.Arsenal.Mod.maskingInk`), key: "bonuses.ranged", category: "combat" });
+      }
       done.smart = true;
     }
     // Penalties a grip gives back (an Angled Foregrip, a Rubber Grip): last, once the roll's penalties are all there.
@@ -320,6 +326,9 @@ export const Arsenal = {
     const upgrades = Rebuilds.upgradesOf(item, actor);
     const info = classify(item, ammo, upgrades);
     const traits = traitsOf(info.flavor, upgrades);
+    const chromeOf = [...(actor.items ?? [])];
+    // A Ballistic Coprocessor in the shooter: +1 to ricochets (it doesn't add to a Ricochet Compensator's).
+    if (hasChrome(chromeOf, /^ballistic coprocessor\b/i)) traits.ricochetBonus = Math.max(traits.ricochetBonus, 1);
     const mode = actor.flags?.[SYSTEM_ID]?.[`firetype-${item.id}`] || "single";
     const state = Rebuilds.state(actor, item);
     // The weapon's own rules (its card) with its attachments', as this roll finds them: the round
@@ -337,6 +346,7 @@ export const Arsenal = {
       kind, actorId: actor.id, itemId: item.id, tokenId: token?.id ?? null, mode, weapon: info.kind, flavor: info.flavor,
       ammoType: info.ammoType, ammoVariety: info.ammoVariety, explosive: info.explosive, area: !!info.area, ranged: info.ranged,
       tags: traits.tags, sources: traits.sources, targets: targets.map((t) => t.id), ricochet: false, charged: false, dv: null,
+      melee: !info.ranged, skill: String(item.system?.weaponSkill ?? ""),
       critBonus: traits.critBonus, smartLink: info.flavor !== "smart" && upgrades.some((u) => GUN_LINK.test(u.name ?? ""))
     };
     const rebuilds = !!Settings.get("arsenalRebuilds");
@@ -382,7 +392,7 @@ export const Arsenal = {
       // What the weapon asks of its shooter, and of its ammo.
       if (sp?.bodyReq || sp?.recoil || sp?.recoilAuto) {
         const arms = [...(actor.items ?? [])].filter((i) => i.type === "cyberware" && i.system?.type === "cyberArm" && i.system?.isInstalled).length;
-        const check = wielderCheck(sp, { body: CPR.stat(actor, "body"), cyberarms: arms, prone: Conditions.has("prone", actor) }, { autofire: mode === "autofire" });
+        const check = wielderCheck(sp, { body: weaponBody(chromeOf, CPR.stat(actor, "body")), cyberarms: arms, prone: Conditions.has("prone", actor) }, { autofire: mode === "autofire" });
         // Set on a Bipod, the weapon is mounted: its BODY isn't asked for.
         if (check.short && !sp?.mounted) tag.bodyShort = check.short;
         if (check.injury) {
@@ -392,6 +402,8 @@ export const Arsenal = {
       }
       if (sp?.ammoOnly && info.ranged && info.ammoType && info.ammoType !== sp.ammoOnly) tag.wrongAmmo = sp.ammoOnly;
       if (sp?.aimedDodge && mode === "aimed") tag.dodgePenalty = sp.aimedDodge;
+      // A net launcher's hit: the net, offered from this card (it rolls no damage).
+      if (sp?.net) tag.effect = { id: "netted", onAttack: true };
       // The weapon's own switches: those on are named on the card; a one-shot goes off with this
       // attack, and its part in the damage waits for the damage roll (a new attack forgets it).
       const swOn = liveSwitches(state, Attachments.now(actor));
@@ -492,6 +504,11 @@ export const Arsenal = {
           tag.aimedDice = dice;
         }
       }
+      // Mantis Blades, both out: one Very Heavy weapon's damage.
+      if (sp?.bothOut && liveSwitches(state, Attachments.now(actor), { damage: true }).includes("bothOut") && typeof roll.formula === "string") {
+        roll.formula = roll.formula.replace(/\d+d\d+/, sp.bothOut);
+        tag.bothOut = sp.bothOut;
+      }
       // More dice from what's fitted (a cocked lever, a jump's Airstrike, a charged Wallpuncher): not on Autofire's 2d6.
       if (sp?.dice && !roll.isAutofire && typeof roll.formula === "string" && !state.shortBurst) {
         roll.formula = moreDice(roll.formula, sp.dice);
@@ -569,6 +586,29 @@ export const Arsenal = {
           if (mark) await actor.update({ [`flags.${MODULE_ID}.springJoints`]: mark });
         }
       }
+      const brawl = /^brawling$/i.test(tag.skill) || ["unarmed", "martialArts"].includes(String(item.system?.weaponType ?? ""));
+      // Rocket Boosters fired this Turn: the Brawling attack they carry halves the target's SP and floors them.
+      if (brawl && Conditions.has("rocketBoost", actor)) {
+        extra.ignoreArmorPercent = Math.max(Number(extra.ignoreArmorPercent) || 0, 50);
+        tag.halfSP = true;
+        tag.rocket = true;
+        if (!sp?.effect) tag.effect = { id: "prone", own: true };
+      }
+      // Dice that are rolled again while they show a 1: a Deep-Field Visual Interface on a far Aimed Shot, Mantis Blades at speed.
+      const far = mode === "aimed" && info.ranged && token && targets[0] ? Dv.distance(token, targets[0]) >= 51 : false;
+      const deep = far && ["deep-field visual interface", "visual cortex support", "targeting scope"].every((n) => hasChrome(chromeOf, new RegExp(n, "i")));
+      const blades = /mantis blades?/i.test(item.name ?? "") && speedBoost(Conditions.active(actor));
+      if ((deep || blades) && typeof roll.formula === "string" && !/rr1|dl\d/.test(roll.formula)) {
+        roll.formula = rerollOnes(roll.formula);
+        tag.rerollOnes = true;
+      }
+      // In melee: Dense Marrow in the attacker, a Shock Tip on a Brawling hit, an Implanted Linear Frame's reach into cover.
+      if (!info.ranged && hasChrome(chromeOf, /^dense marrow\b/i)) tag.marrow = true;
+      if (brawl && hasChrome(chromeOf, /^shock tip cyberfinger\b/i)) tag.shockTip = true;
+      if (brawl && (fittedTo(actor, /^bionic joints\b/i, /linear frame/i) || fittedTo(actor, /^siege actuators\b/i, /linear frame/i))) tag.frameCover = true;
+      if (sp?.ignoreBelowSP) extra.ignoreBelowSP = Math.max(Number(extra.ignoreBelowSP) || 0, sp.ignoreBelowSP);
+      // An Electromag Recycler: a charged hit makes next Turn's charge cheaper.
+      if (state.fired && hasChrome(chromeOf, /^electromag recycler\b/i) && now.combat) await Rebuilds.setState(actor, item, { recycle: { combat: now.combat, round: now.round } });
       if (sp?.chaos && state.chaosAblation) extra.ablationValue = state.chaosAblation;
       if (mixed && mixed.id !== loadedAmmo(item, actor)?.id) {
         // The damage card goes by the round that was fired, not the one the magazine was filled with.
@@ -609,6 +649,22 @@ export const Arsenal = {
       tag.charged = charged;
       tag.push = info.area ? null : traits.push;
       if (charged) await Rebuilds.setState(actor, item, { fired: false });
+    }
+    // An arc that stuns (the Arc-Thrower): no Critical Injury, nothing ablated, and it can't take the last HP.
+    if (kind === "damage" && (sp?.noCrit || sp?.noAblate || sp?.nonLethal)) {
+      const extra = (roll.rollCardExtraArgs ??= {});
+      if (sp.noCrit) {
+        roll.bonusDamage = 0;
+        tag.critBonus = 0;
+        tag.noCrit = true;
+      }
+      if (sp.noAblate) extra.ablationValue = 0;
+      if (sp.nonLethal) {
+        // The system's damage card spares the last HP for Rubber ammo: this goes by it.
+        extra.ammoType = "rubber";
+        tag.nonLethal = true;
+        if (!tag.effect) tag.effect = { id: "unconscious", own: true };
+      }
     }
     this.pending = { tag, roll, at: Date.now() };
   },
@@ -755,6 +811,12 @@ export const Arsenal = {
     if (a.kind === "damage" && a.capAdd) notes.push(L(`${LANG}.Arsenal.Note.capAdd`, { value: a.capAdd }));
     if (a.kind === "damage" && a.ammoAs) notes.push(L(`${LANG}.Arsenal.Note.ammoAs`, { ammo: esc(L(`${LANG}.Arsenal.AmmoAs.${a.ammoAs}`)) }));
     if (a.kind === "damage" && a.halfSP) notes.push(L(`${LANG}.Arsenal.Note.halfSP`));
+    if (a.kind === "damage" && a.bothOut) notes.push(L(`${LANG}.Arsenal.Note.bothOut`, { damage: a.bothOut }));
+    if (a.kind === "damage" && a.rerollOnes) notes.push(L(`${LANG}.Arsenal.Note.rerollOnes`));
+    if (a.kind === "damage" && a.rocket) notes.push(L(`${LANG}.Arsenal.Note.rocket`));
+    if (a.kind === "damage" && a.noCrit) notes.push(L(`${LANG}.Arsenal.Note.noCrit`));
+    if (a.kind === "damage" && a.nonLethal) notes.push(L(`${LANG}.Arsenal.Note.nonLethal`));
+    if (a.kind === "damage" && a.frameCover) notes.push(L(`${LANG}.Arsenal.Note.frameCover`));
     if (a.kind === "damage" && a.springJoints) notes.push(L(`${LANG}.Arsenal.Note.springJoints`));
     if (a.kind === "damage" && a.critSwap && (a.crit || a.ruleCrit)) notes.push(L(`${LANG}.Arsenal.Note.critSwap`, { effect: esc(Registry.get(a.critSwap)?.name ?? a.critSwap) }));
     if (a.kind === "damage" && a.shortBurst) notes.push(L(`${LANG}.Arsenal.Note.shortBurstDamage`, { damage: a.shortBurst }));
@@ -777,7 +839,7 @@ export const Arsenal = {
     if (a.kind === "attack" && a.wrongAmmo) notes.push(L(`${LANG}.Arsenal.Note.wrongAmmo`, { ammo: L(`${LANG}.Arsenal.AmmoOnly.${a.wrongAmmo}`) }));
     if (a.kind === "damage" && a.check) notes.push(L(`${LANG}.Arsenal.Note.check`, { text: esc(a.check) }));
     // An effect that only a Critical Injury brings (Pyro) waits for one.
-    const effectOn = a.kind === "damage" && a.effect && (!a.effect.crit || a.crit || a.ruleCrit);
+    const effectOn = a.effect && (a.effect.onAttack ? a.kind === "attack" : a.kind === "damage" && (!a.effect.crit || a.crit || a.ruleCrit));
     if (effectOn && !a.effect.own && !a.effect.crit) notes.push(a.effect.dv ? L(`${LANG}.Arsenal.Note.effectDv`, { dv: a.effect.dv, skill: esc(a.effect.skill), effect: named(a.effect.id) }) : L(`${LANG}.Arsenal.Note.effect`, { effect: named(a.effect.id) }));
     if (a.kind === "damage" && a.throughCover) notes.push(L(`${LANG}.Arsenal.Note.throughCover`));
     if (a.kind === "attack" && a.smartBonus) notes.push(L(`${LANG}.Arsenal.Note.smartBonus`, { value: a.smartBonus }));
@@ -798,6 +860,12 @@ export const Arsenal = {
     }
     if (effectOn && a.targets?.length && (game.user.isGM || actor?.isOwner)) {
       buttons.push(`<button type="button" data-arsenal="effect"><i class="fa-solid fa-fire"></i> ${L(`${LANG}.Arsenal.EffectButton`, { effect: named(a.effect.id), count: a.targets.length })}</button>`);
+    }
+    if (a.kind === "damage" && a.marrow && a.targets?.length && (game.user.isGM || actor?.isOwner)) {
+      buttons.push(`<button type="button" data-arsenal="marrow"><i class="fa-solid fa-bone"></i> ${L(`${LANG}.Arsenal.MarrowButton`)}</button>`);
+    }
+    if (a.kind === "damage" && a.shockTip && a.targets?.length && actor?.isOwner) {
+      buttons.push(`<button type="button" data-arsenal="shock"><i class="fa-solid fa-bolt"></i> ${L(`${LANG}.Arsenal.ShockTipButton`)}</button>`);
     }
     if (a.kind === "damage" && a.table && (a.crit || a.ruleCrit) && (game.user.isGM || actor?.isOwner)) {
       buttons.push(`<button type="button" data-arsenal="table"><i class="fa-solid fa-dice-d6"></i> ${L(`${LANG}.Arsenal.TableButton`, { die: a.table.die })}</button>`);
@@ -834,7 +902,17 @@ export const Arsenal = {
     box.querySelector("[data-arsenal=effect]")?.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.currentTarget.disabled = true;
-      this.applyEffect(a).catch((err) => ui.notifications.error(err.message));
+      this.applyEffect(a, damageFromHtml(message.content)?.total ?? null).catch((err) => ui.notifications.error(err.message));
+    });
+    box.querySelector("[data-arsenal=marrow]")?.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.currentTarget.disabled = true;
+      Socket.request("arsenalConditions", { scene: canvas?.scene?.id, tokens: a.targets, ids: ["denseMarrowHit"] }).catch((err) => ui.notifications.error(err.message));
+    });
+    box.querySelector("[data-arsenal=shock]")?.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.currentTarget.disabled = true;
+      import("../neonfx/gear.js").then(({ Gear }) => Gear.shockTip(actor, a.targets)).catch((err) => ui.notifications.error(err.message));
     });
     box.querySelector("[data-arsenal=equalizer]")?.addEventListener("click", (ev) => {
       ev.preventDefault();
@@ -886,9 +964,9 @@ export const Arsenal = {
   },
 
   /** Put a weapon's effect (On Fire, Prone...) on the targets its damage card was rolled against (through the GM). */
-  applyEffect(a) {
+  applyEffect(a, damage = null) {
     if (!a?.effect?.id || !a.targets?.length) return Promise.resolve(0);
-    return Socket.request("arsenalConditions", { scene: canvas?.scene?.id, tokens: a.targets, ids: [a.effect.id] });
+    return Socket.request("arsenalConditions", { scene: canvas?.scene?.id, tokens: a.targets, ids: [a.effect.id], ...(damage === null ? {} : { damage }) });
   },
 
   /** A weapon that takes no capacity attachments has one fitted: say so (whoever fitted it). */
@@ -1033,7 +1111,12 @@ export const Arsenal = {
       this.chargeLook(t, item, on);
       if (on) {
         Sound.play("techCharge");
-        await Cards.post({ actor, kicker: L(`${LANG}.Arsenal.Kicker`), title: L(`${LANG}.Arsenal.ChargeTitle`, { name: esc(actor.name), weapon: esc(item.name) }), tone: "cyan", body: `<p>${L(`${LANG}.Arsenal.ChargeBody${{ free: "Free", half: "Half" }[Attachments.specials(item, actor)?.chargeCost] ?? ""}`)}</p>` });
+        // An Electromag Recycler, the Turn after a charged hit: this charge costs a step less.
+        const rc = Rebuilds.state(actor, item).recycle;
+        const nowAt = this.now();
+        const recycled = !!rc && !!nowAt.combat && rc.combat === nowAt.combat && nowAt.round === rc.round + 1 && hasChrome([...(actor.items ?? [])], /^electromag recycler\b/i);
+        const cost = { free: "Free", half: recycled ? "Free" : "Half" }[Attachments.specials(item, actor)?.chargeCost] ?? (recycled ? "Recycled" : "");
+        await Cards.post({ actor, kicker: L(`${LANG}.Arsenal.Kicker`), title: L(`${LANG}.Arsenal.ChargeTitle`, { name: esc(actor.name), weapon: esc(item.name) }), tone: "cyan", body: `<p>${L(`${LANG}.Arsenal.ChargeBody${cost}`)}</p>` });
       }
       return on;
     }
@@ -1102,7 +1185,8 @@ export const Arsenal = {
     for (const id of tokens) {
       const tok = sc.tokens.get(id);
       const actor = tok?.actor;
-      if (!actor || (maxBody && CPR.stat(actor, "body") >= maxBody)) continue;
+      // Mag Boots hold their wearer where they stand.
+      if (!actor || (maxBody && CPR.stat(actor, "body") >= maxBody) || Defence.rooted(actor)) continue;
       const to = Blast.blowTo(tok, center, metres, grid);
       if (!to || (to.x === tok.x && to.y === tok.y)) continue;
       const half = { x: ((Number(tok.width) || 1) * grid.size) / 2, y: ((Number(tok.height) || 1) * grid.size) / 2 };
@@ -1115,11 +1199,19 @@ export const Arsenal = {
     return n;
   },
 
-  async conditionsAsGM({ scene, tokens = [], ids = [] }) {
+  async conditionsAsGM({ scene, tokens = [], ids = [], damage = null }) {
     const sc = game.scenes.get(scene);
     for (const id of tokens) {
       const actor = sc?.tokens.get(id)?.actor;
-      if (actor) await Conditions.add(ids, actor);
+      if (!actor) continue;
+      // Dragon Skin: fire catches only when the damage beat the SP by 4 or more.
+      if (ids.some((c) => FIRE.includes(c)) && !Defence.fireCatches(actor, damage)) {
+        await Cards.note(actor, `<p>${L(`${LANG}.Guard.DragonSkin`, { name: esc(actor.name) })}</p>`);
+        const rest = ids.filter((c) => !FIRE.includes(c));
+        if (rest.length) await Conditions.add(rest, actor);
+        continue;
+      }
+      await Conditions.add(ids, actor);
     }
     return true;
   },

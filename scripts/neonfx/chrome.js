@@ -288,6 +288,12 @@ export const Chrome = {
         await actor.deleteEmbeddedDocuments("ActiveEffect", drop).catch(() => {}); // already gone: fine
         if (drop.includes(effect.id)) return;
       }
+      // An Axolotl set on the piece (or its Operating System): it runs twice as long.
+      if (effect?.duration?.seconds && actor.isOwner && !effect.getFlag?.(MODULE_ID, "stretched")) {
+        const { Timed } = await import("./timed.js");
+        const secs = Timed.seconds(actor, this.fitted(actor).filter((i) => chromeKind(i.name)?.kind === kind).map((i) => i.name), effect.duration.seconds);
+        if (secs !== effect.duration.seconds) await effect.update({ "duration.seconds": secs, [`flags.${MODULE_ID}.stretched`]: true }, { [MODULE_ID]: { quiet: true } });
+      }
       // What the chrome's own effect already gives isn't counted twice; what only a body
       // without an FBC or Cyberspine suffers (Berserk's -4 to ranged attacks) comes off one that has it.
       const given = [...this.given(actor, kind), ...(c.chrome.unframed?.length && OsRules.framed(actor) ? c.chrome.unframed : [])];

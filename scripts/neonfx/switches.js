@@ -6,6 +6,8 @@ import { Conditions } from "../conditions/engine.js";
 import { L, slug, esc } from "../util.js";
 import { Chrome, chromeKind, isSwitch, conditionFor, chromeConditions } from "./chrome.js";
 import { isTactileBoost, TACTILE_CONDITION } from "./tactile.js";
+import { Timed } from "./timed.js";
+import { span } from "./os.js";
 
 /**
  * Chrome you switch on and off, in one place: what a character has installed that runs (a
@@ -23,7 +25,9 @@ export const ACTIVATED = [
   // A cloak of another make: an FBC's Chameleon Coating, a Ghostsuit (worn).
   { test: (n) => /chameleon (?:coating|skin)|ghostsuit|stealth ?suit/i.test(n), id: "chromeCloak" },
   { test: (n) => /microrotor/i.test(n), id: "chromeMicrorotors" },
-  { test: (n) => /\bkers\b|kaleidoscopic/i.test(n), id: "chromeKers" }
+  { test: (n) => /\bkers\b|kaleidoscopic/i.test(n), id: "chromeKers" },
+  // Mirrorshades that slide out over the eyes: no flash blinds while they're out.
+  { test: (n) => /optishield/i.test(n), id: "chromeOptiShield" }
 ];
 export const KERENZIKOV = "chromeKerenzikov";
 const MANAGED = "installed";
@@ -134,11 +138,22 @@ export const Switches = {
       const tok = token ?? actor.getActiveTokens?.()[0] ?? { actor };
       await Chrome.activate(s.id, [tok], want);
     } else if (s.kind === "condition") {
-      if (want) await Conditions.add(s.id, actor);
+      // An Axolotl set on the piece doubles how long it runs.
+      const base = Registry.get(s.id)?.duration ?? 0;
+      const secs = Timed.seconds(actor, [s.label], base);
+      if (want) await Conditions.add(s.id, actor, secs && secs !== base ? { duration: secs } : {});
       else await Conditions.remove(s.id, actor);
     } else {
       const item = actor.items.get(s.id);
+      // A piece that cools down between uses (an Adrenaline Convertor) can't start inside its cooldown.
+      const left = want ? Timed.cooling(actor, item) : 0;
+      if (left) {
+        ui.notifications?.warn(L(`${LANG}.Gear.Cooling`, { name: item.name, left: span(left) }));
+        return null;
+      }
       for (const e of [...(item?.effects ?? [])].filter(isSwitch)) if (!!e.disabled === want) await e.update({ disabled: !want });
+      if (want) await Timed.started(actor, item);
+      else await Timed.stopped(actor, item);
     }
     Hooks.callAll(`${MODULE_ID}.refreshUI`);
     return want;

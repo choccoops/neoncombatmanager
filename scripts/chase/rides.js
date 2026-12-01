@@ -2,6 +2,7 @@ import { MODULE_ID, LANG } from "../constants.js";
 import { CPR } from "../cpr.js";
 import { Cards } from "../combat/cards.js";
 import { Hack } from "../hack/hack.js";
+import { Conditions } from "../conditions/engine.js";
 import { isVehicle, VAS } from "../cover/data.js";
 import { L, esc } from "../util.js";
 import * as Rules from "./rules.js";
@@ -126,6 +127,12 @@ export const Rides = {
           buttons.push({ key: `ride:strip:${id}`, label: L(`${LANG}.Ride.Hud.Strip`, { dv: SPIKE.dv, left, total: kit.strips }), icon: "fa-solid fa-road-spikes", off: !left });
           if (used > 0) buttons.push({ key: `ride:restrip:${id}`, label: L(`${LANG}.Ride.Hud.Restrip`, { cost: 10 * Math.min(used, kit.strips) }), icon: "fa-solid fa-rotate" });
         }
+        // A trailer in tow, an AV-4 Engine in the air, an Optical Camo Chassis.
+        const wheel = Rules.wheelKit(this._names(ride.vehicle));
+        const vf = ride.vehicle.flags?.[MODULE_ID] ?? {};
+        if (wheel.hitch) buttons.push({ key: `ride:tow:${id}`, label: L(`${LANG}.Ride.Hud.Tow`), icon: "fa-solid fa-trailer", on: !!vf.towing });
+        if (wheel.av4) buttons.push({ key: `ride:fly:${id}`, label: L(`${LANG}.Ride.Hud.Fly`), icon: "fa-solid fa-plane-up", on: !!vf.flying });
+        if (wheel.camo) buttons.push({ key: `ride:cloak:${id}`, label: L(`${LANG}.Ride.Hud.Cloak`), icon: "fa-solid fa-user-secret", on: Conditions.has("chromeCloak", ride.vehicle) });
         if (kit.security) buttons.push({ key: `ride:lock:${id}`, label: L(`${LANG}.Ride.Hud.${ride.vehicle.flags?.[MODULE_ID]?.[LOCK_FLAG] ? "Unlock" : "Lock"}`), icon: ride.vehicle.flags?.[MODULE_ID]?.[LOCK_FLAG] ? "fa-solid fa-lock-open" : "fa-solid fa-lock" });
         if (buttons.length) out.push({ key: "ride:wheel", label: L(`${LANG}.Ride.Hud.Wheel`), sub: ride.token.name, icon: "fa-solid fa-car-side", buttons });
       }
@@ -187,17 +194,19 @@ export const Rides = {
     const targets = [...(game.user?.targets ?? [])].filter((t) => t.id !== id);
     const formula = ramFormula({ plow: kit.plow, nos: this._nosNow(ride.vehicle) });
     const hit = [...targets.map((t) => t.id), ...(kit.plow ? [] : [id])];
+    // Barbed Wire Trim on the plow, into someone on foot: 5s count as 6s for a Critical Injury.
+    const barbed = Rules.wheelKit(this._names(ride.vehicle)).barbed && targets.some((t) => t.actor && CPR.isMeat(t.actor));
     await this.card(actor, {
       title: L(`${LANG}.Ride.Card.Ram`, { name: esc(ride.token.name), target: esc(targets.map((t) => t.name).join(", ") || L(`${LANG}.Ride.Card.Something`)) }),
       lines: [
-        L(`${LANG}.Ride.Card.RamText`, { formula }), L(`${LANG}.Ride.Card.${kit.plow ? "RamPlow" : "RamBoth"}`), L(`${LANG}.Ride.Card.Whiplash`),
+        L(`${LANG}.Ride.Card.RamText`, { formula }), L(`${LANG}.Ride.Card.${kit.plow ? "RamPlow" : "RamBoth"}`), L(`${LANG}.Ride.Card.Whiplash`), barbed ? L(`${LANG}.Ride.Card.Barbed`) : null,
         // A Crash Control System on either side: nobody aboard that one suffers it.
         ...[{ name: ride.token.name, actor: ride.vehicle }, ...targets].filter((t) => Rules.crashControl(this._names(t.actor))).map((t) => L(`${LANG}.Ride.Card.CrashControl`, { name: esc(t.name) }))
       ],
       tone: "red", img: ride.token.document?.texture?.src ?? ICON,
-      buttons: [this._damageButton(L(`${LANG}.Ride.Card.RamName`), formula, hit)]
+      buttons: [this._damageButton(L(`${LANG}.Ride.Card.RamName`), formula, hit, barbed ? 5 : 0)]
     });
-    return { formula, targets: hit };
+    return { formula, targets: hit, ...(barbed ? { barbed } : {}) };
   },
 
   /** Drop a Deployable Spike Strip (an Action): whoever's tailing rolls to steer round it, or takes it in a weak point. */
@@ -246,8 +255,30 @@ export const Rides = {
     return on;
   },
 
-  _damageButton(title, formula, tokenIds) {
-    return { action: "ride-damage", label: L(`${LANG}.Hack.Card.DamageButton`, { formula }), icon: "fa-solid fa-dice-d6", owner: true, data: { title, formula, targets: tokenIds.filter(Boolean).join(",") } };
+  /** A switch at the wheel kept on the vehicle: a trailer in tow ("towing"), an AV-4 Engine in the air ("flying"). */
+  async flag(actor, id, key) {
+    const ride = this._ride(actor, id, { driver: true });
+    if (!ride) return null;
+    if (!ride.vehicle.isOwner) return this._fail("NotYours");
+    const on = !ride.vehicle.flags?.[MODULE_ID]?.[key];
+    await ride.vehicle.update({ [`flags.${MODULE_ID}.${key}`]: on });
+    await this.card(actor, { title: L(`${LANG}.Ride.Card.${key}.${on ? "On" : "Off"}`, { name: esc(ride.token.name) }), lines: [on ? L(`${LANG}.Ride.Card.${key}.Text`) : null], img: ride.token.document?.texture?.src ?? ICON });
+    Hooks.callAll(`${MODULE_ID}.refreshUI`);
+    return on;
+  },
+
+  /** An Optical Camo Chassis: the driver cloaks the vehicle, or drops it. */
+  async cloak(actor, id) {
+    const ride = this._ride(actor, id, { driver: true });
+    if (!ride) return null;
+    const on = !Conditions.has("chromeCloak", ride.vehicle);
+    await Conditions.toggle("chromeCloak", ride.vehicle, { active: on });
+    await this.card(actor, { title: L(`${LANG}.Ride.Card.Cloak.${on ? "On" : "Off"}`, { name: esc(ride.token.name) }), lines: [on ? L(`${LANG}.Ride.Card.Cloak.Text`) : null], img: ride.token.document?.texture?.src ?? ICON });
+    return on;
+  },
+
+  _damageButton(title, formula, tokenIds, critFace = 0) {
+    return { action: "ride-damage", label: L(`${LANG}.Hack.Card.DamageButton`, { formula }), icon: "fa-solid fa-dice-d6", owner: true, data: { title, formula, targets: tokenIds.filter(Boolean).join(","), ...(critFace ? { crit: critFace } : {}) } };
   },
 
   /** A card's Roll damage: Cyberpunk RED's damage card, armor and all, with an Apply button per token. */
@@ -255,7 +286,7 @@ export const Rides = {
     if (btn.dataset.ncmAction !== "ride-damage" || !actor) return null;
     const ids = String(btn.dataset.targets ?? "").split(",").filter(Boolean);
     const tokens = (globalThis.canvas?.tokens?.placeables ?? []).filter((t) => ids.includes(t.id));
-    return CPR.damageCard(actor, { title: btn.dataset.title, formula: btn.dataset.formula, targets: tokens, net: false });
+    return CPR.damageCard(actor, { title: btn.dataset.title, formula: btn.dataset.formula, targets: tokens, net: false, critFace: Number(btn.dataset.crit) || 0 });
   },
 
   /** Run an Action HUD entry: "ride:<what>:<vehicle token id>[:<item id>[:<mode>]]". */
@@ -273,6 +304,12 @@ export const Rides = {
         return this.restrip(actor, id);
       case "lock":
         return this.lock(actor, id);
+      case "tow":
+        return this.flag(actor, id, "towing");
+      case "fly":
+        return this.flag(actor, id, "flying");
+      case "cloak":
+        return this.cloak(actor, id);
       case "sheet":
         return this.aboard(actor).find((r) => r.token.id === id)?.vehicle?.sheet?.render?.(true) ?? null;
       default:

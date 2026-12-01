@@ -61,6 +61,11 @@
  *                several ammo types (scripts/arsenal/iconics.js)
  *   noAimed      "No Aimed Shots."
  *   noRicochet   "Its Power Rebuild can't ricochet."
+ *   ignoreBelowSP  "Ignores armor entirely if it's below SP11": on the damage card
+ *   noCrit / noAblate / nonLethal   "No crits, no ablation; a target that would drop below 1 HP is
+ *                Unconscious at 1": no Bonus Damage, no SP ablated, and the damage can't take the last HP
+ *   bothOut      "Both out: wield them as one ... Very Heavy Melee Weapon": a switch, and that damage while it's on
+ *   net          a net launcher: its hit offers the Netted condition
  */
 
 const START = "(?:^|[.;]\\s+)";
@@ -217,7 +222,7 @@ export function parseSpecials(html) {
   for (const sentence of t.split(/(?<=[.;])\s+(?=[A-Z])/)) {
     if (/^(?:Its )?Critical Injuries deal \+\d+ Bonus Damage \(\d+\)\.$/.test(sentence) || /^Head Critical Injuries deal \+\d+ Bonus Damage\.$/.test(sentence)) continue;
     const on = /^On (?:its )?Autofire/.test(sentence) ? "autofire"
-      : /^(?:A |Each |Its |Head )?(?:Head |random )?Critical Injur/.test(sentence) ? (/^A Head|^Head/.test(sentence) ? "headCrit" : "crit")
+      : /^(?:A |Each |Its |Their |Head )?(?:Head |random )?Critical Injur/.test(sentence) ? (/^A Head|^Head/.test(sentence) ? "headCrit" : "crit")
         : /^(?:A kill|Kill a target|Dropping a target|Taking a target|Each living target)/.test(sentence) ? "kill"
           : /^Against a target/.test(sentence) ? "target" : null;
     if (on) remind.push({ on, text: sentence });
@@ -243,6 +248,20 @@ export function parseSpecials(html) {
   else if (/any number of ammo types/i.test(t)) out.mixed = 99;
   if (new RegExp(`${START}No Aimed Shots[.,]`).test(t)) out.noAimed = true;
   if (/Power Rebuild can't ricochet/i.test(t)) out.noRicochet = true;
+  // Chrome that's a weapon: claws that ignore light armor, an arc that stuns, a pair of blades used as one.
+  const below = t.match(/Ignores armor entirely if it's below SP(\d+)/i);
+  if (below) out.ignoreBelowSP = Number(below[1]);
+  if (/No crits, no ablation/i.test(t)) {
+    out.noCrit = true;
+    out.noAblate = true;
+  }
+  if (/would drop below 1 HP is Unconscious/i.test(t)) out.nonLethal = true;
+  const both = t.match(/Both out: wield them as one [^.]*?(Very Heavy|Heavy) Melee Weapon/i);
+  if (both) {
+    out.bothOut = /very/i.test(both[1]) ? "4d6" : "3d6";
+    out.switches = [{ id: "bothOut" }];
+  }
+  if (/the net grapples|nets the target/i.test(t)) out.net = true;
   return Object.keys(out).length ? out : null;
 }
 

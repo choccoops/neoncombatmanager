@@ -81,17 +81,37 @@ export const CPR = {
       const ablation = Number(place.ablation) || 0;
       return ablation < 0 ? Math.min(sp - ablation, sp) : Math.max(sp - ablation, 0);
     };
-    return { head: read("head", "currentArmorHead"), body: read("body", "currentArmorBody") };
+    const worn = { head: read("head", "currentArmorHead"), body: read("body", "currentArmorBody") };
+    // Skin armor (Neon Hub's chrome armor): the higher of the two counts, per location.
+    let skin = null;
+    try {
+      skin = game.modules?.get?.("cpr-neon-hub")?.api?.items?.chromeArmor?.sp?.(actor) ?? null;
+    } catch {
+      skin = null;
+    }
+    return skin ? { head: Math.max(worn.head, Number(skin.head) || 0), body: Math.max(worn.body, Number(skin.body) || 0) } : worn;
   },
 
-  /** The armor penalty CPR applies to REF/DEX/MOVE, as a positive number (0 without one). */
-  armorPenalty(actor) {
-    try {
-      if (typeof actor?.getArmorPenaltyMods === "function") return Math.abs(Number(actor.getArmorPenaltyMods("ref")) || 0);
-    } catch {
-      /* not a character */
-    }
-    return 0;
+  /**
+   * The armor penalty on a STAT ("ref", "dex" or "move"), as a positive number (0 without one).
+   * With Neon Hub's armor upgrades it differs by STAT; with no STAT asked for, the worst of the three.
+   */
+  armorPenalty(actor, stat = null) {
+    const one = (s) => {
+      try {
+        const hub = game.modules?.get?.("cpr-neon-hub")?.api?.items?.armorPenalty?.(actor);
+        if (hub && Number.isFinite(Number(hub[s]))) return Math.abs(Number(hub[s]));
+      } catch {
+        /* an older Neon Hub */
+      }
+      try {
+        if (typeof actor?.getArmorPenaltyMods === "function") return Math.abs(Number(actor.getArmorPenaltyMods(s)) || 0);
+      } catch {
+        /* not a character */
+      }
+      return 0;
+    };
+    return ["ref", "dex", "move"].includes(stat) ? one(stat) : Math.max(one("ref"), one("dex"), one("move"));
   },
 
   /** Active role names, for display. */
@@ -232,10 +252,10 @@ export const CPR = {
    * @param {object} roll - a CPRRoll, rolled
    * @param {object} [o] - { item, token, tokens: the tokens a damage card offers to apply to, secret }
    */
-  async showRoll(actor, roll, { item = null, token = null, tokens = [], secret = false } = {}) {
+  async showRoll(actor, roll, { item = null, token = null, tokens = [], secret = false, crit = false } = {}) {
     if (!roll?.rollCard) return null;
     roll.entityData = { actor: actor?.id ?? null, token: token?.id ?? null, item: item?.id ?? null, tokens };
-    roll.criticalCard = typeof roll.wasCritical === "function" ? roll.wasCritical() : false;
+    roll.criticalCard = crit || (typeof roll.wasCritical === "function" ? roll.wasCritical() : false);
     const content = await Compat.renderTemplate(roll.rollCard, roll);
     const data = { content, speaker: ChatMessage.getSpeaker({ actor }) };
     if (secret) data.whisper = game.users.filter((u) => u.isGM || actor?.testUserPermission?.(u, "OWNER")).map((u) => u.id);
@@ -266,9 +286,11 @@ export const CPR = {
    * @param {Token[]} [o.targets] - the tokens it's meant for
    * @param {{ value: number, source: string }[]} [o.mods]
    * @param {boolean} [o.rerollLowest] - the lowest die is rolled again (a Zetatech Byteforce)
+   * @param {boolean} [o.halfArmor] - the target's SP counts for half (a thrown Lightweight Frame shield)
+   * @param {number} [o.critFace] - this face counts as a 6 for a Critical Injury (Barbed Wire Trim: 5)
    * @returns {Promise<{ total: number, faces: number[], rerolled: { was: number, now: number }|null }>}
    */
-  async damageCard(actor, { title, formula, targets = [], mods = [], rerollLowest = false, secret = false, net = true } = {}) {
+  async damageCard(actor, { title, formula, targets = [], mods = [], rerollLowest = false, secret = false, net = true, halfArmor = false, critFace = 0 } = {}) {
     if (!Bridge.rolls) await Bridge.load();
     const Damage = Bridge.rolls?.CPRDamageRoll;
     const extra = mods.filter((m) => Number(m?.value));
@@ -297,8 +319,13 @@ export const CPR = {
         roll.resultTotal += now - was;
         rerolled = { was, now };
       }
-      await this.showRoll(actor, roll, { tokens: targets, secret });
-      return { total: Number(roll.resultTotal) || 0, faces: roll.faces ?? [], rerolled };
+      if (halfArmor) (roll.rollCardExtraArgs ??= {}).ignoreArmorPercent = 50;
+      // Dice that make a Critical Injury by a rule of the attack's own (two that show a 6 or that face).
+      const faces = (roll.faces ?? []).map(Number);
+      const ruled = !!critFace && faces.filter((f) => f === 6).length < 2 && faces.filter((f) => f === 6 || f === Number(critFace)).length >= 2;
+      if (ruled && !Number(roll.bonusDamage)) roll.bonusDamage = 5;
+      await this.showRoll(actor, roll, { tokens: targets, secret, crit: ruled });
+      return { total: Number(roll.resultTotal) || 0, faces: roll.faces ?? [], rerolled, crit: ruled };
     }
     // Another system build: the dice in a message of our own, and an Apply card per target.
     const [, n, sides] = /^(\d+)d(\d+)$/.exec(String(formula).trim()) ?? [null, 1, 6];

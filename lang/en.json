@@ -720,6 +720,42 @@
       "chromeCloak": {
         "name": "Cloaked",
         "hint": "A Chameleon Coating or Ghostsuit running: hidden from all sight, Low Light, Infrared and UV included. Only watchers at Alert or higher may try to spot them, and they must beat DV17 Perception. Moving more than 2 m/yds in a Round drops it."
+      },
+      "dazzled": {
+        "name": "Dazzled",
+        "hint": "A light thrown straight in the eyes: a Damaged Eye for a minute, with no Bonus Damage. Anti-Dazzle stops it, and so do mirrorshades that are out."
+      },
+      "netted": {
+        "name": "Netted",
+        "hint": "Caught in a net: no Move Action, no two-handed weapons, and −2 to anything physical (a tick in the roll). Out with DV13 Contortionist from inside or DV13 Brawling from anyone; the net has 15 HP, and shots from outside hit net and target alike."
+      },
+      "denseMarrowHit": {
+        "name": "Rattled",
+        "hint": "Hit in melee by someone with Dense Marrow: −2 to the next Evasion Check (a tick in the roll), until that attacker's next Turn."
+      },
+      "shockTipped": {
+        "name": "Jolted",
+        "hint": "A Shock Tip went off on them: whatever they held is on the ground, and their next Turn has no Move Action."
+      },
+      "scarCoalescer": {
+        "name": "Scar Coalescer",
+        "hint": "The Scar Coalescer has closed up: damage that gets past armor is 2 less, until the end of their next Turn. It counts when the damage dialog's Active Effect reduction box is ticked."
+      },
+      "rocketBoost": {
+        "name": "Rocket Boosters",
+        "hint": "The boosters are lit: MOVE counts as 10 until the Turn ends, and one Brawling attack this Turn halves the target's SP and knocks them Prone."
+      },
+      "assaultStyle": {
+        "name": "Shield Arm Spent",
+        "hint": "The shield went in the way of shots meant for someone else: −1 MOVE this Turn for each one, never below 2."
+      },
+      "adPopup": {
+        "name": "Ad Pop-up",
+        "hint": "A Sponsored Cybereye's ad fills the view: −1 to anything that needs sight, until an Action closes it."
+      },
+      "chromeOptiShield": {
+        "name": "OptiShield Out",
+        "hint": "The mirrorshades are down over the eyes: no flash or dazzling light blinds. An Action to slide them out or back."
       }
     },
     "Key": {
@@ -2569,7 +2605,8 @@
         "HelpButton": "Give the +1",
         "Seat": "{name} moves to {vehicle}'s {seat}",
         "SeatText": "A Move Action.",
-        "CrashControl": "{name} has a Crash Control System: nobody aboard it suffers Whiplash."
+        "CrashControl": "{name} has a Crash Control System: nobody aboard it suffers Whiplash.",
+        "ModGear": "{name} {n}"
       },
       "Error": {
         "GmOnly": "Only the GM starts a chase.",
@@ -2617,7 +2654,9 @@
         "stopped": "Selected: stopped, out of the chase",
         "crash": "Selected: crashed, out of the chase",
         "refill": "Selected: NOS tanks full",
-        "end": "End the chase"
+        "end": "End the chase",
+        "offroad": "The chase goes off-road",
+        "pavement": "The chase is back on pavement"
       }
     },
     "Ride": {
@@ -2631,7 +2670,10 @@
         "Lock": "Seal the locks",
         "Unlock": "Open the locks",
         "Sheet": "{vehicle}: open its sheet",
-        "Restrip": "Reload the spike strips ({cost}eb, stopped)"
+        "Restrip": "Reload the spike strips ({cost}eb, stopped)",
+        "Tow": "Trailer in tow",
+        "Fly": "In the air (AV-4 Engine)",
+        "Cloak": "Cloak the vehicle"
       },
       "Card": {
         "Nos": "{name} fires its NOS",
@@ -2654,7 +2696,23 @@
         "StripLeft": "{left} of {total} strips left aboard.",
         "Restrip": "{name}'s spike strips are reloaded",
         "RestripText": "{n} strip(s) replaced for {cost}eb, with the vehicle stopped. The eddies aren't taken for you.",
-        "CrashControl": "{name} has a Crash Control System: nobody aboard it suffers Whiplash."
+        "CrashControl": "{name} has a Crash Control System: nobody aboard it suffers Whiplash.",
+        "Barbed": "Barbed Wire Trim: against anyone on foot, 5s count as 6s for a Critical Injury (the damage card says when).",
+        "towing": {
+          "On": "{name} hitches a trailer",
+          "Off": "{name} drops the trailer",
+          "Text": "An Action. −2 to Drive Land Vehicle while it's in tow."
+        },
+        "flying": {
+          "On": "{name} takes to the air",
+          "Off": "{name} is back on its wheels",
+          "Text": "It flies as an AV-4: Pilot Air Vehicle drives it."
+        },
+        "Cloak": {
+          "On": "{name} cloaks",
+          "Off": "{name} drops its cloak",
+          "Text": "Hidden from all sight, cyberoptics included, short of DV17 Perception. Moving more than 10 m in a Round or firing a mount drops it: switch it off then."
+        }
       },
       "Error": {
         "NotYours": "That isn't yours to use.",
@@ -3117,7 +3175,8 @@
         "smart": "Smart weapon",
         "ricochet": "Ricochet",
         "noLink": "Smart weapon without a link",
-        "linkGivenUp": "Link bonus given up"
+        "linkGivenUp": "Link bonus given up",
+        "maskingInk": "Masking Ink on the target"
       },
       "Ricochet": "Ricochet",
       "TableButton": "Roll this weapon's 1d{die}",
@@ -3135,7 +3194,8 @@
         "pax": "Pax",
         "heavy": "Heavy Barrel",
         "thrown": "Thrown",
-        "held": "Held Action"
+        "held": "Held Action",
+        "bothOut": "Both out"
       },
       "SwitchNeeds": {
         "firedLast": "{weapon}: {name} only works the Round after the weapon was fired."
@@ -3226,7 +3286,13 @@
         "round": "This shot's round: {ammo}.",
         "fitted": "Fitted to this weapon: {text}",
         "critFitted": "On this Critical Injury, fitted to this weapon: {text}",
-        "gunNoLink": "Integrated Smartlink without a Personal Link or Subdermal Grip: the gun won't fire."
+        "gunNoLink": "Integrated Smartlink without a Personal Link or Subdermal Grip: the gun won't fire.",
+        "bothOut": "Both blades out, used as one Very Heavy weapon: {damage}.",
+        "rerollOnes": "Dice that showed a 1 were rolled again until they didn't (the 1s still show among the dice).",
+        "rocket": "Rocket Boosters: the target's SP counts for half, and the hit knocks them Prone.",
+        "noCrit": "This weapon causes no Critical Injuries and ablates nothing.",
+        "nonLethal": "It can't take the last HP: a target it would drop is Unconscious at 1 HP (the card goes by Rubber ammo for that).",
+        "frameCover": "Linear Frame joints: +1d6 when this is damage to cover."
       },
       "SmartRetry": "Improved Smart retry (vs DV{dv})",
       "SmartRetryFlavor": "Improved Smart Ammunition: 14 + 1d10, with the first shot's penalties",
@@ -3525,7 +3591,10 @@
         "spinetickler": "{name}: in place of the Bonus Damage, the target is hit as if by EMP ammo. They roll its usual Cybertech Check; the button is for the one who fails it.",
         "spineticklerEmp": "{name}: this attack already causes EMP, so the target's Cybertech Check against it takes −4.",
         "breachingMuzzle": "{name}: a shot at cover within 2m hits it without a roll and deals it double damage."
-      }
+      },
+      "MarrowButton": "Dense Marrow: −2 to their next Evasion",
+      "ShockTipButton": "Shock Tip (DV13)",
+      "ChargeBodyRecycled": "Electromag Recycler: after last Turn's charged hit, this charge takes only your MOVE (given up before you move), not the Move Action. It holds for 20 Rounds or until fired: the next non-explosive attack is ROF1, goes through Thin cover without damaging it, and ignores half the target's SP (2070 Core Rules, Ch07)."
     },
     "Ruler": {
       "move": "Move",
@@ -4146,6 +4215,169 @@
           "Subject": "Location: {place}",
           "Body": "Sending you a place: {place}. It's on your map now."
         }
+      }
+    },
+    "Guard": {
+      "Kicker": "{name}: what their gear does",
+      "CritTitle": "{injury}",
+      "Immune": "{name}'s {chrome} keeps {injury} off: the injury is gone.",
+      "Refund": "{n} HP of its Bonus Damage come back.",
+      "Countershell": "Countershell: {n} HP of this injury's Bonus Damage come back (up to {of}; a repeat of the damage isn't covered).",
+      "LimbAsk": "If it was the limb the {chrome} is in, the injury doesn't land.",
+      "LimbButton": "It was that limb",
+      "LimbDone": "{name}'s {chrome} holds: no {injury}.",
+      "TitaniumAsk": "Titanium Bones can make this injury nothing, once a day (its Bonus Damage stays).",
+      "TitaniumButton": "Shrug it off",
+      "TitaniumDone": "{name} shrugs off {injury}. Titanium Bones are spent for the day.",
+      "CrumpleAsk": "A Crumple Shell can take this head injury's Bonus Damage, once a fight.",
+      "CrumpleButton": "Crumple Shell: no Bonus Damage",
+      "CrumpleDone": "{name}'s Crumple Shell takes the blow: {n} HP of Bonus Damage come back. It's spent for this fight.",
+      "BlastKit": "Blast Resistance Kit: an Explosive gives no Critical Injury. Its Bonus Damage is left out; don't roll the injury.",
+      "Proxi": "ProxiShield: a hit from within 6 m, {off} less before armor.",
+      "ProxiGrid": "Ablative Grid: 1 less SP ablated.",
+      "Padded": "Padded Nanoweave: only a charged Tech shot halves this armor's SP. It counts in full.",
+      "AntiBlast": "Anti-Blast Layer: the blast destroys the {shield}, and what carries on is halved ({from} to {to}).",
+      "Shield": "The shield's first hit this Round: it loses {to} HP instead of {from}.",
+      "Multilayered": "Multilayered Nanoweave: the first ablation this Round is 1 less.",
+      "Panels": "The Reactive Armor Panels on the {armor} are destroyed: their +1 SP is gone.",
+      "Scar": "{name}'s Scar Coalescer closes up: damage past armor is 2 less until the end of their next Turn. That's its use for the day.",
+      "DragonSkin": "{name}'s Dragon Skin holds: the damage didn't beat the SP by 4, so nothing catches fire.",
+      "DragonSkinShort": "Dragon Skin: no fire",
+      "Sealed": "sealed in: the gas stays outside"
+    },
+    "Gear": {
+      "Kicker": "Gear",
+      "Spent": "{name}: nothing left to use right now.",
+      "Cooling": "{name} is still cooling down: {left} to go.",
+      "TimedOff": "{name}: {chrome} has run its time and switches off. Its cooldown starts.",
+      "NeedTarget": "Target who it's for first.",
+      "TooFar": "{name} is more than {metres} m away.",
+      "NoDrug": "{name} has no drug running to clear.",
+      "NoCover": "There's no cover between you and {name}.",
+      "NoHub": "This needs Neon Hub's skin armor (a newer Neon Hub).",
+      "CloakDropped": "{name} has moved 2 m or more this Round: the Chameleon Coating drops.",
+      "Block": {
+        "antiDazzle": "Anti-Dazzle",
+        "optiShield": "mirrorshades that are out"
+      },
+      "Hud": {
+        "Dazzle": "Dazzle (DV{dv})",
+        "Jazzler": "Gang Jazzler",
+        "CrumpleShell": "Crumple Shell",
+        "Detox": "Detox Cycle",
+        "Kairos": "Kairos 6-M",
+        "Pick": "{name}: choose its chrome",
+        "Rocket": "Rocket Boosters",
+        "Breach": "Breach cover (3d6)",
+        "Throw": "Throw the shield ({formula})",
+        "Knife": "Combat Knife: free attack",
+        "Interpose": "Shield in the way",
+        "Deploy": "Deploy the {name}",
+        "Stow": "Pack the {name} away",
+        "Scarab": "Scarab",
+        "Trauma": "Trauma Response Nanomatrix",
+        "Fleshweave": "Fleshweave: rest and mend"
+      },
+      "Card": {
+        "KnifeName": "Combat Knife",
+        "Dazzle": {
+          "Title": "{name} flashes {target}",
+          "Body": "{chrome}, straight in the eyes. Beat DV{dv} with Resist Torture/Drugs, or that's a Damaged Eye for a minute (no Bonus Damage)."
+        },
+        "DazzleBlocked": {
+          "Title": "{name} flashes {target}",
+          "Body": "{chrome} does nothing to them: {by}."
+        },
+        "Jazzler": {
+          "Title": "{name} jolts {target}",
+          "Body": "In place of a Choke, the Gang Jazzler's battery goes into them (it's spent: 50eb for another). Beat DV13 with Resist Torture/Drugs, or Unconscious for a minute."
+        },
+        "ShockTip": {
+          "Title": "{name}'s Shock Tip: {target}",
+          "Body": "The Brawling hit carries the charge. Beat DV13 with Resist Torture/Drugs, or drop what's in hand and lose the next Move Action. The tip takes an hour to recharge."
+        },
+        "Detox": {
+          "Title": "{name} runs a Detox Cycle",
+          "Body": "{condition} ends now. That's the cycle for the day."
+        },
+        "Kairos": {
+          "Title": "{name} runs the Kairos 6-M",
+          "Body": "Extra Time on a focused task takes half as long, and the task gets +2: tick the Kairos line in the roll. It cools down for 20 Rounds."
+        },
+        "Knife": {
+          "Title": "{name} draws the shoulder knife",
+          "Body": "One attack with it that costs no Action, once a fight: an Excellent Quality Light Melee Weapon (+1 to hit). Make the attack; its damage is below."
+        },
+        "Rocket": {
+          "Title": "{name} lights the Rocket Boosters",
+          "Body": "An Action. MOVE counts as 10 with no movement penalty until the Turn ends, and one Brawling attack this Turn halves the target's SP and knocks them Prone (its damage card says so). They can hover at jump height for a Round. {left} left today."
+        },
+        "Breach": {
+          "Title": "{name} shoulders into the {cover}",
+          "Body": "After moving at least 4 m toward it, the Breaching Shoulder Armor deals 3d6 to the cover.",
+          "Flavor": "Breaching Shoulder Armor into the {cover}"
+        },
+        "ThrowLight": {
+          "Title": "{name} throws the {shield}",
+          "Body": "Thrown as a Heavy Melee Weapon; the target's SP counts for half. Make the attack, then roll the damage here."
+        },
+        "ThrowFreedom": {
+          "Title": "{name} throws the {shield}",
+          "Body": "Thrown as a Very Heavy Melee Weapon at −2. With speedware running and Initiative bonuses of +4 or more it comes back at the start of their next Turn (a free hand catches it). Make the attack, then roll the damage here."
+        },
+        "Interpose": {
+          "Title": "{name} puts the shield in the way",
+          "Body": "A shot at someone within 2 m lands on the shield instead: apply its damage to them with Use Shield ticked. Blocked so far: {n}. Each one costs 1 MOVE next Turn (never below 2)."
+        },
+        "Deployed": {
+          "Title": "{name} deploys the {armor}",
+          "Body": "An Action: it's on and counts as worn."
+        },
+        "Stowed": {
+          "Title": "{name} packs the {armor} away",
+          "Body": "An Action to take it off (and another to fold it back into its case): it no longer counts as worn."
+        },
+        "Scarab": {
+          "Title": "{name}'s Scarab hardens",
+          "Body": "+2 SP on their skin armor until their next Turn (it can be halved, never ablated). An hour before it works again."
+        },
+        "Trauma": {
+          "Title": "{name}'s Nanomatrix knits the armor",
+          "Body": "The skin armor's SP is back to full: head {head}, body {body}."
+        },
+        "Fleshweave": {
+          "Title": "{name} rests and the Fleshweave mends",
+          "Body": "Ten minutes of rest: the skin armor's SP is back to full (head {head}, body {body})."
+        },
+        "Synaptic": {
+          "Title": "{name}: a natural 1",
+          "Body": "The Synaptic Accelerator can take that roll again (the new one stands). Four hours before it works again.",
+          "Button": "Roll it again"
+        },
+        "SecondHeart": {
+          "Title": "{name}'s Second Heart",
+          "Body": "The Death Save failed. The first time in a fight, the Second Heart can pass it instead, or stabilize them: 1 HP and Unconscious for a minute. {surge}",
+          "Surge": "A Cardiac Surge gives 1d6 HP back with either.",
+          "Pass": "Pass the save",
+          "Stabilize": "Stabilize",
+          "No": "Let it stand",
+          "Passed": "{name}'s Second Heart kicks in: the Death Save is passed (the next one is a point harder).",
+          "Stabilized": "{name}'s Second Heart kicks in: stabilized at 1 HP, Unconscious for a minute.",
+          "Surged": "Cardiac Surge: {roll}, {n} HP back.",
+          "Damaged": "The Second Heart is Damaged until it's mended (DV17 Surgery, 4 hours, 500eb)."
+        }
+      },
+      "Remind": {
+        "Title": "{name}: gear to keep in mind this fight",
+        "adrenoTrigger": "Adreno-Trigger: while the Adrenaline Convertor runs (4 Rounds), the Move Action is taken as if first in Initiative.",
+        "hapticLock": "Haptic Lock: +2 against being disarmed of a linked gun.",
+        "prehensileServo": "Prehensile Servo: tasks done with the Combat Tail are at −2, not −4.",
+        "hardenedBus": "Hardened Bus: the first time this fight a quickhack, EMP or Critical Injury would switch that piece off, it doesn't.",
+        "hardenedBusNow": "Hardened Bus: if {condition} would switch off the piece it's fitted to, the first time this fight it doesn't.",
+        "kneeMounting": "Knee Mounting: in a Grapple, the mounted weapon's Critical Injuries deal 10 Bonus Damage.",
+        "bionicJoints": "Bionic Joints: Brawling and Martial Arts deal +1d6 to cover, and the limbs count as cyberlimbs against Steel.",
+        "siegeActuators": "Siege Actuators: Brawling and Martial Arts deal +1d6 to cover.",
+        "magBoots": "Mag Boots: can't be pushed or thrown back; Brawling to Grapple them, or to escape their Grapple, is at −2."
       }
     }
   }

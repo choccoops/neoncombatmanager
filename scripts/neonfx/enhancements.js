@@ -103,7 +103,7 @@ export const Enhancements = {
     const want = CPR.woundState(actor) === "mortallyWounded" && fittedTo(actor, /^painducer\b/i, /pain editor/i);
     const mine = Conditions.effects(actor, PAINDUCER).filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === MANAGED);
     // The MOVE comes back only where Mortally Wounded's condition took it (the Wound State mirror).
-    const taken = Conditions.has("mortallyWounded", actor);
+    const taken = Conditions.effects(actor, "mortallyWounded").some((e) => (e.changes ?? []).some((ch) => /stats\.move/.test(ch.key)));
     const changes = (Registry.get(PAINDUCER)?.rawChanges ?? []).filter((ch) => taken || !/stats\.move/.test(ch.key));
     if (want && (mine.length || !Conditions.has(PAINDUCER, actor))) await Conditions.add(PAINDUCER, actor, { managed: MANAGED, changes });
     else if (!want && mine.length) await actor.deleteEmbeddedDocuments("ActiveEffect", mine.map((e) => e.id), QUIET);

@@ -430,3 +430,6 @@ export function seatRole(position, { driving = false } = {}) {
   if (driving) return "drive";
   return position?.canControlWeapons ? "gun" : "ride";
 }
+
+/** What a vehicle's upgrades add to its driver's Checks (tires, thrusters, a Stunt Frame, a trailer in tow): scripts/neonfx/gear-data.js. */
+export { rideMods, wheelKit } from "../neonfx/gear-data.js";

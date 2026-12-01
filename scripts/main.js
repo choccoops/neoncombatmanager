@@ -63,6 +63,9 @@ import { Blast } from "./arsenal/blast.js";
 import { Dv } from "./arsenal/dv.js";
 import { RebuildRegistry } from "./arsenal/rebuilds.js";
 import { NeonRuler } from "./ruler/ruler.js";
+import { Uses } from "./neonfx/uses.js";
+import { Gear } from "./neonfx/gear.js";
+import { Defence } from "./neonfx/defence.js";
 import { debounce, L } from "./util.js";
 
 /** Neon Combat Manager's public API: game.modules.get("cpr-neon-combat-manager").api */
@@ -514,6 +517,22 @@ const api = {
     /** Assign points ({ precisionAttack: 3, ... }); in a started combat it's the Solo's Action on their Turn. */
     assign: (actor, alloc) => Awareness.assign(actor, alloc),
     mode: (actor) => Awareness.mode(actor)
+  },
+  /** Gear that works so many times a fight or a day, or cools down: what's left, and making it ready again. */
+  uses: {
+    /** { left, max, ready, until } for a thing on a character; rule: { per: "fight" | "day" | "cooldown", max, cooldown }. */
+    plan: (actor, key, rule) => Uses.plan(actor, key, rule),
+    /** What's kept on a character: { <key>: { n, at, combat } }. */
+    state: (actor) => actor?.flags?.[MODULE_ID]?.uses ?? {},
+    /** GM: one thing (by key: "titaniumBones", "crumpleShell", "scarCoalescer", "secondHeart", "detox", "rocket", "knife", "shockTip", "synaptic", "kairos", "scarab", "trauma"), or everything, is ready again. */
+    reset: (actor, key = null) => Uses.reset(actor, key),
+    /** GM: a Second Heart that's been used is mended. */
+    repairHeart: (actor) => Gear.repairHeart(actor),
+    /** GM: fresh Reactive Armor Panels on a character's armor. */
+    restorePanels: (actor) => Defence.restorePanels(actor),
+    /** Set the choice on an upgrade that covers several ("padded", "multilayered", "insulated"; "racing", "offroad"), or the piece an Axolotl or Newton Module is set on. */
+    setVariant: (item, variant) => item?.update({ [`flags.${MODULE_ID}.variant`]: variant }),
+    setTarget: (item, name) => item?.update({ [`flags.${MODULE_ID}.target`]: name })
   },
   cpr: CPR,
   hooks: HOOKS

@@ -1,3 +1,4 @@
+import { weaponBody } from "../neonfx/gear-data.js";
 import { MODULE_ID, FLAGS } from "../constants.js";
 import { Settings } from "../settings.js";
 import { Compat } from "../compat.js";
@@ -156,7 +157,8 @@ export const Equipped = {
     // The stats as they'd be without the strain already on them (for a card's "(min 4)").
     const now = (st) => Number((mine[0]?.changes ?? []).find((c) => c.key === `system.stats.${st}.value`)?.value) || 0;
     const stats = Object.fromEntries(["ref", "dex", "move"].map((st) => [st, CPR.stat(actor, st) - now(st)]));
-    const strain = strainOf(rules, { body: CPR.stat(actor, "body"), cyberarms: arms, stats });
+    // Clutch Padding counts toward a weapon's BODY requirement.
+    const strain = strainOf(rules, { body: weaponBody([...(actor.items ?? [])], CPR.stat(actor, "body")), cyberarms: arms, stats });
     const want = strain ? Object.entries(strain).map(([st, value]) => ({ key: `system.stats.${st}.value`, value })) : [];
     const same = mine.length === 1 && want.length === (mine[0].changes ?? []).length && want.every((w) => (mine[0].changes ?? []).some((c) => c.key === w.key && Number(c.value) === w.value));
     if (same) return strain;
