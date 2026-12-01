@@ -30,7 +30,8 @@ import { Iconics } from "./iconics.js";
 import { fittedTo } from "../neonfx/enhancements.js";
 import { Attachments, isArm, fightKey, FIGHT } from "./attachments.js";
 import { Uses } from "../neonfx/uses.js";
-import { bandMod, reliefOf, liveSwitches, lowDieBonus, heavyFormula, volleyPlan } from "./attachments-data.js";
+import { bandMod, reliefOf, liveSwitches, lowDieBonus, heavyFormula, volleyPlan, furyDamage } from "./attachments-data.js";
+import { Twin, LINK_SWITCH } from "./twin.js";
 import { weaponBody, hasChrome, rerollOnes, speedBoost } from "../neonfx/gear-data.js";
 import { Defence, FIRE } from "../neonfx/defence.js";
 
@@ -225,6 +226,21 @@ export const Arsenal = {
     const own = specialMods(sp, { aimed: /Aimed/.test(name), autofire: /Autofire/.test(name), twoHands: !!st.twoHands, firstShot, wounded: this.wounded(actor), critLast: lastRound(st.mem, this.now()).crit, name: item.name, moduleId: MODULE_ID });
     for (const m of own) if (!has(m.id)) roll.mods.push(m);
     const done = { unobscured: 0, split: false, special: own.length > 0, firstShot, magazine: Number(item.system?.magazine?.value) };
+    // A Linked Attack (Twin-Linked guns fired as one): the lowest Skill among them, or no attack at all.
+    if (info.ranged && sp?.switches?.some((x) => x.id === LINK_SWITCH) && liveSwitches(st, Attachments.now(actor)).includes(LINK_SWITCH)) {
+      const link = Twin.plan(actor, item, roll, mode);
+      if (!link.ok) {
+        // Refused: the roll stops at its dialog, which says no (a roll made with no dialog goes on as this gun's own).
+        done.refused = L(`${LANG}.Arsenal.Twin.Refuse.${link.why}`, { weapon: item.name, name: link.name ?? "", rounds: link.rounds ?? 0, has: link.has ?? 0 });
+        ui.notifications?.warn(done.refused);
+        roll.handleRollDialog = async () => false;
+      } else {
+        done.twin = link;
+        if (link.skill.drop && !has(`${MODULE_ID}-twin`)) {
+          roll.mods.push({ id: `${MODULE_ID}-twin`, value: link.skill.drop, source: L(`${LANG}.Arsenal.Mod.twin`, { skill: link.skill.name, level: link.skill.level }), key: "bonuses.universalAttack", category: "combat" });
+        }
+      }
+    }
     // By the distance to whoever is targeted: a sight's band, the shooter's own TeleOptics, a Sawn Off's reach.
     const token = this.tokenFor(actor);
     const target = [...(game.user.targets ?? [])][0] ?? null;
@@ -280,7 +296,7 @@ export const Arsenal = {
       }
     }
     this.pre.set(roll, done);
-    return done.smart || own.length || done.band || done.relief ? done : null;
+    return done.smart || own.length || done.band || done.relief || done.twin || done.refused ? done : null;
   },
 
   /** What a penalty on an attack roll comes from: "armor", "wound", "injury" (a Critical Injury) or "other". */
@@ -422,6 +438,26 @@ export const Arsenal = {
         await Rebuilds.setState(actor, item, { sw: { ...(state.sw ?? {}), ...off }, swFired, retryAp: false });
       }
       if (sp?.lowDie) tag.lowDie = true;
+      // A Linked Attack: the other guns spend what they would alone, and their dice wait for the damage roll.
+      const link = pre0.twin ?? null;
+      if (link) {
+        const spent = [];
+        for (const x of link.spend) {
+          const gun = actor.items.get(x.id);
+          if (!gun) continue;
+          const had = Number(gun.system?.magazine?.value) || 0;
+          await gun.update({ "system.magazine.value": Math.max(0, had - x.rounds) });
+          spent.push({ name: x.name, rounds: Math.min(had, x.rounds) });
+        }
+        tag.twin = { names: link.names, bonus: link.bonus, spent, ...(link.skill.drop ? { skill: link.skill.name, level: link.skill.level } : {}) };
+        await Rebuilds.setState(actor, item, { twin: { bonus: link.bonus, names: link.names } });
+      } else {
+        if (state.twin) await Rebuilds.setState(actor, item, { twin: null });
+        if (pre0.refused) tag.twinRefused = pre0.refused;
+      }
+      // A Blazing Fury: the card that answers it (the Evasion roll) is found again by the damage roll.
+      if (sp?.fury && !info.ranged) tag.fury = true;
+      else if (state.fury) await Rebuilds.setState(actor, item, { fury: null });
       if (sp?.retry) tag.retry = { base: sp.retry.base ?? null, within: sp.retry.within ?? null, ap: !!sp.retry.ap };
       if (pre0.band) tag.band = pre0.band;
       if (pre0.relief) tag.relief = pre0.relief;
@@ -473,7 +509,15 @@ export const Arsenal = {
         // The DV each target stands at (a ROF 2 attack can split between two).
         tag.hits = [];
         for (const t of targets) {
-          const dv = await Dv.forWeapon(item, Dv.distance(token, t), { autofire: mode === "autofire" });
+          let dv = await Dv.forWeapon(item, Dv.distance(token, t), { autofire: mode === "autofire" });
+          // A Linked Attack faces the highest DV among its guns.
+          for (const x of link?.spend ?? []) {
+            const other = await Dv.forWeapon(actor.items.get(x.id), Dv.distance(token, t), { autofire: mode === "autofire" });
+            if (Number.isFinite(Number(other)) && other !== null && (dv === null || Number(other) > Number(dv))) {
+              dv = other;
+              tag.twin.dvOf = x.name;
+            }
+          }
           // Cover in the way (a charged Tech shot goes through Thin cover): the card says so, and the damage card can hit it.
           const cover = Cover.forShot(token, t, { throughThin: tag.charged && !sp?.noThrough, throughThick: tag.charged && sp?.throughThick ? 1 : 0 });
           const behind = shielded.swapped.find((s) => s.shield === t.name)?.holder;
@@ -572,6 +616,19 @@ export const Arsenal = {
         roll.bonusDamage = (Number(roll.bonusDamage) || 0) + sp.critBonus;
         tag.critBonusRule = sp.critBonus;
       }
+      // A Linked Attack that hit: 1 more for every d6 the other guns would have rolled, before any multiplier.
+      if (state.twin?.bonus) {
+        const bonus = Number(state.twin.bonus) || 0;
+        if (roll.isAutofire && typeof roll.formula === "string") roll.formula = `${roll.formula} + ${bonus}`;
+        else if (!(roll.mods ?? []).some((m) => m?.id === `${MODULE_ID}-twin`)) {
+          const mod = { id: `${MODULE_ID}-twin`, value: bonus, source: L(`${LANG}.Arsenal.Mod.twinDamage`) };
+          if (typeof roll.addMod === "function") roll.addMod([mod]);
+          else (roll.mods ??= []).push(mod);
+        }
+        tag.twin = { bonus, names: state.twin.names ?? [] };
+      }
+      // A Blazing Fury that hit: the usual damage halved, times how far it beat the Evasion.
+      if (sp?.fury && !info.ranged) await this.furyRoll(actor, item, roll, tag, state);
       // A flat change to the total (a Weapon Tuning's trade-off): after an Autofire's multiplier, before armor.
       if (sp?.damageMod && !(roll.mods ?? []).some((m) => m?.id === `${MODULE_ID}-tuning`)) {
         const mod = { id: `${MODULE_ID}-tuning`, value: sp.damageMod, source: L(`${LANG}.Arsenal.Mod.fitted`) };
@@ -709,6 +766,11 @@ export const Arsenal = {
       const faces = p.roll?.faces ?? p.roll?.terms?.[0]?.results?.map((r) => r.result) ?? [];
       if (ruleCrit({ crit: p.tag.critRule }, faces, p.tag.critRule)) p.tag.ruleCrit = Number(p.roll?.bonusDamage) || 5;
     }
+    // A Blazing Fury's sum, for the card: what was rolled, its half, the multiplier.
+    if (p.tag.kind === "damage" && p.tag.fury?.mult) {
+      const rolled = (Number(p.roll?.initialRoll) || 0) + (typeof p.roll?.totalMods === "function" ? Number(p.roll.totalMods()) || 0 : 0);
+      p.tag.fury = { ...p.tag.fury, rolled, ...furyDamage(rolled, p.tag.fury.margin, p.tag.fury.level) };
+    }
     // The d10 itself, for a weapon that cares (the R.N.Geezus!).
     if (p.tag.blindBox) {
       p.tag.critSuccess = Number(p.roll?.initialRoll) === 10;
@@ -748,6 +810,12 @@ export const Arsenal = {
     if (userId !== game.user.id) return;
     const a = message.flags?.[MODULE_ID]?.arsenal;
     if (!a) return;
+    // A Blazing Fury: its damage roll looks for the Evasion roll that answered this card.
+    if (a.kind === "attack" && a.fury) {
+      const brawler = game.actors.get(a.actorId);
+      const fist = brawler?.items?.get(a.itemId);
+      if (fist) await Rebuilds.setState(brawler, fist, { fury: { message: message.id, total: a.total } });
+    }
     if (a.kind === "attack" && a.blindBox) Iconics.blindBox(a).catch((err) => console.error(`${MODULE_ID} | Blind Box`, err));
     if (a.kind === "attack") {
       import("../neonfx/os.js").then(({ OS }) => OS.afterAttack(a)).catch((err) => console.error(`${MODULE_ID} | chrome`, err));
@@ -836,6 +904,16 @@ export const Arsenal = {
     if (a.kind === "attack" && a.switches?.length) notes.push(L(`${LANG}.Arsenal.Note.switches`, { list: esc(a.switches.map((id) => L(`${LANG}.Arsenal.Switch.${id}`)).join(", ")) }));
     if (a.kind === "attack" && a.lowDie > 0) notes.push(L(`${LANG}.Arsenal.Note.lowDie`, { bonus: a.lowDie, total: a.total }));
     if (a.kind === "attack" && a.smartGivenUp) notes.push(L(`${LANG}.Arsenal.Note.smartGivenUp`));
+    if (a.kind === "attack" && a.twin) {
+      notes.push(L(`${LANG}.Arsenal.Note.twin`, { list: esc((a.twin.names ?? []).join(", ")) }));
+      if (a.twin.dvOf) notes.push(L(`${LANG}.Arsenal.Note.twinDv`, { name: esc(a.twin.dvOf), dv: a.dv }));
+      if (a.twin.skill) notes.push(L(`${LANG}.Arsenal.Note.twinSkill`, { skill: esc(a.twin.skill), level: a.twin.level }));
+      for (const x of a.twin.spent ?? []) notes.push(L(`${LANG}.Arsenal.Note.twinSpent`, { name: esc(x.name), rounds: x.rounds }));
+    }
+    if (a.kind === "attack" && a.twinRefused) notes.push(L(`${LANG}.Arsenal.Note.twinRefused`, { text: esc(a.twinRefused) }));
+    if (a.kind === "damage" && a.twin) notes.push(L(`${LANG}.Arsenal.Note.twinDamage`, { bonus: a.twin.bonus, list: esc((a.twin.names ?? []).join(", ")) }));
+    if (a.kind === "damage" && a.fury?.mult) notes.push(L(`${LANG}.Arsenal.Note.fury`, { rolled: a.fury.rolled, half: a.fury.half, mult: a.fury.mult, margin: a.fury.margin, cap: a.fury.cap, total: a.fury.total }));
+    if (a.kind === "damage" && a.fury?.dodged) notes.push(L(`${LANG}.Arsenal.Note.furyDodged`));
     if (a.kind === "damage" && a.moreDice) notes.push(L(`${LANG}.Arsenal.Note.moreDice`, { dice: a.moreDice }));
     if (a.kind === "damage" && a.heavyBarrel) notes.push(L(`${LANG}.Arsenal.Note.heavyBarrel`));
     if (a.kind === "damage" && a.capAdd) notes.push(L(`${LANG}.Arsenal.Note.capAdd`, { value: a.capAdd }));
@@ -966,6 +1044,61 @@ export const Arsenal = {
       ev.currentTarget.disabled = true;
       this.promptRetry(message).catch((err) => ui.notifications.error(err.message));
     });
+  },
+
+  /**
+   * How a Blazing Fury did against the Evasion rolled for it: { outcome: "hit" | "dodged", by } from the card that
+   * answered its attack card (scripts/arsenal/defense.js), or null when there's none this client can see.
+   * @param {{ message: string }|null} fury - what the weapon kept of its attack
+   */
+  furyMargin(fury) {
+    if (!fury?.message) return null;
+    const all = game.messages?.contents ?? [...(game.messages ?? [])];
+    const card = all.filter((m) => m?.flags?.[MODULE_ID]?.defended?.attack === fury.message).at(-1);
+    const d = card?.flags?.[MODULE_ID]?.defended;
+    return d && Number.isFinite(Number(d.by)) ? { outcome: d.outcome === "dodged" ? "dodged" : "hit", by: Number(d.by) } : null;
+  },
+
+  /** Ask how far a Blazing Fury beat the Evasion by (no Evasion roll to read it from). Null when called off. */
+  async askMargin(actor, item) {
+    const by = await Compat.DialogV2.wait({
+      window: { title: L(`${LANG}.Arsenal.FuryAsk.Title`, { name: actor.name }) },
+      classes: ["neon-combat", "ncm-dialog"],
+      content: `<p>${L(`${LANG}.Arsenal.FuryAsk.Body`, { weapon: esc(item.name) })}</p><div class="form-group"><label>${L(`${LANG}.Arsenal.FuryAsk.Label`)}</label><input type="number" name="by" value="1" min="1" step="1" autofocus></div>`,
+      buttons: [
+        { action: "ok", label: L(`${LANG}.Arsenal.FuryAsk.Go`), icon: "fa-solid fa-hand-fist", default: true, callback: (event, button) => Math.max(0, Math.floor(Number(button.form?.elements?.by?.value) || 0)) },
+        { action: "no", label: L(`${LANG}.Arsenal.FuryAsk.No`), callback: () => null }
+      ],
+      rejectClose: false
+    });
+    return Number.isFinite(Number(by)) && by !== null && by !== "no" && Number(by) > 0 ? Number(by) : null;
+  },
+
+  /**
+   * A Blazing Fury's damage roll: the usual damage, halved (round up) and multiplied by how far the attack beat
+   * the Evasion, up to half the Skill (round up). The margin comes from the Evasion roll's card; with none to
+   * read, the roller is asked for it. The dice are Cyberpunk RED's own: only the sum on the card changes.
+   */
+  async furyRoll(actor, item, roll, tag, state) {
+    const level = Number(CPR.skill(actor, tag.skill)?.system?.level) || 0;
+    const known = this.furyMargin(state.fury);
+    if (known?.outcome === "dodged") {
+      tag.fury = { dodged: true };
+      return null;
+    }
+    // A hit is a hit: a tie the table gives the attacker still counts once.
+    const margin = known ? Math.max(1, known.by) : await this.askMargin(actor, item);
+    if (!(margin > 0)) {
+      // Nobody could say: the rule is said on the card, and the dice stand as rolled.
+      (tag.fitted ??= []).push(Attachments.text("blazingFuryDamage", L(`${LANG}.Arsenal.Switch.fury`)));
+      return null;
+    }
+    roll._computeBase = function () {
+      const mods = typeof this.totalMods === "function" ? Number(this.totalMods()) || 0 : 0;
+      return furyDamage((Number(this.initialRoll) || 0) + mods, margin, level).total;
+    };
+    tag.fury = { margin, level, asked: !known, ...furyDamage(0, margin, level) };
+    return tag.fury;
   },
 
   /** Roll a weapon's own table (its card: "Each Critical Injury also rolls 1d6") and post what came up. */
@@ -1124,6 +1257,11 @@ export const Arsenal = {
       const def = Attachments.specials(item, actor)?.switches?.find((x) => x.id === id);
       const on = await Attachments.toggleSwitch(actor, item, id, { lastFired: lastRound(Rebuilds.state(actor, item).mem, this.now()).fired });
       if (on && def?.card) await Cards.post({ actor, kicker: L(`${LANG}.Arsenal.Kicker`), title: L(`${LANG}.Arsenal.SwitchCard.${id}.Title`, { name: esc(actor.name), weapon: esc(item.name) }), tone: "cyan", body: `<p>${L(`${LANG}.Arsenal.SwitchCard.${id}.Body`)}</p>` });
+      // The link is the pair's: the other Twin-Linked guns in hand follow.
+      if (id === LINK_SWITCH && on !== null) {
+        for (const gun of Twin.partners(actor, item)) await Rebuilds.setState(actor, gun, { sw: { ...(Rebuilds.state(actor, gun).sw ?? {}), [LINK_SWITCH]: on } });
+        Hooks.callAll(`${MODULE_ID}.refreshUI`);
+      }
       return on;
     }
     if (which === "round") return Iconics.cycleRound(actor, item);
@@ -1231,11 +1369,18 @@ export const Arsenal = {
     return n;
   },
 
-  async conditionsAsGM({ scene, tokens = [], ids = [], damage = null }) {
+  async conditionsAsGM({ scene, tokens = [], ids = [], damage = null, nextTurn = false }) {
     const sc = game.scenes.get(scene);
     for (const id of tokens) {
       const actor = sc?.tokens.get(id)?.actor;
       if (!actor) continue;
+      // Something that lasts through their next Turn (a missed Blazing Fury): the Turn under way, if it's theirs, isn't the next.
+      if (nextTurn) {
+        const combat = game.combat?.started ? game.combat : null;
+        const mine = !!combat && combat.combatant?.actor?.id === actor.id;
+        await Conditions.add(ids, actor, { ...(combat ? {} : { duration: 6 }), flags: { [MODULE_ID]: { skipTurn: mine } } });
+        continue;
+      }
       // Dragon Skin: fire catches only when the damage beat the SP by 4 or more. A ThermaSkin at SP12 or more: never.
       const stop = ids.some((c) => FIRE.includes(c)) ? Defence.fireStop(actor, damage) : null;
       if (stop) {

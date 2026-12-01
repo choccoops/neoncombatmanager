@@ -356,11 +356,12 @@ test("leftovers: a Tower Style shield weighs on whoever carries it; Blazing Fury
   Arsenal.preDialog(fist, atk);
   assert.deepEqual(atk.mods.map((m) => m.value), [-4]);
   await Arsenal.preRoll(fist, atk);
+  // No Evasion roll to read and nobody says the margin (the test's dialog answers nothing): the rule is said, the dice stand.
   await Arsenal.preRoll(fist, new CPRDamageRoll("2d6"));
   assert.ok(Arsenal.pending.tag.fitted.some((t) => /halve this damage/.test(t)));
 
   const twins = crew("Twins", [weapon("w1", "Ajax", {}, ["u1"]), weapon("w2", "Lexington", {}, ["u2"]), upgrade("u1", "Twin-Linked"), upgrade("u2", "Twin-Linked")]);
-  assert.deepEqual(Attachments.specials(twins.items.get("w1"), twins).remind.map((r) => r.on), ["attack", "damage"]);
+  assert.deepEqual(Attachments.specials(twins.items.get("w1"), twins).switches.map((x) => x.id), ["linked"], "a switch, with another one in hand");
   twins.items.get("w2").system.equipped = "carried";
   assert.equal(Attachments.specials(twins.items.get("w1"), twins), null, "one in hand: nothing to link");
   const mount = crew("Mount", [weapon("w1", "Ajax", {}, ["u1"]), upgrade("u1", "Gun Shield Mount")]);

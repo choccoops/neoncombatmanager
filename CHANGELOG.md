@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.78.0
+
+- **Twin-Linked is a real attack.** With two or more Twin-Linked guns in hand, a **Linked Attack** switch appears on
+  each. Fire from the biggest gun: the roll is that gun's own attack roll, with the wielder's lowest Skill among them
+  applied as a named modifier and the highest DV among them used for the hit. Every linked gun spends its rounds, and
+  the damage roll adds 1 for each d6 the others would have rolled. The cards say who fired along, whose DV and which
+  Skill were used. The attack is refused, with the reason, when a linked gun is short of rounds, the guns mix
+  explosive and non-explosive, one can't do the fire mode, or it's fired from a smaller gun.
+- **Blazing Fury Cyberhands roll their damage.** The margin over the defender's Evasion is taken from the defence
+  result, so the damage roll from the card shows the dice, halves them and multiplies by the margin (capped at half
+  the Skill), with the sum spelled out. With no defence roll to read, the card asks for the margin. A miss puts a
+  Recovering condition on the attacker through their next Turn.
+
 ## 1.77.0
 
 The six entries 1.76.0 left out. With Neon Hub 1.36.0. Untested at a live table.
