@@ -1573,3 +1573,50 @@ li.effect .effect-item .ncm-effect-note { margin-top: 2px; font-size: 0.85em; li
   #ncm-dash-gauge .ncm-dg-flag.is-alarm, #ncm-dash-gauge .ncm-dg-intrusion > i, #ncm-dash-gauge .band-critical .ncm-dg-fill { animation: none; }
   #ncm-dash-gauge .ncm-dg-fill { transition: none; }
 }
+
+/* ---------- Who's aboard: small portraits of a vehicle's occupants, on its token ----------
+   One row per vehicle token (JS places it over the token's top edge and sets --ncm-occ-size from
+   the zoom). The container and the rows take no clicks: only the portraits and chips do, so the
+   map under and around them stays the map. */
+#ncm-occupants { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 31; pointer-events: none; }
+#ncm-occupants .ncm-occ-row { --ncm-occ-size: 30px; position: fixed; display: flex; align-items: center; gap: 4px; pointer-events: none; animation: ncm-occ-in 140ms ease-out; }
+#ncm-occupants .ncm-occ-row[hidden] { display: none; }
+#ncm-occupants .ncm-occ, #ncm-occupants .ncm-occ-more, #ncm-occupants .ncm-occ-eye {
+  flex: none; position: relative; display: grid; place-items: center; box-sizing: border-box;
+  width: var(--ncm-occ-size); height: var(--ncm-occ-size); min-height: 0; margin: 0; padding: 0; line-height: 1;
+  pointer-events: auto; border-radius: 50%; color: var(--ncm-text);
+  background: radial-gradient(circle at 35% 30%, #1b1b2a, var(--ncm-bg) 75%);
+  border: 1px solid var(--ncm-line-2); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+#ncm-occupants .ncm-occ { --occ: var(--ncm-cyan); cursor: pointer; border-color: var(--occ); transition: transform 120ms ease-out, box-shadow 120ms ease-out; }
+#ncm-occupants .ncm-occ.is-hostile { --occ: var(--ncm-red); }
+#ncm-occupants .ncm-occ.is-neutral { --occ: var(--ncm-yellow); }
+#ncm-occupants .ncm-occ.is-friendly { --occ: var(--ncm-cyan); }
+#ncm-occupants .ncm-occ.is-secret { --occ: var(--ncm-violet); }
+#ncm-occupants .ncm-occ.is-anon { --occ: var(--ncm-dim); }
+#ncm-occupants .ncm-occ img { width: 100%; height: 100%; border: 0; border-radius: 50%; object-fit: cover; object-position: 50% 20%; pointer-events: none; }
+#ncm-occupants .ncm-occ-shade { font-size: calc(var(--ncm-occ-size) * 0.5); color: var(--ncm-dim); }
+#ncm-occupants .ncm-occ:hover, #ncm-occupants .ncm-occ:focus-visible { transform: scale(1.12); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), 0 0 10px var(--occ); outline: none; }
+/* The one this user targets: a bright ring. */
+#ncm-occupants .ncm-occ.is-picked { border-color: var(--ncm-pink); box-shadow: 0 0 0 2px var(--ncm-pink), 0 0 12px rgba(255, 42, 109, 0.75); }
+#ncm-occupants .ncm-occ.is-picked::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1px dashed var(--ncm-pink); pointer-events: none; animation: ncm-occ-spin 6s linear infinite; }
+/* At the wheel; on the Personal Link. */
+#ncm-occupants .ncm-occ-mark, #ncm-occupants .ncm-occ-link {
+  position: absolute; display: grid; place-items: center; width: 42%; height: 42%; min-width: 11px; min-height: 11px;
+  font-size: calc(var(--ncm-occ-size) * 0.26); border-radius: 50%; background: var(--ncm-bg); pointer-events: none;
+}
+#ncm-occupants .ncm-occ-mark { right: -3px; bottom: -3px; color: var(--ncm-yellow); border: 1px solid var(--ncm-yellow); }
+#ncm-occupants .ncm-occ-link { left: -3px; bottom: -3px; color: var(--ncm-violet); border: 1px solid var(--ncm-violet); opacity: 0.9; }
+/* Others aiming at them, in their colours (as Foundry's target pips are). */
+#ncm-occupants .ncm-occ-pips { position: absolute; top: -4px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; pointer-events: none; }
+#ncm-occupants .ncm-occ-pips i { width: 6px; height: 6px; border-radius: 50%; border: 1px solid #000; }
+#ncm-occupants .ncm-occ-more { font-family: var(--ncm-display); font-size: calc(var(--ncm-occ-size) * 0.36); letter-spacing: 0.02em; color: var(--ncm-dim); cursor: default; }
+#ncm-occupants .ncm-occ-eye { width: calc(var(--ncm-occ-size) * 0.7); height: calc(var(--ncm-occ-size) * 0.7); font-size: calc(var(--ncm-occ-size) * 0.3); color: var(--ncm-dim); border-style: dashed; cursor: pointer; }
+#ncm-occupants .ncm-occ-eye:hover, #ncm-occupants .ncm-occ-eye:focus-visible { color: #fff; outline: none; }
+#ncm-occupants .ncm-occ-eye.is-concealed { color: var(--ncm-orange); border-color: var(--ncm-orange); }
+@keyframes ncm-occ-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes ncm-occ-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  #ncm-occupants .ncm-occ-row, #ncm-occupants .ncm-occ.is-picked::after { animation: none; }
+  #ncm-occupants .ncm-occ { transition: none; }
+}

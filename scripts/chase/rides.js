@@ -8,7 +8,7 @@ import { Compat } from "../compat.js";
 import { L, esc, debounce } from "../util.js";
 import * as Rules from "./rules.js";
 import { Chase, NOS_FLAG } from "./chase.js";
-import { hasNewDash, hasNeuroport, linkBlock, rounds, LINK_DRIVE, NO_DASH } from "./newdash.js";
+import { hasNewDash, hasNeuroport, isSuit, linkBlock, rounds, LINK_DRIVE, NO_DASH } from "./newdash.js";
 
 const ICON = "icons/svg/wing.svg";
 /** Vehicle actor flag (under the module scope): its Security Upgrade's locks are sealed. */
@@ -368,7 +368,15 @@ export const Rides = {
 
   /** Is this ride a powered suit (ACPA): MMuton's sheet doubling as one, with its chrome built in, and not a Neon Hub 2070 vehicle? */
   isSuit(vehicle) {
-    return !!vehicle && !vehicle.flags?.["cpr-neon-hub"]?.vehicle2070 && [...(vehicle.items ?? [])].some((i) => i.type === "cyberware" && (i.system?.isInstalled || i.flags?.[VAS]?.installed));
+    return isSuit(vehicle, VAS);
+  },
+
+  /** GM: say a ride is (true) or isn't (false) a powered suit, or (null) go back to working it out. */
+  async setSuit(vehicle, value = true) {
+    if (!vehicle || !game.user.isGM) return null;
+    if (value === null) await vehicle.unsetFlag(MODULE_ID, "suit");
+    else await vehicle.setFlag(MODULE_ID, "suit", !!value);
+    return this.isSuit(vehicle);
   },
 
   /**

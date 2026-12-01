@@ -49,6 +49,7 @@ import { Hub } from "./hub/hub.js";
 import { Chase } from "./chase/chase.js";
 import { Rides } from "./chase/rides.js";
 import { Gauge } from "./chase/gauge.js";
+import { Occupants } from "./chase/occupants.js";
 import { EffectsCheck } from "./conditions/effects-check.js";
 import { ChaseMap, SPEEDS } from "./maps/chase-map.js";
 import { Roller } from "./roller/roller.js";
@@ -224,6 +225,9 @@ const api = {
   rides: {
     /** Does a vehicle (its actor, token or item) have a NewDash? Every one does unless a flag or its entry's text says "No NewDash". */
     hasNewDash: (vehicle) => Rides.hasNewDash(vehicle),
+    /** Is this ride a powered suit? setSuit(vehicle, true|false|null) is the GM's override (null: work it out again). */
+    isSuit: (vehicle) => Rides.isSuit(vehicle),
+    setSuit: (vehicle, value = true) => Rides.setSuit(vehicle, value),
     /** Can a character drive by Personal Link: a Neuroport (or a Neural Link) installed? */
     hasNeuroport: (actor) => Rides.hasNeuroport(actor),
     /** Is a character driving through their Personal Link? */
@@ -237,11 +241,25 @@ const api = {
     /** The vehicles on the scene someone is aboard: [{ token, vehicle, seat, driving }]. */
     aboard: (actor) => Rides.aboard(actor),
     /** GM: bring the drivers' conditions (driving by Personal Link, no NewDash) in step with the seats. */
-    sync: (options) => Rides.sync(options)
+    sync: (options) => Rides.sync(options),
+    /** Everyone aboard a vehicle (its actor), the first seat first: [{ actor, uuid, seat, seatId, driver }]. */
+    occupants: (vehicle) => Occupants.people(vehicle?.actor ?? vehicle),
+    /** This user's occupant target (someone aboard a vehicle with no token of their own): { vehicleTokenId, actorUuid, token, actor, seat, name }, or null. */
+    occupantTarget: () => Occupants.target(),
+    /** Target someone aboard a vehicle's token: their own token if they have one on the scene, else an occupant target (options.add: keep the user's other targets). */
+    targetOccupant: (vehicleToken, actor, options) => Occupants.pick(vehicleToken, actor, options),
+    /** Let go of this user's occupant target (and of the vehicle's token it had targeted). */
+    clearOccupantTarget: () => Occupants.clear({ release: true }),
+    /** The actor this user means: a token they target, else the occupant they picked, else whoever their Action HUD is for. { actor, token, name, key, occupant } or null. */
+    meant: () => Occupants.meant({ fallback: () => Hud.target() }),
+    /** GM: conceal a vehicle's occupants from those with no stake in it (true), show them (false), or go by the world's setting (null). */
+    concealOccupants: (vehicle, value = true) => Occupants.setConcealed(vehicle, value),
+    /** Redraw the portraits of who's aboard. */
+    refreshOccupants: () => Occupants.render()
   },
   /** Quickhacking in the field (2070 ch.10): the steps the Action HUD runs, for macros. */
   hack: {
-    /** Jack In to the token the user targets (options.ghost: a Ghost Jack In; options.target: a token). */
+    /** Jack In to the token the user targets, or the occupant they picked on a vehicle's token (options.ghost: a Ghost Jack In; options.target: a token; options.occupant: with target a vehicle's token, an actor aboard it). */
     jackIn: (actor, options) => Hack.jackIn(actor, options),
     /** Breach a Passwall on a Neuroport the character is in (targetTokenId: which, when in several). */
     breach: (actor, targetTokenId, options) => Hack.breach(actor, targetTokenId, options),
@@ -655,6 +673,7 @@ Hooks.once("init", () => {
   Chase.init();
   Rides.init();
   Gauge.init();
+  Occupants.init();
   Cover.init();
   NeonRuler.init();
   Scope.init();
@@ -701,6 +720,7 @@ Hooks.once("ready", async () => {
   Carousel.render();
   Hud.render();
   Gauge.soon();
+  Occupants.soon();
   Chat.ready();
   if (Compat.isActiveGM) {
     try {

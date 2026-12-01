@@ -5,6 +5,7 @@ import { Hack } from "../hack/hack.js";
 import { debounce, L } from "../util.js";
 import { Chase } from "./chase.js";
 import { Rides } from "./rides.js";
+import { Occupants } from "./occupants.js";
 import { maySee, pickRide, view } from "./gauge-data.js";
 
 const ID = "ncm-dash-gauge";
@@ -79,7 +80,7 @@ export const Gauge = {
     const who = [];
     if (token?.actor) {
       if (Rides._isRide(token.actor)) {
-        const rider = Chase.rider(token) ?? Rides.rider(token);
+        const rider = Occupants.rider(token) ?? Chase.rider(token) ?? Rides.rider(token);
         if (rider) who.push({ actor: rider, only: token });
       } else if (token.actor.isOwner) who.push({ actor: token.actor });
     }

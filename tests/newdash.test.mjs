@@ -389,3 +389,26 @@ test("the API names it, and every string exists", () => {
   assert.equal(Rides.hasNewDash({ flags: {}, system: {} }), true);
   assert.deepEqual([...missingKeys].filter((k) => /Ride|Hack|Condition/.test(k)), []);
 });
+
+test("a powered suit: the GM's word, Neon Hub's marks, or a one-seat ride that is chromed or called one", async () => {
+  const { isSuit } = await import("../scripts/chase/newdash.js");
+  const VAS = "mmutons-cyberpunk-red-vas";
+  const seat = { [VAS]: { positions: [{ id: "pilot" }] } };
+  const chrome = [{ type: "cyberware", system: { isInstalled: true } }];
+  assert.equal(isSuit({ flags: { "cpr-neon-hub": { acpa2070: { frame: "Sigma" } } } }), true, "Neon Hub's suits");
+  assert.equal(isSuit({ flags: { "cpr-neon-hub": { vehicle2070: {} }, ...seat }, items: chrome }), false, "a 2070 vehicle never is");
+  assert.equal(isSuit({ flags: seat, items: chrome }), true, "one seat and built-in chrome");
+  assert.equal(isSuit({ name: "Militech Commando ACPA", flags: seat, items: [] }), true, "one seat and called one");
+  assert.equal(isSuit({ name: "Old Hatchback", flags: seat, items: [] }), false);
+  assert.equal(isSuit({ name: "Battle Wagon", flags: { [VAS]: { positions: [{}, {}] } }, items: chrome }), false, "two seats: a vehicle");
+  assert.equal(isSuit({ name: "Twin-Seat Mech", flags: { [VAS]: { positions: [{}, {}] } }, items: chrome }), true, "two seats, but named one and chromed");
+  assert.equal(isSuit({ name: "Old Hatchback", flags: { "cpr-neon-combat-manager": { suit: true }, ...seat } }), true, "the GM says so");
+  assert.equal(isSuit({ flags: { "cpr-neon-combat-manager": { suit: false }, "cpr-neon-hub": { acpa2070: {} } } }), false, "or says not");
+});
+
+test("Neuro-Spike needs the driver on the Personal Link", async () => {
+  const Rules = await import("../scripts/hack/rules.js");
+  assert.equal(Rules.vehicleNeed("neurospike", { driver: true, linked: false }), false, "hands on the wheel: nothing to ride in on");
+  assert.equal(Rules.vehicleNeed("neurospike", { driver: true, linked: true }), true);
+  assert.equal(Rules.vehicleNeed("neurospike", { driver: false, linked: true }), false, "parked");
+});

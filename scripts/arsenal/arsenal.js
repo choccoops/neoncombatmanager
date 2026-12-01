@@ -1,4 +1,6 @@
 import { MODULE_ID, LANG, SYSTEM_ID } from "../constants.js";
+import { Occupants } from "../chase/occupants.js";
+import { retargetCard } from "../chase/occupants-data.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { Socket } from "../socket.js";
@@ -359,11 +361,15 @@ export const Arsenal = {
     // A ranged attack at someone behind a Human Shield goes at the shield.
     const shielded = Hold.retarget([...(game.user.targets ?? [])], { ranged: !!info.ranged && kind !== "damage" });
     const targets = kind === "damage" ? [...(game.user.targets ?? [])] : shielded.targets;
+    // A vehicle's token that stands for someone aboard it (picked from its portraits; they have no token): they're the defender.
+    const aboard = Occupants.forTargets(targets, actor);
+    const picked = aboard ? Occupants.target() : null;
+    const inside = (t) => (picked && t.id === picked.vehicleTokenId ? picked.actor : null);
     const tag = {
       kind, actorId: actor.id, itemId: item.id, tokenId: token?.id ?? null, mode, weapon: info.kind, flavor: info.flavor,
       ammoType: info.ammoType, ammoVariety: info.ammoVariety, explosive: info.explosive, area: !!info.area, ranged: info.ranged,
       tags: traits.tags, sources: traits.sources, targets: targets.map((t) => t.id), ricochet: false, charged: false, dv: null,
-      melee: !info.ranged, skill: String(item.system?.weaponSkill ?? ""),
+      melee: !info.ranged, skill: String(item.system?.weaponSkill ?? ""), ...(aboard ? { occupants: aboard } : {}),
       critBonus: traits.critBonus, smartLink: info.flavor !== "smart" && upgrades.some((u) => GUN_LINK.test(u.name ?? ""))
     };
     const rebuilds = !!Settings.get("arsenalRebuilds");
@@ -519,11 +525,14 @@ export const Arsenal = {
             }
           }
           // Cover in the way (a charged Tech shot goes through Thin cover): the card says so, and the damage card can hit it.
-          const cover = Cover.forShot(token, t, { throughThin: tag.charged && !sp?.noThrough, throughThick: tag.charged && sp?.throughThick ? 1 : 0 });
+          // Someone aboard: range to the vehicle, their own REF and dodge, and no cover from it but their seat's bulletproof glass.
+          const who = inside(t);
+          const cover = Cover.forShot(token, t, { throughThin: tag.charged && !sp?.noThrough, throughThick: tag.charged && sp?.throughThick ? 1 : 0, rider: who ? picked.actorUuid : null });
           const behind = shielded.swapped.find((s) => s.shield === t.name)?.holder;
           // A solid floor between the two (another floor of the building, no opening they share): no shot.
           const floor = Levels.floorBetween(token, t);
-          tag.hits.push({ name: t.name, dv, ref: CPR.stat(t.actor, "ref"), dodge: !Hold.cantDodge(t.actor) && !Attachments.pinned(t.actor) && Defense.ability(t.actor, { attacker: actor, ricochet: tag.ricochet }).can, ...(cover ? { cover } : {}), ...(behind ? { shieldFor: behind } : {}), ...(floor ? { floor: true } : {}) });
+          const def = who ?? t.actor;
+          tag.hits.push({ name: t.name, dv, ref: CPR.stat(def, "ref"), dodge: !Hold.cantDodge(def) && !Attachments.pinned(def) && Defense.ability(def, { attacker: actor, ricochet: tag.ricochet }).can, ...(who ? { who: aboard[t.id].name } : {}), ...(cover ? { cover } : {}), ...(behind ? { shieldFor: behind } : {}), ...(floor ? { floor: true } : {}) });
         }
         tag.dv = tag.hits[0]?.dv ?? null;
         // A charged Wallpuncher's Autofire rating is one higher.
@@ -532,7 +541,7 @@ export const Arsenal = {
     }
     if (kind === "damage" && info.ranged && !info.area && token && targets.length) {
       const charged = !!Rebuilds.state(actor, item).fired;
-      const cover = targets.map((t) => ({ name: t.name, ...Cover.forShot(token, t, { throughThin: charged && !sp?.noThrough, throughThick: charged && sp?.throughThick ? 1 : 0 }) })).filter((c) => c.kind);
+      const cover = targets.map((t) => ({ name: t.name, ...Cover.forShot(token, t, { throughThin: charged && !sp?.noThrough, throughThick: charged && sp?.throughThick ? 1 : 0, rider: inside(t) ? picked.actorUuid : null }) })).filter((c) => c.kind);
       if (cover.length) tag.cover = cover;
       if (cover.length && sp?.coverBreach) tag.coverBreach = sp.coverBreach;
     }
@@ -793,7 +802,14 @@ export const Arsenal = {
       p.tag.lowDie = lowDieBonus(p.roll?.initialRoll);
       total += p.tag.lowDie;
     }
-    message.updateSource({ [`flags.${MODULE_ID}.arsenal`]: { ...p.tag, total, penalty: penaltyOf(p.roll), crit, at: Date.now() } });
+    const update = { [`flags.${MODULE_ID}.arsenal`]: { ...p.tag, total, penalty: penaltyOf(p.roll), crit, at: Date.now() } };
+    // A damage card for someone aboard a vehicle: the card's entry for the vehicle's token (and its Apply button) is theirs.
+    if (p.tag.kind === "damage" && p.tag.occupants) {
+      let content = String(message.content ?? "");
+      for (const [id, o] of Object.entries(p.tag.occupants)) if (o.world) content = retargetCard(content, id, { actorId: o.id, name: `${o.name} (${o.ride})` });
+      if (content !== message.content) update.content = content;
+    }
+    message.updateSource(update);
   },
 
   /**
@@ -865,8 +881,10 @@ export const Arsenal = {
     if (a.kind === "damage") {
       const scene = canvas?.scene?.id;
       if (a.crit && a.critBonus && Shots.powerCrit(a)) Sound.play("impactArmor");
-      if (a.push && a.targets?.length) await Socket.request("arsenalPush", { scene, tokens: a.targets, from: a.tokenId, ...a.push });
-      if (a.charged && a.ammoVariety === "shotgunSlug" && a.targets?.length) await Socket.request("arsenalConditions", { scene, tokens: a.targets, ids: ["prone"] });
+      // (someone inside a vehicle isn't pushed out of it, and the vehicle isn't pushed for them)
+      const pushed = (a.targets ?? []).filter((id) => !a.occupants?.[id]);
+      if (a.push && pushed.length) await Socket.request("arsenalPush", { scene, tokens: pushed, from: a.tokenId, ...a.push });
+      if (a.charged && a.ammoVariety === "shotgunSlug" && a.targets?.length) await Socket.request("arsenalConditions", { scene, tokens: a.targets, ...(a.occupants ? { occupants: a.occupants } : {}), ids: ["prone"] });
     }
   },
 
@@ -891,9 +909,16 @@ export const Arsenal = {
         if (cover) line += ` ${L(`${LANG}.Cover.${cover.self ? "Shooting" : "Behind"}`, { cover: esc(cover.label), hp: cover.hp })}`;
         const shieldFor = a.hits.find((x) => x.name === h.name)?.shieldFor;
         if (shieldFor) line += ` ${L(`${LANG}.Hold.Takes`, { holder: esc(shieldFor) })}`;
+        const who = a.hits.find((x) => x.name === h.name)?.who;
+        if (who) line += ` ${L(`${LANG}.Occupants.Card.At`, { name: esc(who) })}`;
         if (a.hits.find((x) => x.name === h.name)?.floor) line = L(`${LANG}.Levels.NoShot`, { name: esc(h.name) });
         notes.push(`<span class="ncm-hit ${h.hit ? "is-hit" : "is-miss"}">${line}</span>`);
       }
+    }
+    // Aimed at someone aboard a vehicle: what the rules make of it, said rather than left out.
+    for (const o of Object.values(a.occupants ?? {})) {
+      if (a.kind === "attack") notes.push(L(`${LANG}.Occupants.Card.${a.ranged ? "Shot" : "Strike"}`, { name: esc(o.name), ride: esc(o.ride) }));
+      if (a.kind === "damage") notes.push(L(`${LANG}.Occupants.Card.${o.world ? "Damage" : "DamageByHand"}`, { name: esc(o.name), ride: esc(o.ride) }));
     }
     if (a.kind === "attack" && a.ricochet) notes.push(L(`${LANG}.Arsenal.Note.ricochet`));
     if (a.kind === "attack" && a.charged) notes.push(L(`${LANG}.Arsenal.Note.chargedAttack`));
@@ -1017,12 +1042,12 @@ export const Arsenal = {
     box.querySelector("[data-arsenal=marrow]")?.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.currentTarget.disabled = true;
-      Socket.request("arsenalConditions", { scene: canvas?.scene?.id, tokens: a.targets, ids: ["denseMarrowHit"] }).catch((err) => ui.notifications.error(err.message));
+      Socket.request("arsenalConditions", { scene: canvas?.scene?.id, tokens: a.targets, ...(a.occupants ? { occupants: a.occupants } : {}), ids: ["denseMarrowHit"] }).catch((err) => ui.notifications.error(err.message));
     });
     box.querySelector("[data-arsenal=shock]")?.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.currentTarget.disabled = true;
-      import("../neonfx/gear.js").then(({ Gear }) => Gear.shockTip(actor, a.targets)).catch((err) => ui.notifications.error(err.message));
+      import("../neonfx/gear.js").then(({ Gear }) => Gear.shockTip(actor, a.targets, a.occupants ?? {})).catch((err) => ui.notifications.error(err.message));
     });
     box.querySelector("[data-arsenal=equalizer]")?.addEventListener("click", (ev) => {
       ev.preventDefault();
@@ -1131,7 +1156,7 @@ export const Arsenal = {
   /** Put a weapon's effect (On Fire, Prone...) on the targets its damage card was rolled against (through the GM). */
   applyEffect(a, damage = null) {
     if (!a?.effect?.id || !a.targets?.length) return Promise.resolve(0);
-    return Socket.request("arsenalConditions", { scene: canvas?.scene?.id, tokens: a.targets, ids: [a.effect.id], ...(damage === null ? {} : { damage }) });
+    return Socket.request("arsenalConditions", { scene: canvas?.scene?.id, tokens: a.targets, ...(a.occupants ? { occupants: a.occupants } : {}), ids: [a.effect.id], ...(damage === null ? {} : { damage }) });
   },
 
   /** A weapon that takes no capacity attachments has one fitted: say so (whoever fitted it). */
@@ -1369,10 +1394,11 @@ export const Arsenal = {
     return n;
   },
 
-  async conditionsAsGM({ scene, tokens = [], ids = [], damage = null, nextTurn = false }) {
+  async conditionsAsGM({ scene, tokens = [], ids = [], damage = null, nextTurn = false, occupants = {} }) {
     const sc = game.scenes.get(scene);
     for (const id of tokens) {
-      const actor = sc?.tokens.get(id)?.actor;
+      // A vehicle's token that stood for someone aboard it: the condition is theirs.
+      const actor = occupants?.[id]?.uuid ? await aboardActor(occupants[id].uuid) : sc?.tokens.get(id)?.actor;
       if (!actor) continue;
       // Something that lasts through their next Turn (a missed Blazing Fury): the Turn under way, if it's theirs, isn't the next.
       if (nextTurn) {
@@ -1404,3 +1430,9 @@ export const Arsenal = {
 
   registerRebuild: (def) => RebuildRegistry.register(def)
 };
+
+/** Someone aboard a vehicle, by the uuid their seat lists (an actor's, or a token's). */
+async function aboardActor(uuid) {
+  const doc = await fromUuid(uuid);
+  return doc?.actor ?? doc ?? null;
+}

@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.81.0
+
+- **Who's in the car.** Hover a vehicle (or select or target it) and a row of small portraits shows everyone aboard,
+  the driver first; a suit shows its pilot. **Click a portrait to target that person.** If they have a token on the
+  scene it's targeted as usual; if not, no token is made: your pick is kept, ringed on the portrait, and shown to the
+  others as a pip. Right-click opens their sheet.
+  - **Quickhacks** run on a picked occupant: Jack In, Breach, quickhacks, Eject. So the way in through a driver on
+    the Personal Link now works: their portrait, their Passwalls, then the vehicle.
+  - **Attacks** on a picked occupant use their dodge, armor and HP, with the DV measured to the vehicle. The vehicle
+    isn't their cover; only Bulletproof Glass at their seat is, and the card says so.
+  - **Who sees them** is a world setting (Occupants shown: everyone, silhouettes for those not aboard, or GM only),
+    and the GM can conceal one vehicle with the eye at the end of its row. A silhouette shows the seat only and can
+    still be picked. Owners and anyone riding along always see who's inside.
+  - Area attacks don't reach occupants yet, and one occupant can be picked at a time.
+- **Neuro-Spike needs the wire.** It only runs on a vehicle whose driver is driving by Personal Link (or on a powered
+  suit, whose pilot is always plugged in). Someone at the wheel with their hands on it isn't a target.
+- **Powered suits are recognised properly**, so their pilot gets the NewDash gauge. A suit is, in order: what the GM
+  says (`api.rides.setSuit(vehicle, true)`, `false`, or `null` to work it out again); one of Neon Hub's suits; or a
+  hand-made one-seat ride that has built-in chrome or is called a suit (ACPA, power armor, exo-suit, mech). A ride
+  with more seats needs both the name and the chrome. Neon Hub's vehicles never count.
+
 ## 1.80.0
 
 - **The NewDash.** Every vehicle has one unless its entry says "No NewDash".

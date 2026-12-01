@@ -284,12 +284,15 @@ export const Gear = {
   },
 
   /** A Shock Tip's charge into whoever a Brawling hit landed on (from the damage card). */
-  async shockTip(actor, tokenIds = []) {
+  async shockTip(actor, tokenIds = [], occupants = {}) {
     const items = this.items(actor);
     if (!actor?.isOwner || !hasChrome(items, /^shock tip cyberfinger\b/i)) return null;
     if (!(await Uses.spend(actor, "shockTip", GEAR_USES.shockTip(items)))) return void ui.notifications?.warn(L(`${LANG}.Gear.Spent`, { name: "Shock Tip Cyberfinger" })) ?? null;
     for (const id of tokenIds) {
-      const t = globalThis.canvas?.tokens?.get?.(id);
+      let t = globalThis.canvas?.tokens?.get?.(id);
+      // A vehicle's token that stood for someone aboard it: the shock is theirs.
+      const who = occupants?.[id]?.uuid ? await fromUuid(occupants[id].uuid) : null;
+      if (who) t = { name: occupants[id].name, actor: who.actor ?? who };
       if (!t?.actor) continue;
       await Cards.post({
         actor: t.actor, kicker: L(`${LANG}.Gear.Kicker`), tone: "yellow",

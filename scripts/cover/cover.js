@@ -134,9 +134,11 @@ export const Cover = {
    * The first intact cover between a shooter's token and a target's, as a plain ref for a card
    * ({ kind, id, section, label, hp, max, thickness, scene }), or null. Cover the shooter leans out
    * from doesn't count; a charged Tech shot goes through Thin cover (`throughThick`: and that many
-   * layers of Thick).
+   * layers of Thick). `rider`: the shot is at someone aboard the vehicle whose token `to` is (the
+   * uuid its seat lists them by; they have no token of their own): the vehicle isn't their cover,
+   * their seat's bulletproof glass is.
    */
-  between(from, to, { throughThin = false, throughThick = 0 } = {}) {
+  between(from, to, { throughThin = false, throughThick = 0, rider = null } = {}) {
     if (!this.on || !from || !to) return null;
     const scene = (to.document ?? to).parent ?? canvas?.scene;
     const grid = this.grid(scene);
@@ -146,7 +148,9 @@ export const Cover = {
     // A shooter firing out of a ride isn't behind it; a target riding in one has its seat's glass, if any.
     const shooterRide = this.riding(from, scene).ride;
     const ids = [(from.document ?? from).id, (to.document ?? to).id, ...(shooterRide ? [shooterRide] : [])];
-    const { ride, glass } = this.riding(to, scene);
+    const toDoc = to.document ?? to;
+    const seat = rider ? seatOf(toDoc.actor?.flags?.[VAS]?.positions, rider) : null;
+    const { ride, glass } = seat ? { ride: toDoc.id, glass: readGlassCover(toDoc, seat) } : this.riding(to, scene);
     const hit = coverFor(a, b, { walls, pieces, lean: (LEAN_METRES / grid.distance) * grid.size, exclude: ids, throughThin, throughThick, ride, glass });
     return hit ? this.ref(hit.cover, hit.section, scene) : null;
   },
