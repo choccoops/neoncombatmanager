@@ -168,7 +168,7 @@ export const Defense = {
       const shell = Number(b.dodge) || 0;
       await this.prompt(target, tok, {
         attack: total, attacker: attacker?.name ?? "", weapon: weapon?.name ?? "", target: tok.uuid, template: doc.uuid, why: ab.why,
-        ...(shell ? { penalty: shell, penaltyKey: "ShellDodge" } : {})
+        ...(shell ? { penalty: shell, penaltyKey: b.volley ? "VolleyDodge" : "ShellDodge" } : {})
       });
     }
   },

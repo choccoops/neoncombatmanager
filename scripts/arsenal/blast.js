@@ -125,7 +125,7 @@ export const Blast = {
    * Let the attacker place an area for an attack. Resolves to the template, or null if they
    * cancel (right-click or Escape): the attack then goes ahead at its targets as usual.
    */
-  async place({ area, actor, item, token, info, ammo = null, dodge = 0 }) {
+  async place({ area, actor, item, token, info, ammo = null, dodge = 0, volley = null }) {
     if (!canvas?.scene || !token || !area) return null;
     const grid = this.grid();
     const origin = token.center;
@@ -146,6 +146,8 @@ export const Blast = {
           ammoType: info.ammoType, ammoVariety: info.ammoVariety, ammoName: ammo?.name ?? "", explosive: info.explosive,
           // The control group's shell attack: dodging it takes this (Neon Hub's Shotgun Automatic Control Group).
           ...(dodge ? { dodge } : {}),
+          // A launcher's whole load at once (a Launch Capacity Override): how many, for the card.
+          ...(volley ? { volley: { rounds: volley.rounds } } : {}),
           at: Date.now(), state: "placed"
         }
       }
@@ -268,7 +270,7 @@ export const Blast = {
     const body = [`<p>${result}</p>`];
     if (!hit && b.explosive) body.push(`<p>${L(`${LANG}.Arsenal.MissMoves`)}</p>`);
     if (hit || b.explosive) body.push(`<p>${L(`${LANG}.Arsenal.Inside`, { count: inside.length, names: esc(inside.map((t) => t.name).join(", ")) || "—" })}</p>`);
-    if (b.dodge) body.push(`<p>${L(`${LANG}.Arsenal.ShellAutofire`, { penalty: b.dodge })}</p>`);
+    if (b.dodge) body.push(`<p>${b.volley ? L(`${LANG}.Arsenal.Volley`, { rounds: b.volley.rounds, size: b.area.size, penalty: b.dodge }) : L(`${LANG}.Arsenal.ShellAutofire`, { penalty: b.dodge })}</p>`);
     body.push(`<p class="ncm-ref">${L(`${LANG}.Arsenal.AreaRules`)}</p>`);
     const buttons = [];
     if (!hit && b.explosive) buttons.push({ action: "arsenal-scatter", label: L(`${LANG}.Arsenal.Scatter`), icon: "fa-solid fa-shuffle", gm: true, data: { template: doc.uuid } });
@@ -495,7 +497,8 @@ export const Blast = {
     const lines = [];
     const gas = ["teargas", "poison", "biotoxin", "sleep"].includes(String(b.ammoType ?? ""));
     // Whoever is hit is hit from where the attacker stands (a ProxiShield goes by that).
-    Defence.setSource({ tokenId: b.tokenId, explosive: !!b.explosive });
+    // An area is thrown or fired: a ranged hit, and a fire when what it leaves is fire.
+    Defence.setSource({ tokenId: b.tokenId, explosive: !!b.explosive, ranged: true, ammoType: b.ammoType, kind: b.kind });
     for (const id of tokens) {
       const tok = scene.tokens.get(id);
       const actor = tok?.actor;
@@ -517,7 +520,7 @@ export const Blast = {
         const catches = effect.onDamage.filter((c) => !FIRE.includes(c) || Defence.fireCatches(actor, damage?.total));
         if (catches.length) await Conditions.add(catches, actor);
         if (catches.length) notes.push(catches.map((c) => Registry.get(c)?.name ?? c).join(", "));
-        if (catches.length < effect.onDamage.length) notes.push(L(`${LANG}.Guard.DragonSkinShort`));
+        if (catches.length < effect.onDamage.length) notes.push(L(`${LANG}.Guard.${Defence.fireStop(actor, damage?.total) === "thermaSkin" ? "ThermaSkinShort" : "DragonSkinShort"}`));
       }
       if (effect.conditions?.length && !effect.save) {
         await Conditions.add(effect.conditions, actor);

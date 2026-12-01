@@ -6,6 +6,7 @@ import { Registry } from "../conditions/registry.js";
 import { Conditions } from "../conditions/engine.js";
 import { Cards } from "./cards.js";
 import { L, esc } from "../util.js";
+import { thermaRule, halved } from "../neonfx/chrome-armor.js";
 import { stepPath } from "../ruler/ruler-core.js";
 
 /** Moving more than this many m/yds on foot in a Turn reopens some Critical Injuries (p.187-188). */
@@ -131,7 +132,9 @@ export const Turns = {
 
   async _damage(actor, c, spec) {
     const { total, roll } = await Conditions.roll(spec.damage, actor);
-    await Cards.damage(actor, { amount: total, roll, armor: !!spec.armor, reason: c.name, condition: c.id });
+    // On Fire in a ThermaSkin on chrome armor of SP11 or lower: the burn is halved.
+    const half = !!c.fire && total > 0 && thermaRule(actor) === "halve";
+    await Cards.damage(actor, { amount: half ? halved(total) : total, roll, armor: !!spec.armor, reason: half ? L(`${LANG}.Guard.ThermaBurn`, { condition: c.name, from: total, to: halved(total) }) : c.name, condition: c.id });
   },
 
   /* ---------------------------------------- */

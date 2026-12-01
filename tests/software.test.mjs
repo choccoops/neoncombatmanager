@@ -10,7 +10,7 @@ const Settings = await registerSettings();
 game.socket.emit = () => {};
 globalThis.canvas ??= { ready: true, scene: { id: "sc1" }, dimensions: { size: 100, distance: 2 }, grid: { size: 100 }, tokens: { placeables: [], controlled: [], get: () => null }, walls: { placeables: [] } };
 
-const { ATTACHMENTS, attachmentRules, mergeSpecials, gateHolds, variantOf, variantFlag, recentHit } = await import("../scripts/arsenal/attachments-data.js");
+const { ATTACHMENTS, attachmentRules, mergeSpecials, gateHolds, variantOf, variantFlag, recentHit, volleyPlan } = await import("../scripts/arsenal/attachments-data.js");
 const { Attachments, fightKey, FIGHT } = await import("../scripts/arsenal/attachments.js");
 const { Rebuilds } = await import("../scripts/arsenal/rebuilds.js");
 const { Arsenal } = await import("../scripts/arsenal/arsenal.js");
@@ -248,6 +248,58 @@ test("Limiter Removal: charged after a hit in the last 2 Rounds, once a fight, 3
   assert.equal(await Arsenal.toggle(borg, fist, "switch", { id: "limiter" }), null);
   assert.match(notes.at(-1)[1], /has been used this fight/);
   assert.equal(Attachments.buttons(fist, borg)[0].off, true);
+});
+
+test("Launch Capacity Override: a reload an Action longer; with its chip and a full load, a charge that fires all 5 as one 14×14 m explosion, dodged at −2", async () => {
+  const LCO = "Launch Capacity Override";
+  const grenades = { ranged: true, explosive: true };
+  assert.deepEqual(fold(null, [{ name: LCO }], { ...grenades, software: null, sw: [] }), { reload: { move: null, actions: 2 } }, "no chip: only the slower reload");
+  assert.deepEqual(fold(null, [{ name: LCO }], { ...grenades, software: "limiter", sw: [] }).switches, undefined, "the wrong chip");
+  assert.deepEqual(fold(null, [{ name: LCO }], { ...grenades, software: "launch", sw: [] }).switches.map((s) => [s.id, s.once, s.needs, s.rounds, s.fight]), [["volley", true, "loaded", 5, undefined]]);
+  const on = fold(null, [{ name: LCO }], { ...grenades, software: "launch", sw: ["volley"], mode: "single" });
+  assert.deepEqual([on.volley.rounds, on.volley.size, on.volley.dodge, on.remind.map((r) => r.on)], [5, 14, -2, ["damage"]]);
+  assert.equal(fold(null, [{ name: LCO }], { ...grenades, software: "launch", sw: ["volley"], mode: "autofire" }).volley, undefined, "a ROF 1 attack");
+  // The explosion: a full load, a Single Shot, a weapon that bursts in a square.
+  const rule = { rounds: 5, size: 14, dodge: -2 };
+  const square = { shape: "rect", size: 10 };
+  assert.deepEqual(volleyPlan(rule, { area: square, mode: "single", before: 5 }), { rounds: 5, size: 14, dodge: -2 });
+  assert.deepEqual(volleyPlan(rule, { area: square, mode: "single", before: 3 }), { short: true, had: 3, rounds: 5 });
+  assert.deepEqual(volleyPlan(rule, { area: square, mode: "single", left: 5 }), { rounds: 5, size: 14, dodge: -2 }, "the magazine as it reads, when the count before the shot isn't known");
+  assert.equal(volleyPlan(rule, { area: null, before: 5 }), null);
+  assert.equal(volleyPlan(rule, { area: { shape: "cone", size: 6 }, before: 5 }), null);
+  assert.equal(volleyPlan(null, { area: square, before: 5 }), null);
+  // On a character: a Projectile Launch System with the enhancement in it and the chip running.
+  const borg = crew("Barrage", [
+    chrome("p1", "Projectile Launch System", { isWeapon: true, isRanged: true, weaponType: "grenadeLauncher", weaponSkill: "Heavy Weapons", damage: "6d6", magazine: { value: 3, max: 1 }, installedItems: { list: ["e1"] } }),
+    { ...upgrade("e1", LCO), system: { type: "cyberware", modifiers: { magazine: { type: "modifier", value: 4 } }, installedItems: { list: [] } } },
+    chrome("c1", "Combat Software (Launch Capacity Override)")
+  ]);
+  const tube = borg.items.get("p1");
+  assert.deepEqual(Attachments.buttons(tube, borg).map((b) => [b.key, b.on]), [["sw:p1:volley", false]]);
+  assert.equal(await Arsenal.toggle(borg, tube, "switch", { id: "volley" }), null);
+  assert.match(notes.at(-1)[1], /fires all 5 at once/);
+  tube.system.magazine.value = 5;
+  assert.equal(await Arsenal.toggle(borg, tube, "switch", { id: "volley" }), true);
+  assert.match(chat.at(-1).content, /Barrage charges Projectile Launch System/);
+  const atk = new CPRAttackRoll([]);
+  Arsenal.preDialog(tube, atk);
+  tube.system.magazine.value = 4; // Cyberpunk RED took the shot's round
+  await Arsenal.preRoll(tube, atk);
+  assert.deepEqual(Arsenal.pending.tag.volley, { rounds: 5, size: 14, dodge: -2 });
+  assert.deepEqual(Arsenal.pending.tag.switches, ["volley"]);
+  assert.equal(tube.system.magazine.value, 0, "the rest of the load went with it");
+  assert.deepEqual(Attachments.buttons(tube, borg).map((b) => b.on), [false], "the charge is spent with the shot");
+  const dmg = new CPRDamageRoll("6d6");
+  await Arsenal.preRoll(tube, dmg);
+  assert.equal(dmg.formula, "6d6", "the damage is the grenades' own, rolled for each target");
+  assert.match(JSON.stringify(Arsenal.pending.tag), /roll this damage again for each target/i);
+  // The next shot is an ordinary one.
+  tube.system.magazine.value = 5;
+  const next = new CPRAttackRoll([]);
+  Arsenal.preDialog(tube, next);
+  await Arsenal.preRoll(tube, next);
+  assert.equal(Arsenal.pending.tag.volley, undefined);
+  assert.equal(tube.system.magazine.value, 5);
 });
 
 test("Spatial Mapping, Data Tunnelling and Vulnerability Analytics: each behind its chip, each with its dice", async () => {

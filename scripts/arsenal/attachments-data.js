@@ -52,7 +52,8 @@
  *                    once: it goes off with the roll it rode (an attack's carries to that attack's damage);
  *                    pinned: no Move Action and no dodging ranged attacks while on; untilTurn: off at the
  *                    holder's next Turn; needs "firedLast": only after firing it last Round ("recentHit": after
- *                    a hit in the last 2 Rounds); card: says so in chat; fight: once a fight, spent by the attack it rides
+ *                    a hit in the last 2 Rounds; "loaded": with `rounds` in the magazine); card: says so in chat;
+ *                    fight: once a fight, spent by the attack it rides
  *   band             { min?, max?, modes?, hands?, ammoVariety?, group, value, held?, scope? }: an attack
  *                    modifier by the distance to the target (metres), fire mode and grip. One per group
  *                    counts (the best), so two short-range sights don't add. held: the value while the Held
@@ -78,6 +79,8 @@
  *   burstFire        rounds a Burst Fire adds to a Single Shot (named on the card; Neon Hub spends them)
  *   burstAp          a burst that had its rounds counts as Armor-Piercing
  *   noAutofire       switched on
+ *   volley           { rounds, size, dodge }: a Single Shot fires that many rounds as one explosion over size × size m,
+ *                    dodged at that penalty (the whole load goes; short of it, it's an ordinary shot)
  *   held             { value, stats }: that much off those stats while the weapon is in hand
  *   remind           [{ on, key }]: a line from the language file on the roll that triggers it.
  *                    on: "attack", "autofire", "suppressive" (attack cards); "damage",
@@ -288,6 +291,14 @@ export const ATTACHMENTS = [
     { when: { software: "tunnelling" }, set: { switch: { id: "tunnel", once: true, fight: true, card: true } } },
     { when: { software: "tunnelling", sw: "tunnel" }, set: { dice: 1, remind: [{ on: "damage", key: "dataTunnelling" }] } }
   ] },
+  // The launcher holds 5 (Neon Hub writes that on the magazine) and takes an Action more to reload. Charged with the
+  // chip running, the next shot is all 5 at once: no once-a-fight to it, the charge is the Action it costs.
+  { id: "launchCapacity", match: "launch capacity override", rules: [
+    { when: { ranged: true }, set: { reloadAdd: 1 } },
+    { when: { software: "launch", ranged: true, explosive: true }, set: { switch: { id: "volley", once: true, needs: "loaded", rounds: 5, card: true } } },
+    { when: { software: "launch", ranged: true, explosive: true, sw: "volley", mode: "single" }, set: { volley: { rounds: 5, size: 14, dodge: -2 } } },
+    { when: { software: "launch", ranged: true, explosive: true, sw: "volley" }, set: { remind: [{ on: "damage", key: "launchVolley" }] } }
+  ] },
   // In the eye, not in a weapon: it rides whatever the wielder attacks with (Attachments.actorUpgrades).
   { id: "vulnerabilityAnalytics", match: "vulnerability analytics", rules: [
     { when: { software: "vulnerability", explosive: false }, set: { switch: { id: "weakSpot", once: true, fight: true, card: true } } },
@@ -482,6 +493,9 @@ export function mergeSpecials(base, rules = [], text = (key) => key, { twoHandSw
         case "critSwap":
           out.critSwap = { ...v, name };
           break;
+        case "volley":
+          out.volley = { ...v, name };
+          break;
         case "aimedDice":
           aimedDice = Math.max(aimedDice, Number(v) || 0);
           break;
@@ -586,6 +600,20 @@ export function liveSwitches(state = {}, now = {}, { damage = false } = {}) {
   const out = Object.entries(state?.sw ?? {}).filter(([, v]) => switchLive(v, now)).map(([id]) => id);
   if (damage) for (const [id, v] of Object.entries(state?.swFired ?? {})) if (v && !out.includes(id)) out.push(id);
   return out;
+}
+
+/**
+ * A charged launcher's shot as one explosion (a Launch Capacity Override), pure.
+ * @param {{ rounds, size, dodge }|null} rule - the weapon's `volley`
+ * @param {object} shot - { area: what the shot covers, mode, before: the magazine before the shot (when known), left: the magazine as it reads now }
+ * @returns {{ rounds, size, dodge }|{ short: true, had, rounds }|null} the explosion; short of a full load, an ordinary shot; null without the rule
+ */
+export function volleyPlan(rule, { area = null, mode = "single", before = null, left = 0 } = {}) {
+  if (!rule || area?.shape !== "rect" || mode !== "single") return null;
+  const had = Number.isFinite(before) ? Number(before) : Number(left) || 0;
+  const rounds = Number(rule.rounds) || 1;
+  if (had < rounds) return { short: true, had, rounds };
+  return { rounds, size: Number(rule.size) || area.size, dodge: Number(rule.dodge) || 0 };
 }
 
 /** Did a weapon hit (roll damage) in the last `rounds` Rounds of this fight? Outside a fight nothing is counted: yes. */

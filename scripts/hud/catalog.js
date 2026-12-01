@@ -54,11 +54,35 @@ export function macrosFor(user = game.user) {
   return list.sort((a, b) => a.name.localeCompare(b.name)).map((m) => ({ key: `macro:${slug(m.name)}`, run: `macro:${m.id}`, label: m.name, img: m.img }));
 }
 
-/** Equipped weapons, cyberweapons that are installed, and weapon upgrades, as CPR's Fight tab lists them. */
+/** Neon Hub's popup weapon mounts (api.items.popupMounts), when it's there. */
+const popupApi = () => {
+  const mod = game.modules?.get?.("cpr-neon-hub");
+  return mod?.active === false ? null : mod?.api?.items?.popupMounts ?? null;
+};
+
+/**
+ * The popup mount a weapon is built into (Neon Hub links the two by flags: Cyberpunk RED installs no
+ * weapon in chrome), or null: the mount has to be installed, and to hold this weapon.
+ */
+export function popupMountOf(weapon, actor = weapon?.actor ?? weapon?.parent) {
+  if (weapon?.type !== "weapon") return null;
+  const id = weapon.flags?.["cpr-neon-hub"]?.popupOf;
+  if (!id) return null;
+  const api = popupApi();
+  if (typeof api?.of === "function") return api.of(weapon) ?? null;
+  const mount = actor?.items?.get?.(id) ?? null;
+  return mount?.type === "cyberware" && mount.system?.isInstalled !== false && mount.flags?.["cpr-neon-hub"]?.popup === weapon.id ? mount : null;
+}
+
+/**
+ * Equipped weapons, cyberweapons that are installed, and weapon upgrades, as CPR's Fight tab lists them;
+ * and a weapon stowed in a popup mount, which is on its bearer and free to draw.
+ */
 export function weaponsOf(actor) {
+  const stowed = (list) => [...list, ...[...(actor.items ?? [])].filter((i) => i.type === "weapon" && i.system?.equipped === "carried" && !list.includes(i) && popupMountOf(i, actor))];
   try {
     const list = actor.system?.weapons?.getWeapons?.("equipped");
-    if (Array.isArray(list)) return list;
+    if (Array.isArray(list)) return stowed(list);
   } catch {
     /* an older system: read the items */
   }
@@ -67,7 +91,7 @@ export function weaponsOf(actor) {
   // And an attachment set up as a second weapon (an underbarrel), on a weapon that's in hand.
   const under = (i) => i.type === "itemUpgrade" && i.system?.modifiers?.secondaryWeapon?.configured
     && (actor.items ?? []).some((h) => held(h) && (h.system?.installedItems?.list ?? []).includes(i.id));
-  return (actor.items ?? []).filter((i) => held(i) || under(i));
+  return stowed((actor.items ?? []).filter((i) => held(i) || under(i)));
 }
 
 /** Neon Hub's guns that come apart (api.items.modular), when it's there. */
@@ -161,9 +185,13 @@ export function catalog(actor, { token = null, combat = game.combat } = {}) {
     const modular = modularApi()?.state?.(w);
     if (modular) buttons.push({ key: `modular:${w.id}`, label: modular.label, icon: modular.icon });
     const mag = s.magazine;
+    const count = ranged && mag ? `${Number(mag.value) || 0}/${Number(mag.max) || 0}` : (s.damage ? String(s.damage) : "");
+    // Built into a popup mount: tagged, drawn or stowed (drawing and stowing it are free).
+    const popup = popupMountOf(w, actor);
     out.weapons.push({
       key: `weapon:${slug(w.name)}`, label: w.name, img: w.img,
-      sub: ranged && mag ? `${Number(mag.value) || 0}/${Number(mag.max) || 0}` : (s.damage ? String(s.damage) : ""),
+      sub: popup ? [L(`${LANG}.Hud.Popup`), count].filter(Boolean).join(" · ") : count,
+      ...(popup ? { tag: "popup", popup: { mount: popup.name, stowed: s.equipped !== "equipped" } } : {}),
       alert: ranged && mag && Number(mag.max) > 0 && !Number(mag.value), buttons
     });
   }

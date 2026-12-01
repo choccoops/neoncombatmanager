@@ -56,6 +56,20 @@ export const GEAR_USES = {
   trauma: (items) => ({ per: "day", max: Math.max(1, chromeCount(items, /^trauma response nanomatrix\b/i)) })
 };
 
+/** Neon Hub's popup weapon mounts (api.items.popupMounts), when it's there. */
+const popupApi = () => {
+  const mod = game.modules?.get?.("cpr-neon-hub");
+  return mod?.active === false ? null : mod?.api?.items?.popupMounts ?? null;
+};
+/** A character's installed popup mounts: [{ mount, kind, limb, weapon }]. */
+const popupMounts = (actor) => {
+  try {
+    return popupApi()?.mounts?.(actor) ?? [];
+  } catch {
+    return [];
+  }
+};
+
 export const Gear = {
   init() {
     Hooks.on("createChatMessage", (message, options, userId) => this.onRoll(message, userId).catch((err) => console.error(`${MODULE_ID} | gear`, err)));
@@ -114,6 +128,8 @@ export const Gear = {
       const runs = softwareOf(items);
       add(`software:${chip.id}`, L(`${LANG}.Gear.Hud.Software`), "fa-solid fa-microchip", { sub: runs ? SOFTWARE[runs] : "", alert: !runs });
     }
+    // Popup weapon mounts (Neon Hub links the weapon they hold): which weapon is in each; empty ones stand out.
+    for (const m of popupMounts(actor)) add(`popup:${m.mount.id}`, m.mount.name, "fa-solid fa-hand-point-up", { sub: m.weapon?.name ?? L(`${LANG}.Gear.Hud.PopupEmpty`), alert: !m.weapon });
     // Porcupine Hands: one volley, then spent until they're reloaded.
     if (hasChrome(items, /^porcupine hands\b/i)) {
       const spent = !!actor.flags?.[MODULE_ID]?.porcupineSpent;
@@ -177,6 +193,13 @@ export const Gear = {
         return this.pick(actor, actor.items.get(id));
       case "software":
         return this.software(actor, actor.items.get(id));
+      case "popup": {
+        // Neon Hub asks which carried weapon goes in the mount (or takes the one in it out).
+        const mount = actor.items.get(id);
+        const out = mount ? await popupApi()?.pick?.(mount) : null;
+        Hooks.callAll(`${MODULE_ID}.refreshUI`);
+        return out ?? null;
+      }
       case "porcupine":
         return this.porcupine(actor, tok);
       case "rocket":

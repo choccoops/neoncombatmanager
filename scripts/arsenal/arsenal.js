@@ -30,7 +30,7 @@ import { Iconics } from "./iconics.js";
 import { fittedTo } from "../neonfx/enhancements.js";
 import { Attachments, isArm, fightKey, FIGHT } from "./attachments.js";
 import { Uses } from "../neonfx/uses.js";
-import { bandMod, reliefOf, liveSwitches, lowDieBonus, heavyFormula } from "./attachments-data.js";
+import { bandMod, reliefOf, liveSwitches, lowDieBonus, heavyFormula, volleyPlan } from "./attachments-data.js";
 import { weaponBody, hasChrome, rerollOnes, speedBoost } from "../neonfx/gear-data.js";
 import { Defence, FIRE } from "../neonfx/defence.js";
 
@@ -460,8 +460,15 @@ export const Arsenal = {
           this.chargeLook(token, item, false);
         }
       }
+      // A charged Launch Capacity Override: the whole load as one explosion (the shot took one round; the rest go with it).
+      const volley = volleyPlan(sp?.volley, { area: info.area, mode, before: pre0.magazine, left: item.system?.magazine?.value });
+      if (volley) {
+        tag.volley = volley;
+        if (!volley.short) await item.update({ "system.magazine.value": 0 });
+      }
+      const full = volley && !volley.short ? volley : null;
       if (info.area && Blast.on && mode !== "suppressive" && mode !== "aimed" && token) {
-        await Blast.place({ area: info.area, actor, item, token, info, ammo, dodge: shell?.dodge ?? 0 });
+        await Blast.place({ area: full ? { shape: "rect", size: full.size } : info.area, actor, item, token, info, ammo, dodge: full ? full.dodge : shell?.dodge ?? 0, volley: full });
       } else if (targets[0] && token && info.ranged) {
         // The DV each target stands at (a ROF 2 attack can split between two).
         tag.hits = [];
@@ -823,6 +830,7 @@ export const Arsenal = {
     if (a.kind === "attack" && a.ricochet) notes.push(L(`${LANG}.Arsenal.Note.ricochet`));
     if (a.kind === "attack" && a.charged) notes.push(L(`${LANG}.Arsenal.Note.chargedAttack`));
     if (a.kind === "attack" && a.burst) notes.push(L(`${LANG}.Arsenal.Note.${a.burst.short ? (a.burst.damage ? "burstShortDamage" : "burstShort") : "burst"}`, { rounds: a.burst.rounds, damage: a.burst.damage ?? "" }));
+    if (a.kind === "attack" && a.volley) notes.push(L(`${LANG}.Arsenal.Note.${a.volley.short ? "volleyShort" : "volley"}`, { rounds: a.volley.rounds, size: a.volley.size, penalty: a.volley.dodge, had: a.volley.had ?? 0 }));
     if (a.kind === "attack" && a.autofireRounds) notes.push(L(`${LANG}.Arsenal.Note.autofireRounds`, { rounds: a.autofireRounds.rounds }));
     if (a.kind === "attack" && a.specialMod) notes.push(L(`${LANG}.Arsenal.Note.specialMod`, { value: a.specialMod > 0 ? `+${a.specialMod}` : a.specialMod }));
     if (a.kind === "attack" && a.switches?.length) notes.push(L(`${LANG}.Arsenal.Note.switches`, { list: esc(a.switches.map((id) => L(`${LANG}.Arsenal.Switch.${id}`)).join(", ")) }));
@@ -1228,9 +1236,10 @@ export const Arsenal = {
     for (const id of tokens) {
       const actor = sc?.tokens.get(id)?.actor;
       if (!actor) continue;
-      // Dragon Skin: fire catches only when the damage beat the SP by 4 or more.
-      if (ids.some((c) => FIRE.includes(c)) && !Defence.fireCatches(actor, damage)) {
-        await Cards.note(actor, `<p>${L(`${LANG}.Guard.DragonSkin`, { name: esc(actor.name) })}</p>`);
+      // Dragon Skin: fire catches only when the damage beat the SP by 4 or more. A ThermaSkin at SP12 or more: never.
+      const stop = ids.some((c) => FIRE.includes(c)) ? Defence.fireStop(actor, damage) : null;
+      if (stop) {
+        await Cards.note(actor, `<p>${L(`${LANG}.Guard.${stop === "thermaSkin" ? "ThermaSkin" : "DragonSkin"}`, { name: esc(actor.name) })}</p>`);
         const rest = ids.filter((c) => !FIRE.includes(c));
         if (rest.length) await Conditions.add(rest, actor);
         continue;

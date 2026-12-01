@@ -7,6 +7,7 @@ import { Registry } from "./registry.js";
 import { needsRepair, repairFlags } from "./cpr-flags.js";
 import { Cards } from "../combat/cards.js";
 import { L, esc } from "../util.js";
+import { thermaRule } from "../neonfx/chrome-armor.js";
 
 const { getProperty } = foundry.utils;
 
@@ -111,6 +112,8 @@ export const Conditions = {
   /** Is the bearer protected from a condition: by gear in use (`immune.items`), or by a condition running on them (`immune.conditions`)? */
   immune(actor, c) {
     if (c?.immune?.items?.length && CPR.hasGear(actor, c.immune.items)) return true;
+    // On Fire: a ThermaSkin on chrome armor of SP12 or more (Neon Hub knows the armor's SP).
+    if (c?.fire && thermaRule(actor) === "immune") return true;
     return !!c?.immune?.conditions?.length && c.immune.conditions.some((id) => this.has(id, actor));
   },
 
