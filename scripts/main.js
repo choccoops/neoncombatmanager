@@ -47,6 +47,7 @@ import { Blood } from "./blood/blood.js";
 import { Awareness } from "./awareness/awareness.js";
 import { Hub } from "./hub/hub.js";
 import { Chase } from "./chase/chase.js";
+import { Rides } from "./chase/rides.js";
 import { EffectsCheck } from "./conditions/effects-check.js";
 import { ChaseMap, SPEEDS } from "./maps/chase-map.js";
 import { Roller } from "./roller/roller.js";
@@ -217,6 +218,23 @@ const api = {
     refill: (tokenId, combat) => Chase.refill(tokenId, combat),
     /** A vehicle in the chase as it stands (driver, MOVE, quickhacks, how it positions). */
     info: (tokenId, combat) => Chase.info(tokenId, Chase.of(combat ?? game.combat))
+  },
+  /** Aboard a vehicle, and its NewDash (2070 ch.11). */
+  rides: {
+    /** Does a vehicle (its actor, token or item) have a NewDash? Every one does unless a flag or its entry's text says "No NewDash". */
+    hasNewDash: (vehicle) => Rides.hasNewDash(vehicle),
+    /** Can a character drive by Personal Link: a Neuroport (or a Neural Link) installed? */
+    hasNeuroport: (actor) => Rides.hasNeuroport(actor),
+    /** Is a character driving through their Personal Link? */
+    linked: (actor) => Rides.linked(actor),
+    /** The driver switches driving by Personal Link on or off (tokenId: the vehicle's token). */
+    link: (actor, tokenId) => Rides.link(actor, tokenId),
+    /** What a vehicle token's NewDash reads out: { sdp, sp, move, chase, weapons, nos, strips, intruders }, or null without one. */
+    dash: (token) => Rides.dash(token),
+    /** The vehicles on the scene someone is aboard: [{ token, vehicle, seat, driving }]. */
+    aboard: (actor) => Rides.aboard(actor),
+    /** GM: bring the drivers' conditions (driving by Personal Link, no NewDash) in step with the seats. */
+    sync: (options) => Rides.sync(options)
   },
   /** Quickhacking in the field (2070 ch.10): the steps the Action HUD runs, for macros. */
   hack: {
@@ -631,6 +649,7 @@ Hooks.once("init", () => {
   Hack.init();
   Alert.init();
   Chase.init();
+  Rides.init();
   Cover.init();
   NeonRuler.init();
   Scope.init();
@@ -704,6 +723,7 @@ Hooks.once("ready", async () => {
   await Roller.ready().catch((err) => console.error(`${MODULE_ID} | roller`, err));
   Alert.ready();
   Chase.ready();
+  Rides.sync({ prune: false }).catch((err) => console.error(`${MODULE_ID} | NewDash`, err));
   await NeonFX.ready().catch((err) => console.error(`${MODULE_ID} | Neon FX`, err));
   await Arsenal.ready().catch((err) => console.error(`${MODULE_ID} | Neon Arsenal`, err));
   try {

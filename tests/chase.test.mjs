@@ -974,9 +974,9 @@ test("aboard a vehicle outside a chase: the wheel's NOS, ramming, spike strips a
   assert.equal(Rides.rider(car.token), doc);
   assert.equal(Rides.rider({ actor: makeActor({ name: "Bystander" }) }), null);
 
-  // The driver's entries: the gun on their seat, the wheel, the sheet. The passenger: only the sheet.
+  // The driver's entries: the gun on their seat, the wheel, the NewDash, the sheet. The passenger: only the sheet.
   const mine = catalog(doc).turn.filter((e) => e.key.startsWith("ride:"));
-  assert.deepEqual(mine.map((e) => e.key), ["ride:gun:mg", "ride:wheel", `ride:sheet:${car.token.id}`]);
+  assert.deepEqual(mine.map((e) => e.key), ["ride:gun:mg", "ride:wheel", `ride:dash:${car.token.id}`, `ride:sheet:${car.token.id}`]);
   assert.deepEqual(mine[1].buttons.map((b) => b.key.split(":")[1]), ["nos", "ram", "strip", "lock"]);
   assert.match(mine[1].buttons[0].label, /2 of 2 tanks/);
   assert.match(mine[1].buttons[1].label, /Combat Plow/);
@@ -1040,7 +1040,7 @@ test("aboard a vehicle outside a chase: the wheel's NOS, ramming, spike strips a
   suit.actor.items.set("arm", { id: "arm", name: "Popup Grenade Launcher", type: "cyberware", img: "gl.svg", flags: { [VAS]: { installed: true } }, system: { isWeapon: true, isInstalled: true, fireModes: {} }, createRoll: (kind, who) => (fired.push([kind, who.name]), null) });
   suit.actor.items.set("eye", { id: "eye", name: "Cybereye", type: "cyberware", flags: { [VAS]: { installed: true } }, system: { isInstalled: true } });
   const hers = catalog(pilot).turn.filter((e) => e.key.startsWith("ride:"));
-  assert.deepEqual(hers.map((e) => e.key), ["ride:gun:arm", "ride:wheel", `ride:sheet:${suit.token.id}`]);
+  assert.deepEqual(hers.map((e) => e.key), ["ride:gun:arm", "ride:wheel", `ride:dash:${suit.token.id}`, `ride:sheet:${suit.token.id}`]);
   await Run.action(pilot, `ride:fire:${suit.token.id}:arm:attack`);
   assert.deepEqual(fired.at(-1), ["attack", "Pilot"]);
 });

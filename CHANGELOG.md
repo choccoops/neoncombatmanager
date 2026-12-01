@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.80.0
+
+- **The NewDash.** Every vehicle has one unless its entry says "No NewDash".
+  - **Drive by Personal Link**, a switch on the driver's At the wheel entry, for a driver with a Neuroport.
+  - **A linked driver is in the way.** A Netrunner who isn't aboard can't Jack In to a vehicle whose driver is on the
+    link until they are jacked into that driver with every Passwall down. The card says so, and no NET Action is spent.
+  - **No NewDash:** the vehicle can't be jacked into or quickhacked, can't be driven by link, and whoever is at the
+    wheel has −2 to Drive Land Vehicle.
+  - **The dash**, a line for the driver and anyone aboard with a Neuroport: SDP, SP and MOVE, and on a click the
+    rounds in each onboard weapon, NOS and spike strips left, the chase speed, and any Netrunner known to be in its
+    systems. `api.rides.hasNewDash(vehicle)`; a GM can set `flags.cpr-neon-combat-manager.newDash` either way.
+
 ## 1.79.0
 
 - **Ganger and Exec come from Neon Hub's Street Cred** (Neon Hub 1.38.0). A member's Role and Rank show with their

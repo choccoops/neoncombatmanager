@@ -722,6 +722,14 @@
         "name": "Falcon: +4 Evasion",
         "hint": "The Falcon's choice for this Turn: +4 on one Evasion Check before their next Turn (tick it in the roll)."
       },
+      "personalLinkDrive": {
+        "name": "Driving by Personal Link",
+        "hint": "At the wheel through a Neuroport and the vehicle's NewDash: the driver's hands are free for anything else, a two-handed gun included (nothing counts a driver's hands, so this is the table's to remember). A Netrunner who isn't plugged into the vehicle has to Jack In to the driver and Breach every Passwall they have before the vehicle can be jacked in to. Ends when they leave the wheel."
+      },
+      "noNewDash": {
+        "name": "No NewDash",
+        "hint": "At the wheel of a vehicle with no NewDash: −2 to Drive Land Vehicle. It can't be driven by Personal Link, and with no architecture aboard it can't be jacked in to or quickhacked. Goes when they leave the wheel."
+      },
       "chromeCloak": {
         "name": "Cloaked",
         "hint": "A Chameleon Coating or Ghostsuit running: hidden from all sight, Low Light, Infrared and UV included. Only watchers at Alert or higher may try to spot them, and they must beat DV17 Perception. Moving more than 2 m/yds in a Round drops it."
@@ -2688,7 +2696,10 @@
         "Restrip": "Reload the spike strips ({cost}eb, stopped)",
         "Tow": "Trailer in tow",
         "Fly": "In the air (AV-4 Engine)",
-        "Cloak": "Cloak the vehicle"
+        "Cloak": "Cloak the vehicle",
+        "Link": "Drive by Personal Link",
+        "Dash": "NewDash",
+        "DashSub": "SDP {sdp}/{max} · SP {sp} · MOVE {move}"
       },
       "Card": {
         "Nos": "{name} fires its NOS",
@@ -2727,6 +2738,24 @@
           "On": "{name} cloaks",
           "Off": "{name} drops its cloak",
           "Text": "Hidden from all sight, cyberoptics included, short of DV17 Perception. Moving more than 10 m in a Round or firing a mount drops it: switch it off then."
+        },
+        "Link": {
+          "On": "{who} drives {name} by Personal Link",
+          "Off": "{who} takes {name}'s wheel in hand",
+          "Text": "Hands free while it lasts. A Netrunner who isn't plugged into the vehicle has to get through the driver's Neuroport, Passwalls and all, before they can Jack In to it."
+        },
+        "Dash": {
+          "Body": "SDP {sdp} of {max} · SP {sp}.",
+          "Move": "MOVE {move}.",
+          "Chase": "In the chase it positions at {speed} (DV{dv}).",
+          "ChaseOut": "In the chase it's too slow to position.",
+          "Rounds": "{weapon}: {value} of {max} rounds.",
+          "NoRounds": "{weapon}: no magazine to count.",
+          "Nos": "NOS: {left} of {tanks} tanks.",
+          "Strips": "Spike strips: {left} of {total} aboard.",
+          "Intruders": "In its systems: {names}.",
+          "NoIntruders": "No Netrunner known to be in its systems.",
+          "Linked": "{who} is driving by Personal Link."
         }
       },
       "Error": {
@@ -2736,7 +2765,10 @@
         "NotYourGun": "That gun isn't on your seat.",
         "NosEmpty": "{name}'s NOS tanks are spent for the day.",
         "NoSecurity": "{name} has no Security Upgrade.",
-        "NoStrips": "{name} has no spike strips left: reload them when it's stopped."
+        "NoStrips": "{name} has no spike strips left: reload them when it's stopped.",
+        "NoDash": "{name} has no NewDash: nothing to link to.",
+        "NoPort": "{who} has no Neuroport to drive {name} through.",
+        "NotLinked": "Only its driver, or someone aboard with a Neuroport, reads {name}'s NewDash."
       }
     },
     "Effects": {
@@ -2848,6 +2880,11 @@
         "Firewall": "{name} can't get through {target}'s firewall",
         "FirewallHint": "They didn't notice.",
         "JackedIn": "{name} jacks in to {target}",
+        "NoDash": "{target} has nothing to jack in to",
+        "NoDashText": "No NewDash, so no architecture aboard: it can't be jacked in to or quickhacked. No roll, and no NET Action spent.",
+        "ViaDriver": "{driver} is between {name} and {target}",
+        "ViaDriverText": "{driver} is driving {target} through their Personal Link. Go through them first: Jack In to {driver}'s Neuroport and Breach every Passwall they have, then Jack In to {target}. No roll, and no NET Action spent.",
+        "ViaDriverPlug": "Plugged into {target} itself (aboard it), a Netrunner jacks straight in.",
         "JackedInKnown": "{name} jacks in to {target}, and they know it",
         "Ghosted": "{name} ghosts into {target}",
         "GhostFail": "{name} is in, but {target} felt it",

@@ -208,6 +208,14 @@ export const CONDITIONS = [
   { id: "towerShield", category: "combat", img: `${S}/cover.svg`, page: "2070", hud: false, changes: [{ key: "system.stats.ref.value", value: -1 }, { key: "system.stats.dex.value", value: -1 }, { key: "system.stats.move.value", value: -1 }] },
 
   /* ------------------------------------------------------------------ */
+  /*  The NewDash (2070 ch.11): at the wheel. Kept by scripts/chase/rides.js. */
+  /* ------------------------------------------------------------------ */
+  // Driving through a Personal Link: nothing a roll key carries, the hint says what it does.
+  { id: "personalLinkDrive", category: "situation", img: `${A}/chrome-running.svg`, page: "2070", hud: false },
+  // At the wheel of a vehicle with no NewDash.
+  { id: "noNewDash", category: "situation", img: `${A}/qh-frame-lock.svg`, page: "2070", hud: false, changes: [{ key: "bonuses.driveLandVehicle", value: -2 }] },
+
+  /* ------------------------------------------------------------------ */
   /*  Raising the Stakes (2070): the Plot Die. Each rides one Check.    */
   /*  The numbers are set when added (Stakes).                          */
   /* ------------------------------------------------------------------ */
