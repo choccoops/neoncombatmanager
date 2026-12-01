@@ -1111,6 +1111,163 @@ test("a Sandevistan's \"(active)\" effect, the condition and Initiative move tog
   assert.equal(Chrome.on, false);
 });
 
+/* ---------------------------------------- */
+/*  Chrome for quickhacking                 */
+/* ---------------------------------------- */
+
+const ware = (name, installed = true) => ({ name, type: "cyberware", system: { isInstalled: installed } });
+
+test("quickhacking chrome (pure): what's installed, a RAM Manager's answer to a failure, halved penalties, a Bioconductor's dice, a Netstation", () => {
+  const none = Rules.hackGear([]);
+  assert.deepEqual(Object.values(none), [null, null, null, null, null, null, null]);
+  // A Reallocator works through a Manager, a COX-2 through a Bioconductor.
+  assert.equal(Rules.hackGear([ware("RAM Reallocator")]).reallocator, null);
+  assert.equal(Rules.hackGear([ware("COX-2 Cybersomatic Optimizer")]).cox2, null);
+  assert.equal(Rules.hackGear([ware("RAM Manager", false)]).manager, null, "not installed");
+  const manager = Rules.hackGear([ware("RAM Manager")]);
+  const both = Rules.hackGear([ware("RAM Manager"), ware("RAM Reallocator")]);
+  assert.deepEqual(Rules.ramBoost(manager, "quickhack"), { value: 1, source: "RAM Manager" });
+  assert.deepEqual(Rules.ramBoost(manager, "breach"), { value: 1, source: "RAM Manager" });
+  assert.equal(Rules.ramBoost(manager, "other"), null, "a Jack In that fails isn't its business");
+  assert.deepEqual(Rules.ramBoost(both, "other"), { value: 2, source: "RAM Reallocator" });
+  assert.equal(Rules.ramBoost(none, "quickhack"), null);
+  // Until the Netrunner's next Turn starts.
+  const ram = { value: 1, combat: "c", round: 2 };
+  assert.equal(Rules.ramLive(ram, { combat: "c", round: 2, turn: 3, myTurn: 1 }), true);
+  assert.equal(Rules.ramLive(ram, { combat: "c", round: 3, turn: 0, myTurn: 1 }), true, "next Round, before their Turn");
+  assert.equal(Rules.ramLive(ram, { combat: "c", round: 3, turn: 1, myTurn: 1 }), false, "their Turn has come");
+  assert.equal(Rules.ramLive(ram, { combat: "d", round: 2, turn: 0, myTurn: 1 }), false);
+  assert.equal(Rules.ramLive({ value: 2, combat: null, round: 0 }, { combat: null }), true, "outside a fight it waits for the next Check");
+  assert.equal(Rules.ramLive(null, {}), false);
+  // Feen-X: the Wound State's penalty; a RAM Recoup: Critical Injuries' too. Together, the Recoup counts.
+  assert.deepEqual(Rules.penaltyRelief(Rules.hackGear([ware("Feen-X")])), { kinds: ["wound"], source: "Feen-X" });
+  assert.deepEqual(Rules.penaltyRelief(Rules.hackGear([ware("Feen-X"), ware("RAM Recoup")])), { kinds: ["wound", "injury"], source: "RAM Recoup" });
+  assert.equal(Rules.penaltyRelief(none), null);
+  const mods = [{ value: -4, k: "wound" }, { value: -3, k: "injury" }, { value: -2, k: "other" }, { value: 2, k: "wound" }];
+  const kindOf = (m) => m.k;
+  assert.equal(Rules.halvedBack(mods, ["wound"], kindOf), 2);
+  assert.equal(Rules.halvedBack(mods, ["wound", "injury"], kindOf), 3, "a −3 halves to −2");
+  assert.equal(Rules.halvedBack([{ value: -2, k: "wound" }], ["wound"], kindOf), 1);
+  // Synapse Burnout's dice.
+  assert.equal(Rules.burnoutCrit(none), null);
+  assert.deepEqual(Rules.burnoutCrit(Rules.hackGear([ware("Bioconductor")])), [6]);
+  assert.deepEqual(Rules.burnoutCrit(Rules.hackGear([ware("Bioconductor"), ware("COX-2 Cybersomatic Optimizer")])), [4, 5, 6]);
+  assert.equal(Rules.critByFaces([6, 6, 1], [6]), true);
+  assert.equal(Rules.critByFaces([6, 5, 4], [6]), false);
+  assert.equal(Rules.critByFaces([6, 5, 1], [4, 5, 6]), true);
+  // An Integrated Netstation: a Passwall of its own, and Overheat only smoulders on it.
+  assert.equal(Rules.passwalls([ware("Integrated Netstation"), ware("Self-ICE")]), 2);
+  assert.equal(Rules.overheatOn([ware("Integrated Netstation")]), "onFireMild");
+  assert.equal(Rules.overheatOn([]), "onFireStrong");
+});
+
+test("a RAM Manager in the flow: a failed quickhack leaves +1 for the next Check, a success uses it up, and it rests 20 Rounds", async () => {
+  const run = netrunner(6);
+  await run.actor.createEmbeddedDocuments("Item", [ware("RAM Manager")]);
+  const guard = mark();
+  aim(guard.token);
+  game.combat = makeCombat([run.actor, guard.actor], { round: 2, turn: 0 });
+  dice.push(2, 9); // the Jack In is lost: not a RAM Manager's business
+  await Hack.jackIn(run.actor, { token: run.token });
+  assert.equal(run.actor.flags[M].hack.ram, undefined);
+  dice.push(2); // 8 against DV8: a miss
+  const miss = await Hack.quickhack(run.actor, "qhoverheat");
+  assert.equal(miss.hit, false);
+  assert.deepEqual([run.actor.flags[M].hack.ram.value, run.actor.flags[M].hack.ram.round], [1, 2]);
+  assert.match(lastCard().content, /RAM Manager takes the failure in: \+1/);
+  assert.equal(run.actor.flags[M].hack.ramCool.round, 22);
+  game.combat.turn = 1; // the guard's Turn: one quickhack per target per Turn
+  dice.push(2); // 6 + 2 + 1 = 9 against DV8
+  const hit = await Hack.quickhack(run.actor, "qhshortcircuit");
+  assert.equal(hit.hit, true);
+  assert.match(chat.find((m) => /runs Short Circuit on Guard/.test(m.content)).content, /Interface 9 against DV8.*RAM Manager \+1/s);
+  assert.equal(run.actor.flags[M].hack.ram, undefined, "used up by the success");
+  // Inside its 20 Rounds another failure leaves nothing.
+  game.combat.round = 3;
+  game.combat.turn = 0;
+  dice.push(1, 1);
+  const again = await Hack.quickhack(run.actor, "qhsynapseburnout");
+  assert.equal(again.hit, false);
+  assert.equal(run.actor.flags[M].hack.ram, undefined);
+});
+
+test("a Bioconductor: Synapse Burnout can make a Critical Injury (4s and 5s count with a COX-2), and its Overheat burns as the Turn starts; a Netstation only smoulders", async () => {
+  const { Turns } = await import("../scripts/combat/turns.js");
+  const run = netrunner(6);
+  await run.actor.createEmbeddedDocuments("Item", [ware("Bioconductor"), ware("COX-2 Cybersomatic Optimizer")]);
+  const guard = mark();
+  aim(guard.token);
+  dice.push(7, 4);
+  await Hack.jackIn(run.actor, { token: run.token });
+  dice.push(8);
+  const hit = await Hack.quickhack(run.actor, "qhsynapseburnout");
+  const card = chat.find((m) => /Synapse Burnout/.test(m.content) && /hack-damage/.test(m.content)).content;
+  assert.match(card, /two dice showing 4 or more/);
+  assert.match(card, /data-crit="456"/);
+  dice.push(5, 4, 1);
+  const rolled = await Hack.rollDamage(run.actor, { title: "Synapse Burnout", formula: hit.damage, targets: guard.token.id, crit: "456" });
+  assert.equal(rolled.crit, true);
+  dice.push(5, 4, 1);
+  assert.equal((await Hack.rollDamage(run.actor, { title: "Synapse Burnout", formula: hit.damage, targets: guard.token.id, crit: "6" })).crit, false);
+  dice.push(6, 6, 1);
+  assert.equal((await Hack.rollDamage(run.actor, { title: "Synapse Burnout", formula: hit.damage, targets: guard.token.id })).crit, false, "without the chrome it makes none");
+  // Overheat: the fire is marked to burn at the start of the Turn.
+  dice.push(8);
+  await Hack.quickhack(run.actor, "qhoverheat");
+  await settle();
+  const fire = Conditions.effects(guard.actor, "onFireStrong")[0];
+  assert.equal(fire.getFlag(M, "burnAtStart"), true);
+  assert.equal(Turns.burnsAtStart(guard.actor, Registry.get("onFireStrong")), true);
+  assert.match(chat.find((m) => /runs Overheat on Guard/.test(m.content)).content, /burns as their Turn starts/);
+  // On a body with an Integrated Netstation: Mildly On Fire, and its Passwall has to come down first.
+  const plain = netrunner(6, "Plain");
+  const borg = mark("Borg");
+  await borg.actor.createEmbeddedDocuments("Item", [ware("Integrated Netstation")]);
+  aim(borg.token);
+  dice.push(7, 4);
+  const link = await Hack.jackIn(plain.actor, { token: plain.token });
+  assert.equal(link.walls, 1);
+  dice.push(8);
+  await Hack.breach(plain.actor);
+  dice.push(8);
+  const heat = await Hack.quickhack(plain.actor, "qhoverheat");
+  await settle();
+  assert.equal(heat.condition, "onFireMild");
+  assert.equal(Conditions.has("onFireMild", borg.actor), true);
+  assert.equal(Turns.burnsAtStart(borg.actor, Registry.get("onFireMild")), false);
+});
+
+test("a Feen-X gives back half the Wound State's penalty on the Interface roll; a RAM Recoup takes its place", async () => {
+  const { Arsenal } = await import("../scripts/arsenal/arsenal.js");
+  const run = netrunner(6);
+  await run.actor.createEmbeddedDocuments("Item", [ware("Feen-X")]);
+  const deck = run.actor.items.get("deck1");
+  const made = [];
+  deck.createRoll = () => {
+    const roll = {
+      mods: [{ value: -4, source: game.i18n.localize("CPR.rolls.modifiers.sources.woundStatePenalty") }], resultTotal: 0,
+      addMod(list) {
+        this.mods.push(...list);
+      },
+      async roll() {
+        this.resultTotal = 10 + this.mods.reduce((n, m) => n + Number(m.value), 0);
+      }
+    };
+    made.push(roll);
+    return roll;
+  };
+  const rig = Hack.rig(run.actor);
+  const mods = [];
+  const total = await Hack.interfaceCheck(run.actor, rig, { title: "Check", mods });
+  assert.equal(total, 8, "10, −4 for the wound, +2 back");
+  assert.deepEqual(mods, [{ value: 2, source: "Feen-X" }]);
+  assert.equal(Arsenal.penaltyKind(run.actor, made[0].mods[0]), "wound");
+  await run.actor.createEmbeddedDocuments("Item", [ware("RAM Recoup")]);
+  const more = [];
+  await Hack.interfaceCheck(run.actor, rig, { title: "Check", mods: more });
+  assert.deepEqual(more, [{ value: 2, source: "RAM Recoup" }], "one of them counts, not both");
+});
+
 test("no string the quickhack flow or the chrome conditions use is missing", () => {
   assert.deepEqual([...missingKeys].filter((k) => /Hack|chrome|FX/.test(k)), []);
 });

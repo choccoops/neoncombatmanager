@@ -427,10 +427,99 @@ export const firewallDv = (rank) => (Number(rank) >= 3 ? null : 6);
 const installed = (i) => i?.type === "cyberware" && !!(i.installed ?? i.system?.isInstalled);
 const isDefender = (i) => /self.?ice\W*defender/i.test(i?.name ?? "");
 
-/** Passwalls on a Neuroport: one per Self-ICE installed (Self-ICE: Defender is no Passwall). */
+/** Passwalls on a Neuroport: one per Self-ICE installed (Self-ICE: Defender is no Passwall); an Integrated Netstation is one more. */
 export function passwalls(items = []) {
-  return [...items].filter((i) => installed(i) && /self.?ice/i.test(i.name ?? "") && !isDefender(i)).length;
+  return [...items].filter((i) => installed(i) && ((/self.?ice/i.test(i.name ?? "") && !isDefender(i)) || NETSTATION.test(i.name ?? ""))).length;
 }
+
+/* ---------------------------------------- */
+/*  Chrome for quickhacking                 */
+/* ---------------------------------------- */
+
+const NETSTATION = /^\s*integrated netstation\b/i;
+
+/**
+ * The quickhacking chrome installed in someone, each by the name it goes by (or null):
+ * { manager, reallocator, feenX, recoup, bioconductor, cox2, netstation }.
+ * A RAM Reallocator works through a RAM Manager, a COX-2 through a Bioconductor: alone they do nothing.
+ */
+export function hackGear(items = []) {
+  const all = [...(items ?? [])];
+  const has = (re) => all.find((i) => installed(i) && re.test(String(i.name ?? "").trim()))?.name ?? null;
+  const manager = has(/^ram manager\b/i);
+  const bioconductor = has(/^bioconductor\b/i);
+  return {
+    manager,
+    reallocator: manager ? has(/^ram reallocator\b/i) : null,
+    feenX: has(/^feen-?x\b/i),
+    recoup: has(/^ram recoup\b/i),
+    bioconductor,
+    cox2: bioconductor ? has(/^cox-?2\b/i) : null,
+    netstation: has(NETSTATION)
+  };
+}
+
+/** A RAM Manager rests this many Rounds after it gives its bonus. */
+export const RAM_COOLDOWN = 20;
+
+/**
+ * What a failed Interface Check leaves for the next one: { value, source }, or null.
+ * A RAM Manager answers a failed quickhack or Breach with +1; with a RAM Reallocator, any failed
+ * Interface Check with +2.
+ * @param {"quickhack"|"breach"|"other"} what - the Check that failed
+ */
+export function ramBoost(gear, what) {
+  if (gear?.reallocator) return { value: 2, source: gear.reallocator };
+  if (gear?.manager && (what === "quickhack" || what === "breach")) return { value: 1, source: gear.manager };
+  return null;
+}
+
+/**
+ * Is a boost that's waiting ({ value, combat, round }) still there? Until a Check succeeds (it's
+ * cleared then) or the Netrunner's next Turn starts; one left outside a fight waits for the next Check.
+ * @param {object} now - { combat, round, turn, myTurn }
+ */
+export function ramLive(ram, now = {}) {
+  if (!ram || !Number(ram.value)) return false;
+  if (!ram.combat) return true;
+  if (ram.combat !== now.combat) return false;
+  if (now.round === ram.round) return true;
+  return now.round === ram.round + 1 && Number.isFinite(now.myTurn) && Number(now.turn) < now.myTurn;
+}
+
+/**
+ * Whose penalties an Interface Check gets half back of: { kinds, source } or null. A RAM Recoup
+ * halves Wound State and Critical Injury penalties, a Feen-X the Wound State's; with both, the
+ * RAM Recoup counts (they don't add).
+ */
+export function penaltyRelief(gear) {
+  if (gear?.recoup) return { kinds: ["wound", "injury"], source: gear.recoup };
+  if (gear?.feenX) return { kinds: ["wound"], source: gear.feenX };
+  return null;
+}
+
+/**
+ * How much comes back when penalties of some kinds are halved: each one's half, rounded in the
+ * penalty's favor (a −3 stays −2).
+ * @param {object[]} mods - the roll's modifiers ({ value })
+ * @param {string[]} kinds
+ * @param {(mod: object) => string} kindOf
+ */
+export function halvedBack(mods = [], kinds = [], kindOf = () => "other") {
+  return (mods ?? []).filter((m) => Number(m?.value) < 0 && kinds.includes(kindOf(m))).reduce((n, m) => n + Math.floor(-Number(m.value) / 2), 0);
+}
+
+/**
+ * The faces that count toward a Critical Injury on this Netrunner's Synapse Burnout: null (it makes
+ * none), [6] with a Bioconductor, [4, 5, 6] with a COX-2 as well.
+ */
+export const burnoutCrit = (gear) => (gear?.bioconductor ? (gear.cox2 ? [4, 5, 6] : [6]) : null);
+
+/** Do the dice make a Critical Injury: two or more showing one of those faces? */
+export const critByFaces = (faces = [], on = [6]) => !!on?.length && faces.map(Number).filter((f) => on.includes(f)).length >= 2;
+
+/** What Overheat leaves on someone: Strongly On Fire; only Mildly on a body with an Integrated Netstation. */
+export const overheatOn = (items = []) => (hackGear(items).netstation ? "onFireMild" : "onFireStrong");
 
 /** Self-ICE: Defender installed? */
 export const hasDefender = (items = []) => [...items].some((i) => installed(i) && isDefender(i));

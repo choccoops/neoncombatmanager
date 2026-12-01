@@ -6,7 +6,7 @@
  * and cooldowns).
  */
 import { fittedCount } from "./enhancements.js";
-import { variantOf } from "../arsenal/attachments-data.js";
+import { variantOf, variantFlag } from "../arsenal/attachments-data.js";
 
 export const HOUR = 3600;
 const text = (i) => String(i?.name ?? "").trim();
@@ -32,8 +32,7 @@ export function wornUpgrades(items = [], words = ["insulated", "multilayered", "
     for (const id of a.system?.installedItems?.list ?? []) {
       const u = byId.get(id);
       if (u?.type !== "itemUpgrade") continue;
-      const flag = u.flags?.["cpr-neon-combat-manager"]?.variant ?? u.flags?.["cpr-neon-hub"]?.variant ?? null;
-      out.push({ id, name: u.name, variant: variantOf({ name: u.name, variant: flag }, words), item: u, host });
+      out.push({ id, name: u.name, variant: variantOf({ name: u.name, variant: variantFlag(u) }, words), item: u, host });
     }
   }
   return out;
@@ -41,6 +40,47 @@ export function wornUpgrades(items = [], words = ["insulated", "multilayered", "
 
 /** Is an upgrade of a name fitted to worn armor (where: "shield" | "body" | "head" | null for any)? */
 export const wearing = (items, re, where = null) => wornUpgrades(items).some((u) => re.test(text(u)) && (!where || u.host[where]));
+
+/**
+ * A Tower Style shield that's carried (in hand or slung, not left at home) and still whole: its name,
+ * or null. Whoever carries one is 1 down on REF, DEX and MOVE.
+ */
+export function towerCarried(items = []) {
+  const list = [...(items ?? [])];
+  const byId = new Map(list.map((i) => [i.id ?? i._id, i]));
+  for (const a of list) {
+    if (a?.type !== "armor" || !a.system?.isShield || !["equipped", "carried"].includes(a.system?.equipped)) continue;
+    if ((a.system?.installedItems?.list ?? []).some((id) => byId.get(id)?.type === "itemUpgrade" && /^tower style\b/i.test(text(byId.get(id))))) return a.name;
+  }
+  return null;
+}
+
+/* ---------------------------------------- */
+/*  Combat Software                         */
+/* ---------------------------------------- */
+
+/** The enhancements a Combat Software chip can run, by the word the chip's choice is kept as. */
+export const SOFTWARE = {
+  tunnelling: "Data Tunnelling",
+  launch: "Launch Capacity Override",
+  limiter: "Limiter Removal",
+  spatial: "Spatial Mapping",
+  vulnerability: "Vulnerability Analytics"
+};
+
+/** A Combat Software chip that's installed (one runs at a time: the first), or null. */
+export const softwareChip = (items) => chromeNamed(items, /^combat software\b/i);
+
+/**
+ * What the installed Combat Software runs: a key of SOFTWARE, from the chip's `variant` flag or the
+ * one enhancement its name keeps ("Combat Software (Limiter Removal)"); null with no chip, or no choice.
+ */
+export function softwareOf(items = []) {
+  const chip = softwareChip(items);
+  if (!chip) return null;
+  const v = variantOf({ name: chip.name, variant: variantFlag(chip) }, Object.keys(SOFTWARE));
+  return v && SOFTWARE[v] ? v : null;
+}
 
 /* ---------------------------------------- */
 /*  Critical Injuries                       */

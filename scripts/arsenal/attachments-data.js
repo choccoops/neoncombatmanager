@@ -20,7 +20,12 @@
  *   ranged / explosive   the weapon's kind
  *   weaponType the system's weapon type (a string or a list); `notWeaponType` the reverse
  *   speedware  the wielder has speedware installed
- *   variant    the choice made on the attachment (its name, or a `variant` flag)
+ *   variant    the choice made on the attachment (its name, or a `variant` flag): one word, or a list of
+ *              them (any); null: none made yet. A Weapon Tuning's choice is four words: each is asked for alone
+ *   software   the Combat Software chip the wielder runs ("limiter" | "spatial" | "vulnerability" | "tunnelling" | "launch")
+ *   recentHit  the weapon (or its pair) hit in the last 2 Rounds
+ *   leaper     paired Jump Boosters or Reinforced Tendons in the wielder
+ *   twinned    another weapon in hand carries a Twin-Linked too
  *   with / without   another attachment on the weapon, or none such (source of a RegExp against its name)
  *   hostHas    a key the weapon's own card already has
  *   sw         one of the weapon's switches is on (its id; on a damage roll, one that rode the attack too)
@@ -42,11 +47,12 @@
  *   throughCover, noAimed, ap, noPowerBonus   switched on
  *   bodyReqAdd       added to the card's BODY requirement
  *   check / effect   the card's, when it has none (else they come up as a reminder)
- *   switch           { id, once?, pinned?, untilTurn?, needs?, card? }: a switch of the weapon's own on the
+ *   switch           { id, once?, pinned?, untilTurn?, needs?, card?, fight? }: a switch of the weapon's own on the
  *                    Action HUD (its label: Arsenal.Switch.<id>). What it does is a rule gated on `sw`.
  *                    once: it goes off with the roll it rode (an attack's carries to that attack's damage);
  *                    pinned: no Move Action and no dodging ranged attacks while on; untilTurn: off at the
- *                    holder's next Turn; needs "firedLast": only after firing it last Round; card: says so in chat
+ *                    holder's next Turn; needs "firedLast": only after firing it last Round ("recentHit": after
+ *                    a hit in the last 2 Rounds); card: says so in chat; fight: once a fight, spent by the attack it rides
  *   band             { min?, max?, modes?, hands?, ammoVariety?, group, value, held?, scope? }: an attack
  *                    modifier by the distance to the target (metres), fire mode and grip. One per group
  *                    counts (the best), so two short-range sights don't add. held: the value while the Held
@@ -67,6 +73,12 @@
  *   equalizer        a button on the damage card: one more d6 for a hit that didn't beat the SP
  *   coverBreach      metres: a ×2 button for cover hit within that range
  *   mounted, throughThick   switched on
+ *   damageMod        added to the damage total (after an Autofire's multiplier, before armor)
+ *   firstAblate      SP more ablated by the weapon's first damage roll each Round
+ *   burstFire        rounds a Burst Fire adds to a Single Shot (named on the card; Neon Hub spends them)
+ *   burstAp          a burst that had its rounds counts as Armor-Piercing
+ *   noAutofire       switched on
+ *   held             { value, stats }: that much off those stats while the weapon is in hand
  *   remind           [{ on, key }]: a line from the language file on the roll that triggers it.
  *                    on: "attack", "autofire", "suppressive" (attack cards); "damage",
  *                    "aimedDamage" (damage cards); "crit", "headCrit" (a Critical Injury)
@@ -221,8 +233,85 @@ export const ATTACHMENTS = [
   { id: "breachingMuzzle", match: "breaching muzzle", rules: [
     { set: { coverBreach: 2, remind: [{ on: "attack", key: "breachingMuzzle" }] } },
     { when: { ammoVariety: "shotgunShell" }, set: { throughCover: true } }
+  ] },
+  /* ---------------------------------------- */
+  /*  One entry, several options              */
+  /* ---------------------------------------- */
+  // One choice in each of four rows. +1 slot and +3 damage are the upgrade's own modifiers (Neon Hub writes them).
+  { id: "weaponTuning", match: "weapon tuning", rules: [
+    { when: { variant: "dmgminus" }, set: { damageMod: -3 } },
+    { when: { variant: "hitminus" }, set: { attackMod: -1 } },
+    { when: { variant: "hitplus" }, set: { attackMod: 1 } },
+    { when: { variant: "ablation" }, set: { ablate: { extra: 1 } } },
+    { when: { variant: "reload" }, set: { reloadAdd: 1 } },
+    { when: { variant: "heavy" }, set: { held: { value: -1, stats: ["ref", "dex", "move"] } } },
+    { when: { variant: null }, set: { remind: [{ on: "attack", key: "unpicked" }] } }
+  ] },
+  { id: "bladesmith", match: "bladesmith", rules: [
+    { when: { ranged: false, variant: "barbed" }, set: { remind: [{ on: "crit", key: "bladesmithBarbed" }] } },
+    { when: { ranged: false, variant: "guided" }, set: { remind: [{ on: "attack", key: "bladesmithGuided" }] } },
+    { when: { ranged: false, variant: "serrated" }, set: { remind: [{ on: "crit", key: "bladesmithSerrated" }] } },
+    { when: { ranged: false, variant: "sharpened" }, set: { firstAblate: 1 } },
+    { when: { ranged: false, variant: "volatile" }, set: { effect: { id: "onFireMild" }, remind: [{ on: "damage", key: "bladesmithVolatile" }] } },
+    { when: { variant: null }, set: { remind: [{ on: "damage", key: "unpicked" }] } }
+  ] },
+  // Fixed fires bursts only; Bimodal and Selective by a switch (and so does one nobody chose for yet).
+  { id: "burstMod", match: "burst mod internals", rules: [
+    { when: { ranged: true, variant: ["bimodal", "selective"] }, set: { switch: { id: "burst" } } },
+    { when: { ranged: true, variant: null }, set: { switch: { id: "burst" } } },
+    { when: { ranged: true, variant: "fixed", mode: ["single", "aimed"] }, set: { burstFire: 2, burstAp: true, burstEvery: true } },
+    { when: { ranged: true, sw: "burst", mode: ["single", "aimed"] }, set: { burstFire: 2, burstAp: true } },
+    { when: { variant: ["fixed", "bimodal"] }, set: { noAutofire: true } }
+  ] },
+  /* ---------------------------------------- */
+  /*  Reminders and a toggle                  */
+  /* ---------------------------------------- */
+  { id: "twinLinked", match: "twin-?linked", rules: [{ when: { ranged: true, twinned: true }, set: { remind: [{ on: "attack", key: "twinLinked" }, { on: "damage", key: "twinLinkedDamage" }] } }] },
+  // The shield itself stays a carried armor item (a mount can't hold armor): the switch says it's up.
+  { id: "gunShieldMount", match: "gun shield mount", rules: [
+    { when: { ranged: true, notWeaponType: "bow" }, set: { switch: { id: "gunShield", card: true } } },
+    { when: { ranged: true, sw: "gunShield" }, set: { remind: [{ on: "attack", key: "gunShield" }] } }
+  ] },
+  /* ---------------------------------------- */
+  /*  Combat Software: charged attacks        */
+  /* ---------------------------------------- */
+  // Each needs its chip running in the wielder (scripts/neonfx/gear-data.js softwareOf); once a fight.
+  { id: "limiterRemoval", match: "limiter removal", rules: [
+    { when: { software: "limiter" }, set: { switch: { id: "limiter", once: true, fight: true, needs: "recentHit", card: true } } },
+    { when: { software: "limiter", sw: "limiter" }, set: { dice: 3, effect: { id: "prone", dv: 19, skill: "Athletics" } } }
+  ] },
+  { id: "spatialMapping", match: "spatial mapping", rules: [
+    { when: { software: "spatial", leaper: true }, set: { switch: { id: "leap", once: true, fight: true, needs: "recentHit", card: true } } },
+    { when: { software: "spatial", leaper: true, sw: "leap" }, set: { dice: 2, ablate: { extra: 2 } } }
+  ] },
+  { id: "dataTunnelling", match: "data tunnelling", rules: [
+    { when: { software: "tunnelling" }, set: { switch: { id: "tunnel", once: true, fight: true, card: true } } },
+    { when: { software: "tunnelling", sw: "tunnel" }, set: { dice: 1, remind: [{ on: "damage", key: "dataTunnelling" }] } }
+  ] },
+  // In the eye, not in a weapon: it rides whatever the wielder attacks with (Attachments.actorUpgrades).
+  { id: "vulnerabilityAnalytics", match: "vulnerability analytics", rules: [
+    { when: { software: "vulnerability", explosive: false }, set: { switch: { id: "weakSpot", once: true, fight: true, card: true } } },
+    { when: { software: "vulnerability", explosive: false, sw: "weakSpot", mode: ["single", "autofire"] }, set: { attackMod: -4, dice: 2, ablate: { extra: 2 }, remind: [{ on: "autofire", key: "weakSpotAutofire" }, { on: "crit", key: "weakSpotCrit" }] } }
+  ] },
+  // Chrome in the hands, for a Brawling or Martial Arts attack: the −4 is done, the damage sum is said.
+  { id: "blazingFury", match: "blazing fury cyberhands", rules: [
+    { when: { weaponType: ["unarmed", "martialArts"] }, set: { switch: { id: "fury", once: true, card: true } } },
+    { when: { weaponType: ["unarmed", "martialArts"], sw: "fury" }, set: { attackMod: -4, remind: [{ on: "attack", key: "blazingFury" }, { on: "damage", key: "blazingFuryDamage" }] } }
   ] }
 ];
+
+/** What the option words of the entries above are, for a copy renamed after its one option. */
+export const VARIANT_WORDS = ["electric", "thermal", "toxic", "barbed", "guided", "serrated", "sharpened", "volatile", "fixed", "bimodal", "selective"];
+
+/**
+ * The choice stored on a piece that covers several options: this module's flag, else Neon Hub's
+ * (its pickers write flags["cpr-neon-hub"].variant). Lowercase; null when none was made.
+ */
+export function variantFlag(item) {
+  const v = item?.flags?.["cpr-neon-combat-manager"]?.variant ?? item?.flags?.["cpr-neon-hub"]?.variant ?? null;
+  const text = String(v ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+  return text || null;
+}
 
 /** An attachment's name as the table matches it: plain quotes, no quality in front, one space between words. */
 export function attachmentName(name) {
@@ -241,9 +330,12 @@ export function attachmentDef(name, list = ATTACHMENTS) {
   return n ? list.find((d) => matcher(d).test(n)) ?? null : null;
 }
 
-/** The choice made on an attachment that covers several (Modified Plating): from its flag, or the one word its name keeps. */
-export function variantOf(upgrade, words = ["electric", "thermal", "toxic"]) {
-  const flag = String(upgrade?.variant ?? "").toLowerCase();
+/**
+ * The choice made on an attachment that covers several (Modified Plating, a Bladesmith's edge, Burst Mod
+ * Internals): from its flag, or the one word its name keeps. A Weapon Tuning's is four words, a space between.
+ */
+export function variantOf(upgrade, words = VARIANT_WORDS) {
+  const flag = String(upgrade?.variant ?? "").replace(/\s+/g, " ").trim().toLowerCase();
   if (flag) return flag;
   const named = words.filter((w) => new RegExp(`\\b${w}\\b`, "i").test(String(upgrade?.name ?? "")));
   return named.length === 1 ? named[0] : null;
@@ -266,9 +358,12 @@ export function gateHolds(when = {}, ctx = {}, upgrade = null) {
       case "hostHas":
         if (!ctx.base?.[want]) return false;
         break;
-      case "variant":
-        if (variantOf(upgrade) !== want) return false;
+      case "variant": {
+        // A choice of several words (Weapon Tuning) holds for each of them.
+        const mine = variantOf(upgrade);
+        if (want === null ? mine !== null : !asList(want).some((w) => String(mine ?? "").split(" ").includes(w))) return false;
         break;
+      }
       case "notWeaponType":
         if (ctx.weaponType === undefined || asList(want).includes(ctx.weaponType)) return false;
         break;
@@ -334,6 +429,7 @@ export function mergeSpecials(base, rules = [], text = (key) => key, { twoHandSw
   for (const k of ["recoil", "recoilAuto", "heldPenalty"]) if (base?.[k]) out[k] = { ...base[k] };
   out.remind = [...(base?.remind ?? [])];
   let aimedDice = 0;
+  let burstFire = 0;
   const later = [];
   for (const { name, set } of rules) {
     for (const [k, v] of Object.entries(set ?? {})) {
@@ -348,7 +444,20 @@ export function mergeSpecials(base, rules = [], text = (key) => key, { twoHandSw
         case "initiative":
         case "dice":
         case "capAdd":
+        case "damageMod":
+        case "firstAblate":
           out[k] = (Number(out[k]) || 0) + Number(v);
+          break;
+        case "burstFire":
+          // Once, however it came about (Fixed, or the switch).
+          burstFire = Math.max(burstFire, Number(v) || 0);
+          break;
+        case "reloadAdd":
+          out.reload = { move: null, ...(out.reload ?? {}), actions: (out.reload?.actions ?? 1) + Number(v) };
+          break;
+        case "held":
+          // The card's own penalty for holding it stands; where it has none, this is it.
+          if (!out.heldPenalty) out.heldPenalty = { body: null, arms: 0, value: Number(v.value), stats: [...v.stats] };
           break;
         case "switch":
           out.switches ??= [];
@@ -411,6 +520,9 @@ export function mergeSpecials(base, rules = [], text = (key) => key, { twoHandSw
         case "equalizer":
         case "autofireD10":
         case "halfSP":
+        case "burstAp":
+        case "burstEvery":
+        case "noAutofire":
           if (v) out[k] = true;
           break;
         case "bodyReqAdd":
@@ -437,6 +549,9 @@ export function mergeSpecials(base, rules = [], text = (key) => key, { twoHandSw
     }
   }
   if (aimedDice) out.aimedDice = (Number(out.aimedDice) || 0) + aimedDice;
+  // Burst Fire: two rounds on top of the shot, or of the burst the gun already fires.
+  if (burstFire) out.burst = base?.burst ? { ...base.burst, rounds: base.burst.rounds + burstFire, fitted: true } : { rounds: 1 + burstFire, every: !!out.burstEvery, short: "empty", shortDamage: null, fitted: true };
+  delete out.burstEvery;
   // A Move Action reload for half the MOVE, and a plain reload an Action longer: only where there is one.
   for (const v of later) {
     if (!out.reload?.move) continue;
@@ -445,7 +560,7 @@ export function mergeSpecials(base, rules = [], text = (key) => key, { twoHandSw
   }
   if (twoHandSwitch) out.twoHandSwitch = true;
   if (!out.remind.length) delete out.remind;
-  for (const k of ["attackMod", "aimedMod", "autofireMod", "critBonus", "firstShot", "aimedDodge", "initiative", "dice", "capAdd"]) if (!out[k]) delete out[k];
+  for (const k of ["attackMod", "aimedMod", "autofireMod", "critBonus", "firstShot", "aimedDodge", "initiative", "dice", "capAdd", "damageMod", "firstAblate"]) if (!out[k]) delete out[k];
   return Object.keys(out).length ? out : null;
 }
 
@@ -471,6 +586,13 @@ export function liveSwitches(state = {}, now = {}, { damage = false } = {}) {
   const out = Object.entries(state?.sw ?? {}).filter(([, v]) => switchLive(v, now)).map(([id]) => id);
   if (damage) for (const [id, v] of Object.entries(state?.swFired ?? {})) if (v && !out.includes(id)) out.push(id);
   return out;
+}
+
+/** Did a weapon hit (roll damage) in the last `rounds` Rounds of this fight? Outside a fight nothing is counted: yes. */
+export function recentHit(mem = {}, { combat = null, round = 0 } = {}, rounds = 2) {
+  if (!combat) return true;
+  const at = Number(mem?.damageRound);
+  return mem?.combat === combat && Number.isFinite(at) && at <= round && round - at <= rounds;
 }
 
 /**

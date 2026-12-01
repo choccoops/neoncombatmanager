@@ -9,7 +9,7 @@ import { L, esc, slug } from "../util.js";
 import { fittedCount } from "./enhancements.js";
 import { Uses } from "./uses.js";
 import { Defence, USE } from "./defence.js";
-import { dazzleOf, dazzleBlock, DAZZLE_RANGE, hasChrome, chromeCount, chromeNamed, wornUpgrades, coolSeconds, fightReminders, HOUR } from "./gear-data.js";
+import { dazzleOf, dazzleBlock, DAZZLE_RANGE, hasChrome, chromeCount, chromeNamed, wornUpgrades, coolSeconds, fightReminders, HOUR, SOFTWARE, softwareChip, softwareOf } from "./gear-data.js";
 
 /**
  * What chrome and armor upgrades let their bearer do (2070 Item Compendium): the actions on the
@@ -108,6 +108,17 @@ export const Gear = {
       const p = left("rocket", GEAR_USES.rocket);
       add("rocket", L(`${LANG}.Gear.Hud.Rocket`), "fa-solid fa-rocket", { sub: `${p.left}/${p.max}`, off: !p.ready, on: Conditions.has(ROCKET, actor) });
     }
+    // A Combat Software chip: which enhancement it runs (swapping chips is an Action).
+    const chip = softwareChip(items);
+    if (chip) {
+      const runs = softwareOf(items);
+      add(`software:${chip.id}`, L(`${LANG}.Gear.Hud.Software`), "fa-solid fa-microchip", { sub: runs ? SOFTWARE[runs] : "", alert: !runs });
+    }
+    // Porcupine Hands: one volley, then spent until they're reloaded.
+    if (hasChrome(items, /^porcupine hands\b/i)) {
+      const spent = !!actor.flags?.[MODULE_ID]?.porcupineSpent;
+      add("porcupine", L(`${LANG}.Gear.Hud.${spent ? "PorcupineReload" : "Porcupine"}`), "fa-solid fa-hand-sparkles", { alert: spent });
+    }
     if (worn.some((u) => /^breaching shoulder armor\b/i.test(u.name))) add("breach", L(`${LANG}.Gear.Hud.Breach`), "fa-solid fa-person-through-window");
     const thrown = this.thrownShield(worn);
     if (thrown) add("throw", L(`${LANG}.Gear.Hud.Throw`, { formula: thrown.formula }), "fa-solid fa-compact-disc", { sub: thrown.shield });
@@ -164,6 +175,10 @@ export const Gear = {
         return this.use(actor, "kairos", GEAR_USES.kairos(items), "Kairos");
       case "pick":
         return this.pick(actor, actor.items.get(id));
+      case "software":
+        return this.software(actor, actor.items.get(id));
+      case "porcupine":
+        return this.porcupine(actor, tok);
       case "rocket":
         return this.rocket(actor);
       case "breach":
@@ -298,6 +313,34 @@ export const Gear = {
     await piece.update({ [`flags.${MODULE_ID}.target`]: name });
     Hooks.callAll(`${MODULE_ID}.refreshUI`);
     return name;
+  },
+
+  /** A Combat Software chip: which enhancement it runs, kept on the chip as its `variant`. */
+  async software(actor, chip) {
+    if (!chip) return null;
+    const id = await this._choose(L(`${LANG}.Gear.Hud.Software`), Object.entries(SOFTWARE).map(([key, label]) => ({ id: key, label })));
+    if (!id || !SOFTWARE[id]) return null;
+    await chip.update({ [`flags.${MODULE_ID}.variant`]: id });
+    Hooks.callAll(`${MODULE_ID}.refreshUI`);
+    return id;
+  },
+
+  /**
+   * Porcupine Hands: the one volley they hold, at everyone within 10 m. The attack is the
+   * bearer's own Autofire roll (the card says what counts in it); its damage is rolled from the
+   * card. Pressed again once spent: they're reloaded.
+   */
+  async porcupine(actor, tok) {
+    if (actor.flags?.[MODULE_ID]?.porcupineSpent) {
+      await actor.update({ [`flags.${MODULE_ID}.porcupineSpent`]: false });
+      Hooks.callAll(`${MODULE_ID}.refreshUI`);
+      return this.card(actor, "PorcupineReload");
+    }
+    const near = (globalThis.canvas?.tokens?.placeables ?? []).filter((t) => t.actor && t.id !== tok?.id && (reach(tok, t) ?? Infinity) <= 10);
+    await actor.update({ [`flags.${MODULE_ID}.porcupineSpent`]: true });
+    Hooks.callAll(`${MODULE_ID}.refreshUI`);
+    const list = near.length ? near.map((t) => esc(t.name)).join(", ") : L(`${LANG}.Gear.Card.Porcupine.NoOne`);
+    return this.card(actor, "Porcupine", { list }, { tone: "red", buttons: near.length ? [this._damage(L(`${LANG}.Gear.Card.Porcupine.Name`), "2d6", { targets: near.map((t) => t.id) })] : [] });
   },
 
   /* ---------------------------------------- */

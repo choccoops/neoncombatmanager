@@ -77,6 +77,8 @@ export const Turns = {
 
     for (const c of conditions) {
       if (c.turnStart?.damage) await this._damage(actor, c, c.turnStart);
+      // A fire lit to burn as the Turn starts (an Overheat from a Netrunner with a Bioconductor).
+      if (c.turnEnd?.damage && this.burnsAtStart(actor, c)) await this._damage(actor, c, c.turnEnd);
       if (c.remindOnce) {
         const effect = Conditions.effects(actor, c.id)[0];
         if (effect && !effect.getFlag(MODULE_ID, "reminded")) {
@@ -103,7 +105,7 @@ export const Turns = {
     const actor = combatant.actor;
     if (!actor || combatant.defeated || Conditions.has("dead", actor)) return;
     const conditions = Conditions.active(actor);
-    for (const c of conditions) if (c.turnEnd?.damage) await this._damage(actor, c, c.turnEnd);
+    for (const c of conditions) if (c.turnEnd?.damage && !this.burnsAtStart(actor, c)) await this._damage(actor, c, c.turnEnd);
 
     // What lasts "until the end of your Turn" goes (one marked to sit this Turn out stays for the next).
     for (const e of Conditions.effects(actor)) {
@@ -120,6 +122,11 @@ export const Turns = {
         if (c.moveLock) this.lockNext.add(combatant.id);
       }
     }
+  },
+
+  /** Does a condition's end-of-Turn damage land at the start of the Turn on this bearer (its effect says so)? */
+  burnsAtStart(actor, c) {
+    return Conditions.effects(actor, c.id).some((e) => !!e.getFlag?.(MODULE_ID, "burnAtStart"));
   },
 
   async _damage(actor, c, spec) {

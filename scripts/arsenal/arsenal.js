@@ -28,7 +28,8 @@ import { Stakes } from "../stakes/stakes.js";
 import { L, esc } from "../util.js";
 import { Iconics } from "./iconics.js";
 import { fittedTo } from "../neonfx/enhancements.js";
-import { Attachments, isArm } from "./attachments.js";
+import { Attachments, isArm, fightKey, FIGHT } from "./attachments.js";
+import { Uses } from "../neonfx/uses.js";
 import { bandMod, reliefOf, liveSwitches, lowDieBonus, heavyFormula } from "./attachments-data.js";
 import { weaponBody, hasChrome, rerollOnes, speedBoost } from "../neonfx/gear-data.js";
 import { Defence, FIRE } from "../neonfx/defence.js";
@@ -369,6 +370,9 @@ export const Arsenal = {
         if (short && sp.burst.shortDamage) await Rebuilds.setState(actor, item, { shortBurst: sp.burst.shortDamage });
         else if (state.shortBurst) await Rebuilds.setState(actor, item, { shortBurst: null });
       }
+      // Burst Fire from what's fitted (Burst Mod Internals): Armor-Piercing when the burst had its rounds.
+      const burstAp = !!sp?.burstAp && !!tag.burst && !tag.burst.short;
+      if (burstAp !== !!state.burstAp) await Rebuilds.setState(actor, item, { burstAp });
       // What the weapon remembers of this fight: last Round's Autofire, shot or Critical Injury, and a streak of Autofire.
       const now = this.now();
       const last = lastRound(state.mem, now);
@@ -410,6 +414,8 @@ export const Arsenal = {
       const mine = (sp?.switches ?? []).filter((x) => swOn.includes(x.id));
       if (mine.length) tag.switches = mine.map((x) => x.id);
       const spent = mine.filter((x) => x.once);
+      // Once a fight (a Combat Software charge): this attack is the one.
+      for (const x of spent) if (x.fight) await Uses.spend(actor, fightKey(x.id), FIGHT);
       if (spent.length || Object.values(state.swFired ?? {}).some(Boolean) || state.retryAp) {
         const off = Object.fromEntries(spent.map((x) => [x.id, false]));
         const swFired = { ...Object.fromEntries(Object.keys(state.swFired ?? {}).map((id) => [id, false])), ...Object.fromEntries(spent.map((x) => [x.id, true])) };
@@ -551,9 +557,20 @@ export const Arsenal = {
         extra.ablationValue = 2;
         tag.ap = true;
       }
+      if (sp?.burstAp && state.burstAp && (Number(extra.ablationValue) || 0) < 2) {
+        extra.ablationValue = 2;
+        tag.ap = true;
+      }
       if (sp?.critBonus) {
         roll.bonusDamage = (Number(roll.bonusDamage) || 0) + sp.critBonus;
         tag.critBonusRule = sp.critBonus;
+      }
+      // A flat change to the total (a Weapon Tuning's trade-off): after an Autofire's multiplier, before armor.
+      if (sp?.damageMod && !(roll.mods ?? []).some((m) => m?.id === `${MODULE_ID}-tuning`)) {
+        const mod = { id: `${MODULE_ID}-tuning`, value: sp.damageMod, source: L(`${LANG}.Arsenal.Mod.fitted`) };
+        if (typeof roll.addMod === "function") roll.addMod([mod]);
+        else (roll.mods ??= []).push(mod);
+        tag.damageMod = sp.damageMod;
       }
       if (sp?.netRounds) tag.netRound = true;
       // An Improved Smart retry that hit with a Gambiteer: those rounds are Armor-Piercing too.
@@ -624,6 +641,11 @@ export const Arsenal = {
         const more = state.fired && sp.ablate.charged ? sp.ablate.charged : sp.ablate.extra;
         extra.ablationValue = (Number(extra.ablationValue) || 0) + more;
         tag.ablate = more;
+      }
+      // A Sharpened edge: the weapon's first damage roll each Round takes more SP (outside a fight, every one).
+      if (sp?.firstAblate && !(now.combat && before.damageRound === now.round)) {
+        extra.ablationValue = (Number(extra.ablationValue) || 0) + sp.firstAblate;
+        tag.firstAblate = sp.firstAblate;
       }
       const head = mode === "aimed" && roll.location === "head";
       if (sp?.critBonusHead && head) {
@@ -825,6 +847,8 @@ export const Arsenal = {
     if (a.kind === "damage" && a.ap) notes.push(L(`${LANG}.Arsenal.Note.ap`));
     if (a.kind === "damage" && a.critBonusRule) notes.push(L(`${LANG}.Arsenal.Note.critBonus`, { bonus: a.critBonusRule }));
     if (a.kind === "damage" && a.ablate) notes.push(L(`${LANG}.Arsenal.Note.ablate`, { extra: a.ablate }));
+    if (a.kind === "damage" && a.firstAblate) notes.push(L(`${LANG}.Arsenal.Note.firstAblate`, { extra: a.firstAblate }));
+    if (a.kind === "damage" && a.damageMod) notes.push(L(`${LANG}.Arsenal.Note.damageMod`, { value: a.damageMod > 0 ? `+${a.damageMod}` : a.damageMod }));
     if (a.kind === "damage" && a.ruleCrit) notes.push(L(`${LANG}.Arsenal.Note.ruleCrit`, { face: a.critRule?.face ?? 5, bonus: a.ruleCrit }));
     const named = (id) => esc(Registry.get(id)?.name ?? id);
     if (a.round) notes.push(L(`${LANG}.Arsenal.Note.round`, { ammo: esc(a.round) }));

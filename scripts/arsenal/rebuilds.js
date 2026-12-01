@@ -2,6 +2,7 @@ import { MODULE_ID, LANG } from "../constants.js";
 import { Settings } from "../settings.js";
 import { CombatTime } from "../combat/time.js";
 import { L } from "../util.js";
+import { variantFlag } from "./attachments-data.js";
 
 /**
  * Weapon traits: what a gun's 2070 flavor and its Rebuilds do in a fight. Pure where it can be
@@ -180,7 +181,7 @@ export const Rebuilds = {
       for (const u of direct(host)) {
         if (!u || seen.has(u)) continue;
         seen.add(u);
-        const variant = u.flags?.[MODULE_ID]?.variant ?? u.flags?.["cpr-neon-hub"]?.variant ?? null;
+        const variant = variantFlag(u);
         out.push({
           name: u.name, tier: u.flags?.["cpr-neon-at-home"]?.rebuildTier ?? null, attack: Number(u.system?.modifiers?.attackmod?.value) || 0,
           ...(variant ? { variant } : {}), ...(inside ? { inside } : {})

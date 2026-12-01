@@ -202,6 +202,8 @@ export const CONDITIONS = [
   { id: "weaponStrain", category: "combat", img: `${A}/weapon-strain.svg`, page: "2070", mirror: "rebuild", hud: false },
   // A weapon in hand whose attachments add to Initiative (a Race Build, a Reflex Sight, Low Latency): the number comes from the weapon.
   { id: "weaponEdge", category: "combat", img: `${A}/smart-rebuild.svg`, page: "2070", mirror: "rebuild", hud: false, changes: [init(1)] },
+  // A Tower Style shield carried (scripts/arsenal/equipped.js keeps it in step with the shield).
+  { id: "towerShield", category: "combat", img: `${S}/cover.svg`, page: "2070", hud: false, changes: [{ key: "system.stats.ref.value", value: -1 }, { key: "system.stats.dex.value", value: -1 }, { key: "system.stats.move.value", value: -1 }] },
 
   /* ------------------------------------------------------------------ */
   /*  Raising the Stakes (2070): the Plot Die. Each rides one Check.    */

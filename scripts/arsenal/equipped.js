@@ -1,4 +1,4 @@
-import { weaponBody } from "../neonfx/gear-data.js";
+import { weaponBody, towerCarried } from "../neonfx/gear-data.js";
 import { MODULE_ID, FLAGS } from "../constants.js";
 import { Settings } from "../settings.js";
 import { Compat } from "../compat.js";
@@ -67,6 +67,8 @@ export function flavorsInHand(actor, keysOfItem = null) {
 export const STRAIN = "weaponStrain";
 /** The condition for a weapon in hand whose attachments make its holder quicker off the mark (a Race Build, a Reflex Sight, Low Latency). */
 export const EDGE = "weaponEdge";
+/** The condition for carrying a Tower Style shield: 1 down on REF, DEX and MOVE (its numbers are the condition's own). */
+export const TOWER = "towerShield";
 
 /** The Initiative a character's weapons in hand give: the best one counts (each weapon's attachments add up). */
 export function edgeOf(values = []) {
@@ -79,7 +81,7 @@ export const Equipped = {
   init() {
     const onItem = (item) => {
       const actor = item?.parent;
-      if (actor?.documentName === "Actor" && ["weapon", "cyberware", "itemUpgrade", "ammo"].includes(item.type)) this.queue(actor);
+      if (actor?.documentName === "Actor" && ["weapon", "cyberware", "itemUpgrade", "ammo", "armor"].includes(item.type)) this.queue(actor);
     };
     Hooks.on("createItem", onItem);
     Hooks.on("updateItem", onItem);
@@ -127,6 +129,17 @@ export const Equipped = {
     if (stale.length) await actor.deleteEmbeddedDocuments("ActiveEffect", stale, QUIET);
     await this.syncStrain(actor);
     await this.syncEdge(actor);
+    await this.syncTower(actor);
+  }
+
+  /** A Tower Style shield weighs on whoever carries it: the condition follows the shield (carried or in hand, and still whole). */
+  ,async syncTower(actor) {
+    if (Registry.get(TOWER)?.disabled) return null;
+    const want = !!towerCarried([...(actor.items ?? [])]);
+    const mine = Conditions.effects(actor, TOWER).filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === MANAGED);
+    if (want && !Conditions.has(TOWER, actor)) await Conditions.add(TOWER, actor, { managed: MANAGED });
+    else if (!want && mine.length) await actor.deleteEmbeddedDocuments("ActiveEffect", mine.map((e) => e.id), QUIET);
+    return want;
   }
 
   /**

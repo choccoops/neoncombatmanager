@@ -6,7 +6,9 @@ import { specialsOf } from "./specials.js";
 import { Rebuilds } from "./rebuilds.js";
 import { classify } from "./kinds.js";
 import { loadedAmmo } from "./aa.js";
-import { attachmentRules, mergeSpecials, liveSwitches } from "./attachments-data.js";
+import { attachmentRules, mergeSpecials, liveSwitches, recentHit, variantFlag } from "./attachments-data.js";
+import { softwareOf, hasChrome } from "../neonfx/gear-data.js";
+import { Uses } from "../neonfx/uses.js";
 
 /**
  * A weapon's rules as it stands: its card's own (scripts/arsenal/specials.js), with what each
@@ -18,6 +20,14 @@ const TELEOPTICS = /\btele-?optics\b/i;
 /** The cyberware enhancement, not the Rangefinder Scope that goes on a gun. */
 const RANGEFINDER = /^rangefinder(?! scope)\b/i;
 const installed = (i) => i?.type === "cyberware" && i.system?.isInstalled !== false;
+/** Enhancements that ride every attack of the one they're in, from the chrome that holds them. */
+const ACTOR_WIDE = [{ name: /^vulnerability analytics\b/i, host: /targeting scope/i }];
+/** Chrome that is a rule for the wielder's own attacks. */
+const ACTOR_CHROME = [/^blazing fury cyberhands\b/i];
+const TWIN = /^twin-?linked\b/i;
+/** A once-a-fight switch's count on its bearer (scripts/neonfx/uses.js). */
+export const FIGHT = { per: "fight" };
+export const fightKey = (id) => `sw-${id}`;
 
 /** Is an item something Neon Arsenal reads as a weapon: a weapon, weapon chrome, or an attachment set up as a second weapon (an underbarrel)? */
 export function isArm(item) {
@@ -47,6 +57,10 @@ export const Attachments = {
     const sw = liveSwitches(state, this.now(actor), { damage });
     const hands = Number(s.handsReq) || 1;
     const skill = s.weaponSkill ? CPR.skill(actor, s.weaponSkill) : null;
+    const all = [...(actor?.items ?? [])];
+    const clock = this.now(actor);
+    // A pair kept as two items (both Mantis Blades): a hit with either counts.
+    const pair = all.filter((i) => i.id === item?.id || (i.type === item?.type && i.name === item?.name));
     return {
       base,
       twoHands: !!state.twoHands,
@@ -65,6 +79,10 @@ export const Attachments = {
       sw,
       steady: sw.includes("deployed") || (!!actor && Conditions.has("prone", actor)),
       skilled: (Number(skill?.system?.level) || 0) >= 7,
+      software: softwareOf(all),
+      recentHit: pair.some((i) => recentHit(Rebuilds.state(actor, i).mem, clock)),
+      leaper: hasChrome(all, /jump boosters?\b|reinforced tendons\b/i),
+      twinned: all.some((i) => i.id !== item?.id && i.type === "weapon" && i.system?.equipped === "equipped" && Rebuilds.upgradesOf(i, actor).some((u) => TWIN.test(u.name ?? ""))),
       ...rest
     };
   },
@@ -80,10 +98,31 @@ export const Attachments = {
    */
   specials(item, actor = item?.actor, moment = {}) {
     const base = specialsOf(item);
-    const upgrades = Rebuilds.upgradesOf(item, actor);
+    const upgrades = [...Rebuilds.upgradesOf(item, actor), ...this.actorUpgrades(actor)];
     if (!upgrades.length) return base;
     const { rules, twoHandSwitch } = attachmentRules(upgrades, this.context(item, actor, moment, upgrades, base));
     return mergeSpecials(base, rules, (key, name) => this.text(key, name), { twoHandSwitch });
+  },
+
+  /**
+   * What the wielder's own chrome adds to every weapon they attack with, as the table reads an
+   * attachment: an enhancement fitted to chrome that isn't a weapon (Vulnerability Analytics in a
+   * Targeting Scope), and chrome that is a rule for their attacks (Blazing Fury Cyberhands).
+   */
+  actorUpgrades(actor) {
+    const items = [...(actor?.items ?? [])];
+    if (!items.length) return [];
+    const out = [];
+    for (const w of ACTOR_WIDE) {
+      const inside = new Set(items.filter((i) => installed(i) && w.host.test(i.name ?? "")).flatMap((h) => h.system?.installedItems?.list ?? []));
+      const up = items.find((i) => i.type === "itemUpgrade" && inside.has(i.id) && w.name.test(String(i.name ?? "").trim()));
+      if (up) out.push({ name: up.name, ...(variantFlag(up) ? { variant: variantFlag(up) } : {}), actorWide: true });
+    }
+    for (const re of ACTOR_CHROME) {
+      const piece = items.find((i) => installed(i) && re.test(String(i.name ?? "").trim()));
+      if (piece) out.push({ name: piece.name, actorWide: true });
+    }
+    return out;
   },
 
   /**
@@ -103,7 +142,11 @@ export const Attachments = {
   buttons(item, actor = item?.actor, sp = this.specials(item, actor)) {
     if (!sp?.switches?.length) return [];
     const on = liveSwitches(Rebuilds.state(actor, item), this.now(actor));
-    return sp.switches.map((s) => ({ key: `sw:${item.id}:${s.id}`, label: L(`${LANG}.Arsenal.Switch.${s.id}`), icon: "fa-solid fa-toggle-on", on: on.includes(s.id) }));
+    return sp.switches.map((s) => {
+      // Once a fight: spent, it's there to see and can't be flipped on.
+      const spent = !!s.fight && !on.includes(s.id) && !Uses.plan(actor, fightKey(s.id), FIGHT).ready;
+      return { key: `sw:${item.id}:${s.id}`, label: L(`${LANG}.Arsenal.Switch.${s.id}`), icon: "fa-solid fa-toggle-on", on: on.includes(s.id), ...(spent ? { off: true } : {}) };
+    });
   },
 
   /**
@@ -118,6 +161,14 @@ export const Attachments = {
     const on = !liveSwitches(state, now).includes(id);
     if (on && def.needs === "firedLast" && !lastFired) {
       ui.notifications?.warn(L(`${LANG}.Arsenal.SwitchNeeds.firedLast`, { weapon: item.name, name: def.name }));
+      return null;
+    }
+    if (on && def.needs === "recentHit" && !this.context(item, actor).recentHit) {
+      ui.notifications?.warn(L(`${LANG}.Arsenal.SwitchNeeds.recentHit`, { weapon: item.name, name: def.name }));
+      return null;
+    }
+    if (on && def.fight && !Uses.plan(actor, fightKey(id), FIGHT).ready) {
+      ui.notifications?.warn(L(`${LANG}.Arsenal.SwitchNeeds.fight`, { weapon: item.name, name: def.name }));
       return null;
     }
     const sw = { ...(state.sw ?? {}) };

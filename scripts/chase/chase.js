@@ -11,6 +11,7 @@ import { Sources } from "../environment/sources.js";
 import { isVehicle, VAS } from "../cover/data.js";
 import { L, esc, slug, debounce } from "../util.js";
 import * as Rules from "./rules.js";
+import { variantFlag } from "../arsenal/attachments-data.js";
 import { ChaseScene } from "./scene.js";
 
 /** Combat flag (under the module scope): the chase (scripts/chase/rules.js). */
@@ -40,7 +41,7 @@ export const NOS_FLAG = "nos";
  */
 /** The upgrades mounted on a vehicle: [{ name, variant }] (the choice made on one that covers several, where it's been made). */
 export const mounted = (vehicle) => [...(vehicle?.items ?? [])].filter((i) => i.type === "itemUpgrade" && (i.flags?.[VAS]?.mounted ?? true))
-  .map((i) => ({ name: i.name, variant: i.flags?.[MODULE_ID]?.variant ?? i.flags?.["cpr-neon-hub"]?.variant ?? null }));
+  .map((i) => ({ name: i.name, variant: variantFlag(i) }));
 
 export const Chase = {
   get on() {

@@ -1,4 +1,4 @@
-import { MODULE_ID, SYSTEM_ID } from "./constants.js";
+import { MODULE_ID, SYSTEM_ID, LANG } from "./constants.js";
 import { Compat } from "./compat.js";
 import { slug, esc } from "./util.js";
 import { Bridge } from "./roller/bridge.js";
@@ -288,9 +288,10 @@ export const CPR = {
    * @param {boolean} [o.rerollLowest] - the lowest die is rolled again (a Zetatech Byteforce)
    * @param {boolean} [o.halfArmor] - the target's SP counts for half (a thrown Lightweight Frame shield)
    * @param {number} [o.critFace] - this face counts as a 6 for a Critical Injury (Barbed Wire Trim: 5)
+   * @param {number[]} [o.critOn] - the faces two of which make a Critical Injury, for damage that otherwise makes none (a Bioconductor's Synapse Burnout: [6]; with a COX-2, [4, 5, 6])
    * @returns {Promise<{ total: number, faces: number[], rerolled: { was: number, now: number }|null }>}
    */
-  async damageCard(actor, { title, formula, targets = [], mods = [], rerollLowest = false, secret = false, net = true, halfArmor = false, critFace = 0 } = {}) {
+  async damageCard(actor, { title, formula, targets = [], mods = [], rerollLowest = false, secret = false, net = true, halfArmor = false, critFace = 0, critOn = null } = {}) {
     if (!Bridge.rolls) await Bridge.load();
     const Damage = Bridge.rolls?.CPRDamageRoll;
     const extra = mods.filter((m) => Number(m?.value));
@@ -322,7 +323,8 @@ export const CPR = {
       if (halfArmor) (roll.rollCardExtraArgs ??= {}).ignoreArmorPercent = 50;
       // Dice that make a Critical Injury by a rule of the attack's own (two that show a 6 or that face).
       const faces = (roll.faces ?? []).map(Number);
-      const ruled = !!critFace && faces.filter((f) => f === 6).length < 2 && faces.filter((f) => f === 6 || f === Number(critFace)).length >= 2;
+      const asked = Array.isArray(critOn) && critOn.length ? faces.filter((f) => critOn.map(Number).includes(f)).length >= 2 : false;
+      const ruled = asked || (!!critFace && faces.filter((f) => f === 6).length < 2 && faces.filter((f) => f === 6 || f === Number(critFace)).length >= 2);
       if (ruled && !Number(roll.bonusDamage)) roll.bonusDamage = 5;
       await this.showRoll(actor, roll, { tokens: targets, secret, crit: ruled });
       return { total: Number(roll.resultTotal) || 0, faces: roll.faces ?? [], rerolled, crit: ruled };
@@ -344,10 +346,12 @@ export const CPR = {
     const shown = `${faces.map((f) => `<span class="ncm-die">${f}</span>`).join(" ")}${bonus ? ` ${bonus > 0 ? "+" : "−"} ${Math.abs(bonus)}` : ""}`;
     const data = { content: `<div class="neon-combat ncm-plain-roll"><b>${esc(title)}</b><p>${esc(formula)}: ${shown} = <b>${total}</b></p></div>`, speaker: ChatMessage.getSpeaker({ actor }), flags: { [MODULE_ID]: { plainRoll: true } } };
     if (secret) data.whisper = game.users.filter((u) => u.isGM || actor?.testUserPermission?.(u, "OWNER")).map((u) => u.id);
+    const crit = Array.isArray(critOn) && critOn.length ? faces.filter((f) => critOn.map(Number).includes(f)).length >= 2 : false;
+    if (crit) data.content = data.content.replace("</div>", `<p>${game.i18n.localize(`${LANG}.Hack.Card.CritRolled`)}</p></div>`);
     await ChatMessage.create(data);
     const { Cards } = await import("./combat/cards.js");
     for (const t of targets) if (t?.actor) await Cards.damage(t.actor, { amount: total, roll: { formula, total }, reason: title, button: true });
-    return { total, faces, rerolled };
+    return { total, faces, rerolled, crit };
   },
 
   /* ---------------------------------------- */

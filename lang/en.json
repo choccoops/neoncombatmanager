@@ -749,6 +749,10 @@
         "name": "Shield Arm Spent",
         "hint": "The shield went in the way of shots meant for someone else: −1 MOVE this Turn for each one, never below 2."
       },
+      "towerShield": {
+        "name": "Tower Shield Carried",
+        "hint": "A Tower Style shield on the arm or on the back: −1 REF, DEX and MOVE for as long as it's carried. Leave it behind and they come back."
+      },
       "adPopup": {
         "name": "Ad Pop-up",
         "hint": "A Sponsored Cybereye's ad fills the view: −1 to anything that needs sight, until an Action closes it."
@@ -2880,6 +2884,11 @@
         "VsReboot": "{skill} {total} against DV{dv}.",
         "RebootText": "Every quickhack on it is cleared and every Netrunner is out: they Jack In and Breach again.",
         "Partition": "Their Partition Wall: +{n} DV.",
+        "Ram": "{item} takes the failure in: +{n} to their next Interface Check, until one succeeds or their next Turn starts. It then rests 20 Rounds.",
+        "BurnAtStart": "{item}: this fire burns as their Turn starts, not as it ends.",
+        "CritRolled": "A Critical Injury to the head: roll it, and add its 5 Bonus Damage.",
+        "BurnoutCrit": "{item}: two 6s on this damage are a Critical Injury to the head.",
+        "BurnoutCritCox": "{item}: two dice showing 4 or more on this damage are a Critical Injury to the head.",
         "Feedback": "Their {item} bites back: {amount} to the Netrunner's HP.",
         "LadderUp": "A failed Ghost Jack In: their group climbs to {level}.",
         "Overclock": "Militech Overclock: +1d6, and 1 to the Netrunner's HP from the heat.",
@@ -3176,7 +3185,8 @@
         "ricochet": "Ricochet",
         "noLink": "Smart weapon without a link",
         "linkGivenUp": "Link bonus given up",
-        "maskingInk": "Masking Ink on the target"
+        "maskingInk": "Masking Ink on the target",
+        "fitted": "Weapon Tuning"
       },
       "Ricochet": "Ricochet",
       "TableButton": "Roll this weapon's 1d{die}",
@@ -3195,15 +3205,48 @@
         "heavy": "Heavy Barrel",
         "thrown": "Thrown",
         "held": "Held Action",
-        "bothOut": "Both out"
+        "bothOut": "Both out",
+        "burst": "Burst Fire",
+        "gunShield": "Gun Shield",
+        "limiter": "Limiter Removal",
+        "leap": "Spatial Mapping",
+        "tunnel": "Data Tunnelling",
+        "weakSpot": "Weak Spot",
+        "fury": "Blazing Fury"
       },
       "SwitchNeeds": {
-        "firedLast": "{weapon}: {name} only works the Round after the weapon was fired."
+        "firedLast": "{weapon}: {name} only works the Round after the weapon was fired.",
+        "recentHit": "{weapon}: {name} charges only after a hit with it in the last 2 Rounds.",
+        "fight": "{weapon}: {name} has been used this fight."
       },
       "SwitchCard": {
         "padded": {
           "Title": "{name} braces {weapon}",
           "Body": "That's the Move Action, given up as the Turn starts: +1 to this weapon's attacks until their next Turn."
+        },
+        "gunShield": {
+          "Title": "{name} swings out the shield on {weapon}",
+          "Body": "An Action (or done while stowing the gun or setting its Bipod). The Gun Shield fitted to the mount covers them like a Bulletproof Shield while the gun is in both hands and they've moved 4 m or less this Round. It can't be hidden while it's out. Track the shield's HP on the shield itself."
+        },
+        "limiter": {
+          "Title": "{name} takes the limiters off {weapon}",
+          "Body": "Once this fight: the next attack with it, at ROF 1, rolls 3d6 more. Whoever it hits and is left standing beats DV19 Athletics or goes Prone (the button is on the damage card)."
+        },
+        "leap": {
+          "Title": "{name} maps the jump with {weapon}",
+          "Body": "Once this fight, as a ROF 1 Action: a leap of up to 8 m at someone in sight, with no MOVE spent and no penalty. Move the token there. If they reach them, the next hit with the blades rolls 2d6 more and ablates 2 more SP."
+        },
+        "tunnel": {
+          "Title": "{name} charges {weapon}",
+          "Body": "Once this fight, and it costs this Turn's Move Action. Their next Action has to be a ROF 1 attack with it: a hit rolls 1d6 more and opens a direct line into the target's Neuroport."
+        },
+        "weakSpot": {
+          "Title": "{name} reads a weak spot for {weapon}",
+          "Body": "Once this fight, on an attack that isn't explosive and isn't an Aimed Shot: −4 to hit. A hit rolls 2d6 more, ablates 2 more SP, and a Critical Injury from it is rolled three times, their pick."
+        },
+        "fury": {
+          "Title": "{name} winds up a Blazing Fury",
+          "Body": "In place of the first Brawling or Martial Arts attack this Round, and not in a Grapple: −4 against the target's Evasion. A miss costs their next Action, spent recovering."
         }
       },
       "AmmoAs": {
@@ -3262,6 +3305,8 @@
         "ap": "This weapon's rounds count as Armor-Piercing: 2 SP ablated.",
         "critBonus": "This weapon's Critical Injuries deal +{bonus} Bonus Damage (counted if the dice make one).",
         "ablate": "This weapon ablates {extra} more SP.",
+        "firstAblate": "A sharpened edge: its first hit this Round ablates {extra} more SP.",
+        "damageMod": "Its tuning changes the damage by {value}, after any multiplier and before armor.",
         "ruleCrit": "A Critical Injury by this weapon's rule ({face}s count as 6s): roll the injury and add its {bonus} Bonus Damage, which the total above doesn't include.",
         "remind": "This weapon's own rule: {text}",
         "critRemind": "On this Critical Injury, this weapon's own rule: {text}",
@@ -3590,7 +3635,20 @@
         "javelin": "{name}: thrown. Its damage halves the target's SP, and the throw can be half of a ROF2 attack.",
         "spinetickler": "{name}: in place of the Bonus Damage, the target is hit as if by EMP ammo. They roll its usual Cybertech Check; the button is for the one who fails it.",
         "spineticklerEmp": "{name}: this attack already causes EMP, so the target's Cybertech Check against it takes −4.",
-        "breachingMuzzle": "{name}: a shot at cover within 2m hits it without a roll and deals it double damage."
+        "breachingMuzzle": "{name}: a shot at cover within 2m hits it without a roll and deals it double damage.",
+        "unpicked": "{name}: no option has been chosen for it yet, so none of its rules are counted. Choose on the weapon's bench (Neon Hub asks when it's fitted).",
+        "bladesmithBarbed": "{name} (Barbed): this Critical Injury can't be Quick Fixed unless the fix removes it for good, and Quick Fixing or Treating it is 2 DV harder.",
+        "bladesmithGuided": "{name} (Guided): a miss by 5 or less can be tried again at 14 + 1d10 (+ LUCK), as a guided round would.",
+        "bladesmithSerrated": "{name} (Serrated): the first Critical Injury of this attack adds 1 to the target's Base Death Save Penalty; a Foreign Object result is rolled again until it's something else, and they take both.",
+        "bladesmithVolatile": "{name} (Volatile): if the damage got through armor, the target is On Fire (the button below; someone already burning goes up a stage).",
+        "twinLinked": "{name}: with another Twin-Linked gun in hand, both can fire as one attack at one target, in the same fire mode. Use the higher DV of the two and the lower of your two Skills; each spends its own ammo.",
+        "twinLinkedDamage": "{name}: fired together, roll the bigger gun's damage (on Autofire, the higher rating) and add 1 for every d6 the other gun would have rolled.",
+        "gunShield": "{name}: the shield is out. It covers like a Bulletproof Shield only with the gun in both hands and 4 m or less moved this Round.",
+        "dataTunnelling": "{name}: this hit is a direct line into the target's Neuroport. A Netrunner gets one free NET Action this Turn, for the quickhack loaded in the wire and nothing else.",
+        "weakSpotAutofire": "{name}: on Autofire the 2d6 are added after the multiplier. Roll them and add them to the total.",
+        "weakSpotCrit": "{name}: roll this Critical Injury three times and choose.",
+        "blazingFury": "{name}: on a miss, their next Action goes to recovering. On a hit it counts as two hits for Martial Arts moves that ask for them.",
+        "blazingFuryDamage": "{name}: halve this damage (round up), then multiply it by how much the attack beat the Evasion by, up to half the Skill used (round up)."
       },
       "MarrowButton": "Dense Marrow: −2 to their next Evasion",
       "ShockTipButton": "Shock Tip (DV13)",
@@ -4268,6 +4326,9 @@
         "Kairos": "Kairos 6-M",
         "Pick": "{name}: choose its chrome",
         "Rocket": "Rocket Boosters",
+        "Software": "Combat Software",
+        "Porcupine": "Porcupine Hands",
+        "PorcupineReload": "Porcupine Hands: reloaded",
         "Breach": "Breach cover (3d6)",
         "Throw": "Throw the shield ({formula})",
         "Knife": "Combat Knife: free attack",
@@ -4299,6 +4360,16 @@
         "Detox": {
           "Title": "{name} runs a Detox Cycle",
           "Body": "{condition} ends now. That's the cycle for the day."
+        },
+        "Porcupine": {
+          "Title": "{name} lets the Porcupine Hands go",
+          "Body": "An Action: one Autofire attack (rating 3, as a Machine Pistol) at everyone within 10 m: {list}. Only their chrome adds to the roll, no Role Ability and no gear. Roll it once from the sheet and read it against each of them; the 2d6 below are multiplied by how much it beat each DV by, up to 3. That was the one volley they hold.",
+          "Name": "Porcupine Hands",
+          "NoOne": "no one in reach"
+        },
+        "PorcupineReload": {
+          "Title": "{name} has the Porcupine Hands reloaded",
+          "Body": "20 SMG rounds, a DV17 Cybertech or Surgery Check and an hour of work: they're ready for one more volley."
         },
         "Kairos": {
           "Title": "{name} runs the Kairos 6-M",
