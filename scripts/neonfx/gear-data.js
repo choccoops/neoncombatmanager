@@ -7,9 +7,11 @@
  */
 import { fittedCount } from "./enhancements.js";
 import { variantOf, variantFlag } from "../arsenal/attachments-data.js";
+import { countsAs } from "../util.js";
 
 export const HOUR = 3600;
-const text = (i) => String(i?.name ?? "").trim();
+// A piece goes by what it counts as: a Corpochrome model by its base piece's name (a Dynalar PX-12 Coolant is a Newton Module).
+const text = (i) => countsAs(i).trim();
 const isChrome = (i) => i?.type === "cyberware" && i.system?.isInstalled !== false;
 
 /** How many installed pieces of chrome carry a name. */
@@ -246,9 +248,12 @@ const aims = (i, name) => !!targetOf(i) && targetOf(i) === String(name ?? "").tr
 /** Does an Axolotl double this piece's running time (the piece chosen on it)? */
 export const stretched = (items, name) => [...(items ?? [])].some((i) => isChrome(i) && /^axolotl\b/i.test(text(i)) && aims(i, name));
 
-/** How long a timed switch runs, in Rounds (null: until switched off): the table's, longer with what makes it so, doubled by an Axolotl set on it. */
-export function runRounds(items = [], name = "") {
-  const def = timedDef(name);
+/**
+ * How long a timed switch runs, in Rounds (null: until switched off): the table's, longer with what makes it so, doubled by an Axolotl set on it.
+ * `as`: the piece it counts as, when that isn't its name (a Corpochrome model's base piece).
+ */
+export function runRounds(items = [], name = "", as = name) {
+  const def = timedDef(as);
   if (!def) return null;
   const base = def.longer && hasChrome(items, def.longer.chrome) ? def.longer.rounds : def.rounds;
   if (!base) return null;
@@ -260,13 +265,13 @@ export function runRounds(items = [], name = "") {
  * that piece (three at most), and by a Quantum Tuner (which needs a Newton Module, and doesn't
  * count for itself or the module); never under a Round.
  */
-export function coolSeconds(items = [], name = "", base = 0, round = 3) {
+export function coolSeconds(items = [], name = "", base = 0, round = 3, as = name) {
   const secs = Math.max(0, Number(base) || 0);
   if (!secs) return 0;
   const list = [...(items ?? [])];
   const newtons = list.filter((i) => isChrome(i) && /^newton module\b/i.test(text(i)));
   let halves = Math.min(3, newtons.filter((i) => aims(i, name)).length);
-  if (newtons.length && hasChrome(list, /^quantum tuner\b/i) && !/^(?:quantum tuner|newton module)\b/i.test(String(name ?? "").trim())) halves += 1;
+  if (newtons.length && hasChrome(list, /^quantum tuner\b/i) && !/^(?:quantum tuner|newton module)\b/i.test(String(as ?? "").trim())) halves += 1;
   return Math.max(round, Math.ceil(secs / 2 ** halves));
 }
 

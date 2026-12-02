@@ -1,7 +1,7 @@
 import { MODULE_ID, LANG } from "../constants.js";
 import { Compat } from "../compat.js";
 import { Cards } from "../combat/cards.js";
-import { L, esc } from "../util.js";
+import { L, esc, countsAs } from "../util.js";
 import { isSwitch } from "./chrome.js";
 import { timedDef, runRounds, coolSeconds, stretched } from "./gear-data.js";
 
@@ -31,22 +31,22 @@ export const Timed = {
   /** Seconds of cooldown a piece still has to sit out (0: ready). */
   cooling(actor, item) {
     const left = (Number(this.rec(actor, item)?.cool) || 0) - now();
-    return timedDef(item?.name) && left > 0 ? left : 0;
+    return timedDef(countsAs(item)) && left > 0 ? left : 0;
   },
 
   /** A timed piece was switched on: when it stops by itself. */
   async started(actor, item) {
-    if (!timedDef(item?.name)) return null;
-    const rounds = runRounds(all(actor), item.name);
+    if (!timedDef(countsAs(item))) return null;
+    const rounds = runRounds(all(actor), item.name, countsAs(item));
     await actor.update({ [`flags.${MODULE_ID}.${FLAG}.${item.id}`]: { until: rounds ? now() + rounds * ROUND : 0, cool: 0 } });
     return rounds;
   },
 
   /** It was switched off (by hand, or its time ran out): the cooldown starts. */
   async stopped(actor, item) {
-    const def = timedDef(item?.name);
+    const def = timedDef(countsAs(item));
     if (!def) return 0;
-    const cool = coolSeconds(all(actor), item.name, def.cooldown, ROUND);
+    const cool = coolSeconds(all(actor), item.name, def.cooldown, ROUND, countsAs(item));
     await actor.update({ [`flags.${MODULE_ID}.${FLAG}.${item.id}`]: { until: 0, cool: cool ? now() + cool : 0 } });
     return cool;
   },

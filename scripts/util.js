@@ -7,6 +7,13 @@ export const L = (key, data) => (data ? game.i18n.format(key, data) : game.i18n.
 export const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+/**
+ * The piece an item counts as where chrome is known by name: a Corpochrome model's base piece (Neon Hub's
+ * flags.cpr-neon-hub.countsAs: a Fenghuang Hu Shén-II is an Adrenaline Convertor), else its own name. Read from the
+ * flag, so it works without Neon Hub or with an older one.
+ */
+export const countsAs = (item) => String(item?.flags?.["cpr-neon-hub"]?.countsAs ?? item?.name ?? "");
+
 /** Run fn once calls stop for `wait` ms. */
 export function debounce(fn, wait = 250) {
   let timer = null;
