@@ -549,6 +549,38 @@ test("the target kicks the Netrunner out: the link goes, and so does hacking the
   assert.ok(await Hack.jackIn(run.actor, { token: run.token }));
 });
 
+test("a Kirama Entry or Advanced Deck: kicked out, or the link lost, is a safe Jack Out, with no lockout", async () => {
+  const run = netrunner(6);
+  run.actor.items.get("deck1").name = "Kirama Advanced Deck";
+  const guard = mark();
+  aim(guard.token);
+  dice.push(2, 9);
+  await Hack.jackIn(run.actor, { token: run.token });
+  const { CPR } = await import("../scripts/cpr.js");
+  const real = CPR.skillCheck;
+  CPR.skillCheck = async () => ({ total: 16 });
+  dice.push(5);
+  const out = await Hack.eject(guard.actor, run.token.id, { token: guard.token });
+  CPR.skillCheck = real;
+  await settle();
+  assert.deepEqual(out, { ejected: true });
+  assert.deepEqual(Hack.state(run.actor).links, {});
+  assert.deepEqual(Hack.state(run.actor).lockouts, {});
+  assert.match(lastCard().content, /Kirama Advanced Deck's safety cutouts make it a safe Jack Out/);
+  dice.push(7, 4);
+  assert.ok(await Hack.jackIn(run.actor, { token: run.token }), "straight back in");
+
+  // Out of range with the setting enforced: dropped, and no lockout either.
+  await Settings.set("hackRange", "enforce");
+  moveTo(guard.token, 10);
+  assert.equal(await Hack.sweep(), 1);
+  assert.deepEqual(Hack.state(run.actor).links, {});
+  assert.deepEqual(Hack.state(run.actor).lockouts, {});
+  assert.doesNotMatch(lastCard().content, /An unsafe Jack Out/);
+  assert.match(lastCard().content, /safe Jack Out: no lockout/);
+  await Settings.set("hackRange", "off");
+});
+
 test("Jack Out takes the link away; the Action HUD lists the steps; the flow can be switched off", async () => {
   const run = netrunner(6);
   const guard = mark("Guard", { ice: 1 });
@@ -658,6 +690,12 @@ test("the rest by itself: Memory Wipe calms the Ladder, Contagion jumps, Hardwar
   assert.equal(Rules.rollMods("ghost", ["Zetatech Ghost Protocol"])[0].value, 2);
   assert.equal(Rules.rollMods("eject", ["QKRASH Net"])[0].value, 2);
   assert.deepEqual([Rules.dvBonus("limbseize", [{ type: "itemUpgrade", name: "Partition Wall" }]), Rules.dvBonus("overheat", [{ type: "itemUpgrade", name: "Partition Wall" }]), Rules.dvBonus("limbseize", [])], [2, 0, 0]);
+  // Every quickhack with a Needs entry, the two that need the target's deck included (Ch06).
+  const wall = [{ type: "itemUpgrade", name: "Partition Wall" }];
+  assert.deepEqual(["weaponglitch", "speedwarecrash", "framelock", "poisonpointers", "qkrash", "shortcircuit"].map((k) => Rules.dvBonus(k, wall)), [2, 2, 2, 2, 2, 0]);
+  // A Kirama Entry or Advanced Deck: an unsafe Jack Out counts as safe (not the Training Deck).
+  assert.deepEqual(["Kirama Entry Deck", "Kirama Advanced Deck", "Kirama Training Deck", "Cyberdeck"].map((name) => Rules.safeExit({ name })), [true, true, false, false]);
+  assert.equal(Rules.safeExit(null), false);
   assert.deepEqual([Rules.spread("contagion", []), Rules.spread("overheat", ["Spreader"]), Rules.spread("overheat", [])], [2, 1, 0]);
   assert.deepEqual(["unaware", "suspicious", "searching", "alert"].map(Rules.wipeCalms), [false, true, true, false]);
 
@@ -1278,7 +1316,12 @@ test("no string the quickhack flow or the chrome conditions use is missing", () 
 /* ---------------------------------------- */
 
 test("starting chrome: Humanity Loss unless the body carries it, the cooldown and what starting early costs, a Solo's free Combat Awareness (pure)", async () => {
-  const { OS_RULES, rulesOf, framed, startPlan, AWARENESS_MODES } = await import("../scripts/neonfx/os.js");
+  const { OS_RULES, rulesOf, framed, startPlan, AWARENESS_MODES, coolFrom } = await import("../scripts/neonfx/os.js");
+  // The cooldown counts from when an Operating System's run stops, from when the bare chrome's started (Ch05).
+  assert.equal(coolFrom({ kind: "sandevistan", os: "falcon" }, 40, 100), 100);
+  assert.equal(coolFrom({ kind: "sandevistan", os: null }, 40, 100), 40);
+  assert.equal(coolFrom({ kind: "berserk" }, undefined, 100), 100, "a run started before the start was kept");
+  assert.equal(coolFrom({ kind: "berserk" }, 160, 100), 100, "never later than it stopped");
   // Every Operating System a condition names has its rules.
   for (const c of chromeConditions().filter((x) => x.kind !== "kerenzikov")) assert.ok(OS_RULES[c.os ?? c.kind], `${c.id} has rules`);
   const apogee = rulesOf({ kind: "sandevistan", os: "apogee" });

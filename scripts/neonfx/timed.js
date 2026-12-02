@@ -10,7 +10,8 @@ import { timedDef, runRounds, coolSeconds, stretched } from "./gear-data.js";
  * Rounds and half an hour; four Rounds with an Adreno-Trigger), and what stretches a running time
  * or shortens a cooldown for any chrome: an Axolotl set on a piece doubles how long it runs; a
  * Newton Module set on one halves its cooldown, a Quantum Tuner everyone else's.
- * Kept on the character: flags.<module>.timed.<item id>: { until, cool } in world time.
+ * A cooldown counts from when the piece was switched on (2070 Item Compendium, Chapter 05).
+ * Kept on the character: flags.<module>.timed.<item id>: { until, cool, at } in world time.
  */
 const FLAG = "timed";
 const ROUND = 3;
@@ -38,16 +39,18 @@ export const Timed = {
   async started(actor, item) {
     if (!timedDef(countsAs(item))) return null;
     const rounds = runRounds(all(actor), item.name, countsAs(item));
-    await actor.update({ [`flags.${MODULE_ID}.${FLAG}.${item.id}`]: { until: rounds ? now() + rounds * ROUND : 0, cool: 0 } });
+    await actor.update({ [`flags.${MODULE_ID}.${FLAG}.${item.id}`]: { until: rounds ? now() + rounds * ROUND : 0, cool: 0, at: now() } });
     return rounds;
   },
 
-  /** It was switched off (by hand, or its time ran out): the cooldown starts. */
+  /** It was switched off (by hand, or its time ran out): the cooldown, counted from when it was switched on, is kept. */
   async stopped(actor, item) {
     const def = timedDef(countsAs(item));
     if (!def) return 0;
     const cool = coolSeconds(all(actor), item.name, def.cooldown, ROUND, countsAs(item));
-    await actor.update({ [`flags.${MODULE_ID}.${FLAG}.${item.id}`]: { until: 0, cool: cool ? now() + cool : 0 } });
+    const at = Number(this.rec(actor, item)?.at);
+    const from = Number.isFinite(at) && at > 0 && at <= now() ? at : now();
+    await actor.update({ [`flags.${MODULE_ID}.${FLAG}.${item.id}`]: { until: 0, cool: cool ? from + cool : 0, at: 0 } });
     return cool;
   },
 

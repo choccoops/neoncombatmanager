@@ -604,7 +604,7 @@
       },
       "chromeKerenzikov": {
         "name": "Kerenzikov",
-        "hint": "A Kerenzikov, always on from the day it's installed: you can dodge ranged attacks whatever your REF, and get +2 to notice an Ambush (a tick box on Perception rolls). With a Kerenzikov Boost System fitted it's Speedware, with +2 Initiative always. Its player's screen runs a shade cooler, as if the world were a touch slow."
+        "hint": "A Kerenzikov, always on from the day it's installed: you can dodge ranged attacks whatever your REF, and get +2 to notice an Ambush (a tick box on Perception rolls). It's Speedware, with or without a Kerenzikov Boost System, which adds +2 Initiative always. Its player's screen runs a shade cooler, as if the world were a touch slow."
       },
       "chromeOpticalCamo": {
         "name": "Optical Camo",
@@ -1516,7 +1516,7 @@
       },
       "chromeCards": {
         "name": "Chrome activation cards",
-        "hint": "As a Sandevistan, Berserk or one of their Operating Systems starts, a card in chat says what it costs and allows, with a button for each roll or choice: Humanity Loss each time (not with an FBC or Cyberspine), Humanity Loss for starting again inside the cooldown, a Solo's free Combat Awareness under an Apogee or Professional, the Falcon's choice each Turn. Stopping starts the cooldown (and gives a Baldur's 5 HP back). While it runs: a Baldur's halved damage and a Matterhorn's first hit each Round are taken off HP losses as they land, an Apogee or Falcon dodges bullets whatever the REF, and a card each Turn lists what can be half of a ROF2 Action."
+        "hint": "As a Sandevistan, Berserk or one of their Operating Systems starts, a card in chat says what it costs and allows, with a button for each roll or choice: Humanity Loss each time (not with an FBC or Cyberspine), Humanity Loss for starting again inside the cooldown, a Solo's free Combat Awareness under an Apogee or Professional, the Falcon's choice each Turn. The cooldown counts from when it stops with an Operating System, from when it started without one (and stopping gives a Baldur's 5 HP back). While it runs: a Baldur's halved damage and a Matterhorn's first hit each Round are taken off HP losses as they land, an Apogee or Falcon dodges bullets whatever the REF, and a card each Turn lists what can be half of a ROF2 Action."
       },
       "arsenalAreaClear": {
         "name": "Clear an area once it has gone off",
@@ -3061,6 +3061,7 @@
         "Ejected": "{target} kicks {name} out",
         "EjectFail": "{target} can't shake {name}",
         "Lockout": "An unsafe Jack Out: no hacking them for 60 minutes.",
+        "SafeExit": "The {deck}'s safety cutouts make it a safe Jack Out: no lockout.",
         "EjectButton": "Eject (an Action)",
         "Barrier": "{name}'s {item} holds: they can't be forced out."
       }
@@ -3229,6 +3230,7 @@
         "Reassign": "Reassign Combat Awareness (free)",
         "EachTurn": "A choice at the start of each of their Turns: a card asks.",
         "Cooldown": "Cooldown once it stops: {span}.",
+        "CooldownFromStart": "Cooldown from now (no Operating System): {span}.",
         "CoolingNow": "Cooling down for {span}.",
         "RageCrash": "The Rage Governor's crash: −2 to all Checks for 3 Rounds.",
         "EarlyNext": "Starting it again before then costs {n} Humanity Loss.",
@@ -4494,7 +4496,7 @@
       "Kicker": "Gear",
       "Spent": "{name}: nothing left to use right now.",
       "Cooling": "{name} is still cooling down: {left} to go.",
-      "TimedOff": "{name}: {chrome} has run its time and switches off. Its cooldown starts.",
+      "TimedOff": "{name}: {chrome} has run its time and switches off. Its cooldown counts from when it was switched on.",
       "NeedTarget": "Target who it's for first.",
       "TooFar": "{name} is more than {metres} m away.",
       "NoDrug": "{name} has no drug running to clear.",
