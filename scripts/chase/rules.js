@@ -433,3 +433,15 @@ export function seatRole(position, { driving = false } = {}) {
 
 /** What a vehicle's upgrades add to its driver's Checks (tires, thrusters, a Stunt Frame, a trailer in tow): scripts/neonfx/gear-data.js. */
 export { rideMods, wheelKit } from "../neonfx/gear-data.js";
+
+/**
+ * What a change to a combat's chase amounts to, for the hooks: "started" (there was none, or the last one was
+ * over), "over" (it ran out by itself), "ended" (the GM took it off while it was running), or null (a move).
+ */
+export function chaseEvent(before, chase) {
+  const was = !!before && !before.ended;
+  if (chase && !chase.ended && (!was || before.id !== chase.id)) return "started";
+  if (was && chase?.ended) return "over";
+  if (was && !chase) return "ended";
+  return null;
+}

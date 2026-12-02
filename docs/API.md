@@ -102,6 +102,13 @@ automated*, and its `page`. A condition brought along by another (`also`) is fla
 | `cpr-neon-combat-manager.conditionRemoved` | actor, condition, effect (every client) |
 | `cpr-neon-combat-manager.registerConditions` | the conditions API (setup) |
 | `cpr-neon-combat-manager.statusEffectsChanged` | CONFIG.statusEffects |
+| `cpr-neon-combat-manager.alertRaised` | combat, alert: the Ladder reached Alert and the countdown began (every client) |
+| `cpr-neon-combat-manager.alertResponse` | combat, alert: the countdown ran out, the security response is coming (every client) |
+| `cpr-neon-combat-manager.alertCleared` | combat, `{ called }`: the Alert ended; `called` says whether the response had been called (every client) |
+| `cpr-neon-combat-manager.chaseStarted` | combat, chase (every client) |
+| `cpr-neon-combat-manager.chaseEnded` | combat, chase, `{ over }`: `over` is true when it ran out by itself, false when the GM ended it (every client) |
+
+The names are also in `ncm.hooks` (`ncm.hooks.alertRaised`...), so a listener can tell whether this version calls them.
 
 ### Status effects
 

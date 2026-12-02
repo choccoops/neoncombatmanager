@@ -1,4 +1,4 @@
-import { MODULE_ID, LANG } from "../constants.js";
+import { MODULE_ID, LANG, HOOKS } from "../constants.js";
 import { Settings } from "../settings.js";
 import { Socket } from "../socket.js";
 import { Compat } from "../compat.js";
@@ -66,7 +66,12 @@ export const Chase = {
       if ("round" in (changed ?? {})) this._onRound(combat).catch((err) => console.error(`${MODULE_ID} | chase`, err));
       if ("round" in (changed ?? {}) || "turn" in (changed ?? {})) this.refresh();
     });
-    Hooks.on("deleteCombat", () => this.refresh());
+    Hooks.on("deleteCombat", (combat) => {
+      this._seen.delete(combat?.id);
+      this.refresh();
+    });
+    if (game.ready) this._watch();
+    else Hooks.once("ready", () => this._watch());
     // Someone gets in or out, a vehicle takes damage, a quickhack lands or wears off.
     const muster = debounce(() => this.muster().catch((err) => console.error(`${MODULE_ID} | chase`, err)), 200);
     Hooks.on("updateActor", (actor, changed) => {
@@ -847,8 +852,29 @@ export const Chase = {
     return true;
   },
 
+  /** combat id -> the chase as this client last saw it, to tell a start and an end from a move. */
+  _seen: new Map(),
+
+  /** What is running when the world loads is not a start. */
+  _watch() {
+    this._seen.clear();
+    for (const combat of game.combats ?? []) {
+      const chase = this.of(combat);
+      if (chase) this._seen.set(combat.id, chase);
+    }
+  },
+
   /** A chase started, moved or ended on a combat. */
-  _onChase() {
+  _onChase(combat) {
+    if (combat?.id) {
+      const before = this._seen.get(combat.id) ?? null;
+      const chase = this.of(combat);
+      if (chase) this._seen.set(combat.id, chase);
+      else this._seen.delete(combat.id);
+      const what = Rules.chaseEvent(before, chase);
+      if (what === "started") Hooks.callAll(HOOKS.chaseStarted, combat, chase);
+      else if (what) Hooks.callAll(HOOKS.chaseEnded, combat, chase ?? before, { over: what === "over" });
+    }
     this.refresh();
   },
 

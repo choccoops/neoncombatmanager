@@ -85,8 +85,13 @@ const next = async (combat, rounds = 1) => {
 };
 const has = (actor, id) => Conditions.has(id, actor);
 
+// What other modules hear: the Alert's three hooks.
+const heard = [];
+for (const name of ["alertRaised", "alertResponse", "alertCleared"]) Hooks.on(`${M}.${name}`, (combat, data) => heard.push([name, combat.id, data]));
+
 beforeEach(async () => {
   asGM(true);
+  heard.length = 0;
   played.length = 0;
   sounds.length = 0;
   chat.length = 0;
@@ -203,6 +208,7 @@ test("reaching Alert: a mark over each enemy, the sting once, and a countdown th
   assert.equal(Alert.of(combat).id, alert.id);
   assert.equal(sounds.filter((f) => f.includes("alert-sting")).length, 1);
   assert.equal(Alert.context(combat).clock, "45.00");
+  assert.deepEqual(heard.map((h) => [h[0], h[1], h[2].id]), [["alertRaised", combat.id, alert.id]], "the hook, once for the one Alert");
 });
 
 test("the clock at zero calls the response: the GM is told, and the Alert stays", async () => {
@@ -221,6 +227,8 @@ test("the clock at zero calls the response: the GM is told, and the Alert stays"
   assert.equal(sounds.filter((f) => f.includes("alert-response")).length, 1);
   const ctx = Alert.context(combat);
   assert.deepEqual([ctx.called, ctx.ticking, ctx.label], [true, false, "Response called"]);
+  assert.deepEqual(heard.map((h) => h[0]), ["alertRaised", "alertResponse"]);
+  assert.equal(heard[1][2].called, true);
   // Putting them down now doesn't call it back.
   for (const m of mooks) await Conditions.add("unconscious", m);
   await Alert.check();
@@ -248,6 +256,7 @@ test("every alerted enemy down before the call: the alarm never goes out", async
   assert.match(chat.at(-1).content, /alarm never went out/);
   assert.equal(sounds.filter((f) => f.includes("alert-clear")).length, 1);
   assert.equal(Alert.context(combat), null);
+  assert.deepEqual(heard.map((h) => [h[0], h[2].called ?? null]), [["alertRaised", false], ["alertCleared", false]]);
 
   // With the rule off, it's the GM's to end.
   const b = encounter(1);
