@@ -192,7 +192,7 @@
       },
       "suppressed": {
         "name": "Suppressed",
-        "hint": "Lost against Suppressive Fire: the next Move Action (and Run, if needed) goes to reaching cover."
+        "hint": "Lost against Suppressive Fire: the next Move Action (and Run, if needed) goes to reaching cover. Nobody already in cover rolls, and that includes whoever holds up a Bulletproof Shield with HP left and one adjacent ally they shelter (Core Rules, Chapter 07)."
       },
       "netrunning": {
         "name": "Netrunning",

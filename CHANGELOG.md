@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.84.2
+
+- **Suppressed**: the condition's hint now says who doesn't roll against Suppressive Fire: anyone in cover, a
+  Bulletproof Shield's holder and the one adjacent ally they shelter included (Core Rules, Chapter 07).
+
 ## 1.84.1
 
 Rulings from the Item Compendium's full-entry pass. With Neon Hub 1.41.1.
