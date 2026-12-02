@@ -3,6 +3,7 @@ import { Compat } from "../compat.js";
 import { CPR } from "../cpr.js";
 import { Conditions } from "../conditions/engine.js";
 import { Registry } from "../conditions/registry.js";
+import { countsAs } from "../util.js";
 
 /**
  * Cyberware enhancements with a small rule of their own (2070 Item Compendium, Cyberware): the
@@ -20,11 +21,12 @@ const QUIET = { [MODULE_ID]: { quiet: true } };
 
 /**
  * How many enhancements of a name are fitted to installed chrome of a name, pure over an actor's
- * items ({ id, name, type, system: { isInstalled, installedItems: { list } } }).
+ * items ({ id, name, type, system: { isInstalled, installedItems: { list } } }). A Corpochrome host goes by its
+ * base piece's name too (a Knee Mounting in a Kendachi Opti-Blade is in a Popup Melee Weapon).
  */
 export function fittedCount(items = [], name, host) {
   const list = [...(items ?? [])];
-  const hosts = list.filter((i) => i?.type === "cyberware" && i.system?.isInstalled !== false && host.test(String(i.name ?? "")));
+  const hosts = list.filter((i) => i?.type === "cyberware" && i.system?.isInstalled !== false && (host.test(String(i.name ?? "")) || host.test(countsAs(i))));
   const inside = new Set(hosts.flatMap((h) => h.system?.installedItems?.list ?? []));
   return list.filter((i) => i?.type === "itemUpgrade" && inside.has(i.id ?? i._id) && name.test(String(i.name ?? "").trim())).length;
 }

@@ -5,7 +5,7 @@ import { Cards } from "../combat/cards.js";
 import { Conditions } from "../conditions/engine.js";
 import { Registry } from "../conditions/registry.js";
 import { Cover } from "../cover/cover.js";
-import { L, esc, slug } from "../util.js";
+import { L, esc, slug, countsAs } from "../util.js";
 import { fittedCount } from "./enhancements.js";
 import { Uses } from "./uses.js";
 import { Defence, USE } from "./defence.js";
@@ -114,7 +114,7 @@ export const Gear = {
       add("detox", L(`${LANG}.Gear.Hud.Detox`), "fa-solid fa-vial", { sub: `${p.left}/${p.max}`, off: !p.ready });
     }
     if (hasChrome(items, /^kairos 6-?m\b/i)) add("kairos", L(`${LANG}.Gear.Hud.Kairos`), "fa-solid fa-hourglass-half", { off: !left("kairos", GEAR_USES.kairos(items)).ready });
-    for (const piece of items.filter((i) => i.type === "cyberware" && i.system?.isInstalled !== false && /^(?:axolotl|newton module)\b/i.test(String(i.name ?? "")))) {
+    for (const piece of items.filter((i) => i.type === "cyberware" && i.system?.isInstalled !== false && /^(?:axolotl|newton module)\b/i.test(countsAs(i)))) {
       const chosen = piece.flags?.[MODULE_ID]?.target ?? "";
       add(`pick:${piece.id}`, L(`${LANG}.Gear.Hud.Pick`, { name: piece.name }), "fa-solid fa-link", { sub: chosen, alert: !chosen });
     }

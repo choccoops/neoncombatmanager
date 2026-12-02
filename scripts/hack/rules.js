@@ -3,6 +3,7 @@
  * (tests import it): Jack In, Breach, the quickhack's own Check, Ghost runs, getting kicked out.
  * A Check must beat what it's against; a tie fails.
  */
+import { countsAs } from "../util.js";
 
 /** Neon At Home flags its quickhack Programs: flags["cpr-neon-at-home"].quickhack. */
 export const HOME_ID = "cpr-neon-at-home";
@@ -318,7 +319,8 @@ export function meetsNeed(key, items = []) {
   if (!re) return null;
   const chrome = all.filter((i) => installed(i));
   if (!chrome.length) return null;
-  return chrome.some((i) => re.test(i.name ?? ""));
+  // A Corpochrome model goes by its base piece too (an Arasaka Kohama MZ is a Cyberarm).
+  return chrome.some((i) => re.test(i.name ?? "") || re.test(countsAs(i)));
 }
 
 /** Deck Hardware that can't be thrown out of a system: a forced Jack Out fails against it (not the QKRASH Net). */

@@ -1,6 +1,6 @@
 import { MODULE_ID, SYSTEM_ID, LANG } from "./constants.js";
 import { Compat } from "./compat.js";
-import { slug, esc } from "./util.js";
+import { slug, esc, countsAs } from "./util.js";
 import { unnamed } from "./chase/occupants-data.js";
 import { Bridge } from "./roller/bridge.js";
 
@@ -218,14 +218,15 @@ export const CPR = {
   /**
    * Does the actor have one of these items in use? Names match loosely (case, spaces and
    * punctuation ignored; "Low Light" matches "Cybereye Option: Low Light / Infrared / UV").
-   * In use: cyberware installed, anything else equipped (worn) or installed as an upgrade.
+   * In use: cyberware installed, anything else equipped (worn) or installed as an upgrade. A Corpochrome
+   * model goes by its base piece's name too (a Biodyne WR-098 Infiniti is Skydrivers).
    */
   hasGear(actor, names) {
     const wanted = (names ?? []).map(slug).filter(Boolean);
     if (!wanted.length) return false;
     return (actor?.items ?? []).some((item) => {
-      const s = slug(item.name);
-      if (!wanted.some((w) => s.includes(w))) return false;
+      const s = [slug(item.name), slug(countsAs(item))];
+      if (!wanted.some((w) => s.some((n) => n.includes(w)))) return false;
       return this.inUse(item);
     });
   },

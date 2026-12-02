@@ -15,7 +15,7 @@ import { Conditions } from "../conditions/engine.js";
 import { softLanding } from "../neonfx/enhancements.js";
 import { Cards } from "../combat/cards.js";
 import { Dv } from "../arsenal/dv.js";
-import { L, esc, debounce } from "../util.js";
+import { L, esc, debounce, countsAs } from "../util.js";
 
 /**
  * Climbing at the table (see climb-data.js for the rules).
@@ -383,7 +383,8 @@ export const Climb = {
     let n = 0;
     for (const i of actor?.items ?? []) {
       if (i.type !== "cyberware" || !CPR.inUse(i)) continue;
-      const name = String(i.name ?? "");
+      // A Corpochrome pair goes by its base piece (Jinguji Superlegs are Wyzard Romanova Cyberlegs).
+      const name = `${i.name ?? ""} ${countsAs(i)}`;
       if (/cyberlegs\b|skydrivers?\b/i.test(name)) n += 2;
       else if (/cyberleg\b/i.test(name)) n += 1;
     }

@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.84.0
+
+With Neon Hub 1.41.0, whose Item Compendium has the Corpochrome models.
+
+- **Corpochrome counts as its base piece.** Wherever a rule here knows chrome by name, a brand-name model goes by the
+  piece it's built on (Neon Hub marks it so; nothing changes for other chrome, and it works without Neon Hub):
+  - a **Fenghuang Hu Shén-II** is an Adrenaline Convertor: its two Rounds (four with an Adreno-Trigger), the half
+    hour before it works again, and the reminder as a fight starts;
+  - a **Dynalar PX-12 Coolant** is a Newton Module: set on a piece from the Action HUD, it halves that piece's
+    cooldown, and it's the Newton Module a Quantum Tuner needs;
+  - a **Biodyne WR-098 Infiniti** is a pair of Skydrivers: a fall 4 m/yds shorter, and two cyberlegs that take a
+    fall's damage; **Jinguji Superlegs** are Romanova Cyberlegs for falls too;
+  - a **Kendachi Opti-Blade** takes a Knee Mounting as a Popup Melee Weapon does, and an Enhancement on any model
+    counts as one on its base piece;
+  - the Cyberarm models (Arasaka Kohama MZ, Jinguji Superarm, Militech Cannonade) are cyberarms for Limb Seize, and
+    a quickhack's Needs read the base piece's name everywhere;
+  - gear the settings list by name (breathing, vision and so on) matches a model by its base piece too.
+- For other modules: `countsAs(item)` in `scripts/util.js` reads the flag (`flags["cpr-neon-hub"].countsAs`).
+
 ## 1.83.0
 
 For other modules. Nothing changes at the table.
