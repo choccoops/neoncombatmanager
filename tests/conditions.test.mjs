@@ -10,6 +10,9 @@ const { Conditions } = await import("../scripts/conditions/engine.js");
 const { Triggers } = await import("../scripts/conditions/triggers.js");
 const { CLT, fromClt } = await import("../scripts/conditions/clt.js");
 const { needsRepair } = await import("../scripts/conditions/cpr-flags.js");
+// The engine loads this the first time a Critical Injury item is made. Loaded here, so that first hook isn't
+// still reading files from disk when a test stops waiting for it.
+await import("../scripts/neonfx/defence.js");
 
 // Wire the document hooks as main.js does.
 Hooks.on("preCreateActiveEffect", (e, d, o, u) => Conditions.onPreCreate(e, d, o, u));
