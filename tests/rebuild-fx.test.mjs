@@ -649,9 +649,12 @@ test("chrome switches: what a character can switch on, by what's installed; a Ke
   assert.equal(list[0].label, "Militech ‘Falcon’ OS", "a Sandevistan's switch is named for the Operating System in it");
   assert.equal(list[0].condition, "chromeFalcon");
   assert.equal(list[1].condition, "chromeBerserk", "the loose Brawler OS doesn't run");
-  assert.deepEqual(kerenzikovOf(items), { installed: true, boost: true });
-  assert.deepEqual(kerenzikovOf([cw("k", "Kerenzikov"), up("kb", "Kerenzikov Boost System", null)]), { installed: true, boost: false });
-  assert.deepEqual(kerenzikovOf([cw("k", "Kerenzikov", { installed: false })]), { installed: false, boost: false });
+  assert.deepEqual(kerenzikovOf(items), { installed: true, boost: true, given: false });
+  assert.deepEqual(kerenzikovOf([cw("k", "Kerenzikov"), up("kb", "Kerenzikov Boost System", null)]), { installed: true, boost: false, given: false });
+  assert.deepEqual(kerenzikovOf([cw("k", "Kerenzikov", { installed: false })]), { installed: false, boost: false, given: false });
+  // Neon Hub's Boost System carries its +2 Initiative itself: the condition mustn't add it again.
+  const own = up("kb", "Kerenzikov Boost System", "k", { effects: [{ name: "Kerenzikov Boost System", disabled: false, keys: ["bonuses.initiative"] }] });
+  assert.deepEqual(kerenzikovOf([cw("k", "Kerenzikov"), own]), { installed: true, boost: true, given: true });
 });
 
 test("switching chrome from the Action HUD puts its Active Effect on and takes it off; a Kerenzikov is on once installed", async () => {
@@ -682,6 +685,14 @@ test("switching chrome from the Action HUD puts its Active Effect on and takes i
   assert.ok(kz, "on from the day it's installed");
   assert.ok(kz.changes.some((c) => c.key === "bonuses.initiative" && Number(c.value) === 2), "the Boost System's +2 Initiative");
   assert.equal(Registry.get("chromeKerenzikov").hud, false);
+  // A Boost System whose own effect gives the +2 (Neon Hub's): the condition goes without it.
+  solo.items.get("kb").effects = [{ name: "Kerenzikov Boost System", disabled: false, changes: [{ key: "bonuses.initiative", mode: 2, value: "2" }] }];
+  await Switches.syncKerenzikov(solo);
+  const [lean] = Conditions.effects(solo, "chromeKerenzikov");
+  assert.ok(lean && !lean.changes.some((c) => c.key === "bonuses.initiative"), "not +2 twice");
+  solo.items.get("kb").effects = [];
+  await Switches.syncKerenzikov(solo);
+  assert.ok(Conditions.effects(solo, "chromeKerenzikov")[0].changes.some((c) => c.key === "bonuses.initiative"));
   // The Boost System comes out: the condition stays, without the Initiative.
   solo.items.get("k").system.installedItems.list = [];
   await Switches.syncKerenzikov(solo);

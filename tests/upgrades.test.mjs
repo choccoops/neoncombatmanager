@@ -645,6 +645,15 @@ test("enhancements with a rule of their own: Rage Governor, Defenzikov, Soft Lan
   await OS.ended(bare, berserk);
   assert.equal(OS.cool(rager, "berserk").until, 1000 + RAGE_COOLDOWN);
   assert.equal(OS.cool(bare, "berserk").until, 1000 + 3600);
+  // Without an Operating System the hour counts from when it started; with one, from when it stops (Ch05).
+  const early = crew("Early", [chrome("b1", "Berserk")]);
+  await OS._keep(early, "berserk", { until: 0, early: 0, at: 400 });
+  await OS.ended(early, berserk);
+  assert.equal(OS.cool(early, "berserk").until, 400 + 3600);
+  const withOs = crew("WithOS", [chrome("b1", "Berserk", ["o1"]), upgrade("o1", "Biodyne ‘Berserker’ OS")]);
+  await OS._keep(withOs, "berserk", { until: 0, early: 0, at: 400 });
+  await OS.ended(withOs, Registry.get("chromeBerserker"));
+  assert.equal(OS.cool(withOs, "berserk").until, 1000 + 3600);
   assert.ok(Conditions.has(RAGE_CRASH, rager) && !Conditions.has(RAGE_CRASH, bare));
   assert.deepEqual(Registry.get(RAGE_CRASH).rawChanges.map((c) => [c.key, c.value]), [["bonuses.allActions", -2]]);
   assert.equal(Registry.get(RAGE_CRASH).duration, 9, "3 Rounds");

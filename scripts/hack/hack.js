@@ -387,15 +387,18 @@ export const Hack = {
    * leave, or they die"): it's gone, with a card for the Netrunner, and for the table when the
    * target knew they were in. Out of range, or the cord out, is being booted some other way than
    * your own Jack Out: an unsafe Jack Out, and no hacking them again for an hour (as an Eject).
+   * A Kirama Entry or Advanced Deck makes it a safe one: no lockout.
    */
   async _drop(actor, me, l, { why, reach }) {
     HackFx.send("jackOut", { runner: me?.id, target: l.token.id, ghosted: !!l.link.ghost });
-    const unsafe = why !== "dead";
+    const deck = why !== "dead" && Rules.safeExit(this.rig(actor).deck) ? this.rig(actor).deck : null;
+    const unsafe = why !== "dead" && !deck;
     await this._write(actor, { [`${PATH}.links.-=${l.id}`]: null, ...(unsafe ? { [`${PATH}.lockouts.${l.id}`]: game.time.worldTime + Rules.LOCKOUT_SECONDS } : {}) });
     this._warned.delete(`${actor.id}:${l.id}`);
     await this.card(actor, {
       title: L(`${LANG}.Hack.Card.Dropped`, { name: esc(actor.name), target: esc(this._calledOf(l)) }),
-      lines: [L(`${LANG}.Hack.Card.Dropped${why === "dead" ? "Dead" : why === "cord" ? "Cord" : "Range"}`, { target: esc(this._calledOf(l)), distance: metres(reach?.distance), range: metres(reach?.range), over: metres(reach?.over) }), unsafe ? L(`${LANG}.Hack.Card.DroppedUnsafe`, { target: esc(this._calledOf(l)), minutes: Math.round(Rules.LOCKOUT_SECONDS / 60) }) : null],
+      lines: [L(`${LANG}.Hack.Card.Dropped${why === "dead" ? "Dead" : why === "cord" ? "Cord" : "Range"}`, { target: esc(this._calledOf(l)), distance: metres(reach?.distance), range: metres(reach?.range), over: metres(reach?.over) }), unsafe ? L(`${LANG}.Hack.Card.DroppedUnsafe`, { target: esc(this._calledOf(l)), minutes: Math.round(Rules.LOCKOUT_SECONDS / 60) }) : null,
+        deck ? L(`${LANG}.Hack.Card.SafeExit`, { deck: esc(deck.name) }) : null],
       tone: "pink",
       secret: !l.link.aware || !!l.link.ghost
     });
@@ -1242,18 +1245,20 @@ export const Hack = {
     // A KRASH Barrier in the Netrunner's deck: they can't be forced out, whatever the dice say.
     const barrier = Rules.holdsOn(theirRig.hardware);
     const ejected = !barrier && Rules.eject({ target: mineTotal, runner: theirs }).ejected;
+    // A Kirama Entry or Advanced Deck: thrown out, but safely, so no lockout.
+    const safe = ejected && Rules.safeExit(theirRig.deck) ? theirRig.deck : null;
     // (either may be aboard a vehicle and concealed: the card's the table's to read)
     const names = { name: esc(runner.ride ? this._called(runner.actor, runner.name) : runner.name), target: esc(this._called(target)) };
     if (ejected) {
       HackFx.send("eject", { runner: this._fxId(runner), target: parseLinkKey(key).tokenId });
       await this._write(runner.actor, {
         [`${PATH}.links.-=${key}`]: null,
-        [`${PATH}.lockouts.${key}`]: game.time.worldTime + Rules.LOCKOUT_SECONDS
+        ...(safe ? {} : { [`${PATH}.lockouts.${key}`]: game.time.worldTime + Rules.LOCKOUT_SECONDS })
       });
     }
     await this.card(target, {
       title: L(`${LANG}.Hack.Card.${ejected ? "Ejected" : "EjectFail"}`, names),
-      lines: [L(`${LANG}.Hack.Card.VsEject`, { target: mineTotal, runner: theirs }), dog ? L(`${LANG}.Hack.Card.Watchdog`, { n: dog }) : null, this._modLine(hold), barrier ? L(`${LANG}.Hack.Card.Barrier`, { name: names.name, item: esc(barrier) }) : null, ejected ? L(`${LANG}.Hack.Card.Lockout`) : null],
+      lines: [L(`${LANG}.Hack.Card.VsEject`, { target: mineTotal, runner: theirs }), dog ? L(`${LANG}.Hack.Card.Watchdog`, { n: dog }) : null, this._modLine(hold), barrier ? L(`${LANG}.Hack.Card.Barrier`, { name: names.name, item: esc(barrier) }) : null, ejected && !safe ? L(`${LANG}.Hack.Card.Lockout`) : null, safe ? L(`${LANG}.Hack.Card.SafeExit`, { deck: esc(safe.name) }) : null],
       tone: ejected ? "cyan" : "pink"
     });
     return { ejected };

@@ -282,6 +282,12 @@ export const watchdog = (items = []) => (suiteOf(items)?.key === "watchdog" ? 2 
 /** A Zetatech Byteforce: a quickhack that beats its DV by 2 or less fries the Netrunner for 1d6. */
 export const fries = (suite, total, dv) => suite?.key === "byteforce" && Number(total) > Number(dv) && Number(total) - Number(dv) <= 2;
 
+/**
+ * A Kirama Entry or Advanced Deck: an unsafe Jack Out counts as a safe one, so being thrown out of a
+ * Neuroport or losing the link leaves no 60-minute lockout (2070 Item Compendium, Chapter 06).
+ */
+export const safeExit = (deck) => /\bkirama\s+(?:entry|advanced)\b/i.test(deck?.name ?? "");
+
 /** A Drive Link in the deck: +2 to Breach, and to quickhacks, against vehicles. */
 export const driveLink = (hardware = []) => {
   const name = hardware.find((n) => /drive link/i.test(n ?? ""));
@@ -361,8 +367,8 @@ export function rollMods(what, hardware = []) {
 
 const hasHardware = (items, re) => [...items].find((i) => i?.type === "itemUpgrade" && re.test(i.name ?? ""))?.name ?? null;
 
-/** A Partition Wall on the target: quickhacks that need a piece of their chrome are +2 DV. */
-export const dvBonus = (key, items = []) => (NEEDS[key] && hasHardware(items, /partition wall/i) ? 2 : 0);
+/** A Partition Wall on the target: every quickhack with a Needs entry (a piece of their chrome, or their deck) is +2 DV. */
+export const dvBonus = (key, items = []) => ((NEEDS[key] || DECK_NEEDS.includes(key)) && hasHardware(items, /partition wall/i) ? 2 : 0);
 
 /** Counter-ICE Feedback on the target: a failed Jack In or Breach costs the Netrunner 1d6. Its name, or null. */
 export const feedback = (items = []) => hasHardware(items, /counter.?ice feedback/i);

@@ -547,8 +547,8 @@ test("what the bearer does: a flash, a detox, Rocket Boosters, a shield in the w
   assert.equal(runner.flags[M].timed.a.until, 112);
   game.time.worldTime = 112;
   assert.equal(await Timed.expire(), 1);
-  assert.equal(Timed.cooling(runner, conv), 1800);
-  game.time.worldTime = 112 + 1800;
+  assert.equal(Timed.cooling(runner, conv), 1800 - 12, "the half hour counts from when it was switched on (Ch05)");
+  game.time.worldTime = 100 + 1800;
   assert.equal(Timed.cooling(runner, conv), 0);
   assert.equal(Timed.seconds(crew("Ax", [chrome("x", "Axolotl", [], { flags: { [M]: { target: "Sandevistan" } } })]), ["Sandevistan"], 60), 120);
   assert.equal(Timed.cooldown(crew("Nw", [chrome("n", "Newton Module", [], { flags: { [M]: { target: "Militech 'Apogee' OS" } } })]), ["Sandevistan", "Militech 'Apogee' OS"], 60), 30);

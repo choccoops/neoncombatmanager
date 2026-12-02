@@ -70,12 +70,17 @@ export function switchesOf(items = [], conditions = []) {
   return out;
 }
 
-/** Does a character have a Kerenzikov installed, and its Boost System in it? { installed, boost } */
+/**
+ * Does a character have a Kerenzikov installed, and its Boost System in it? { installed, boost, given }
+ * `given`: the Boost System's own effect already carries its +2 Initiative (Neon Hub's item does), so
+ * the condition doesn't add it again.
+ */
 export function kerenzikovOf(items = []) {
   const kz = items.filter((i) => installed(i) && /kerenzikov/i.test(i.name ?? ""));
   const ids = new Set(kz.map((i) => i.id));
-  const boost = items.some((i) => i.type === "itemUpgrade" && ids.has(i.in) && /boost system/i.test(i.name ?? ""));
-  return { installed: kz.length > 0, boost };
+  const boosts = items.filter((i) => i.type === "itemUpgrade" && ids.has(i.in) && /boost system/i.test(i.name ?? ""));
+  const given = boosts.some((i) => (i.effects ?? []).some((e) => !e.disabled && (e.keys ?? []).includes("bonuses.initiative")));
+  return { installed: kz.length > 0, boost: boosts.length > 0, given };
 }
 
 export const Switches = {
@@ -110,7 +115,7 @@ export const Switches = {
       id: i.id, name: i.name, type: i.type, img: i.img, in: host.get(i.id) ?? null,
       installed: i.type === "cyberware" && !!(i.system?.isInstalled ?? i.system?.isInstalledInActor),
       worn: ["gear", "armor", "clothing"].includes(i.type) && i.system?.equipped === "equipped",
-      effects: [...(i.effects ?? [])].map((e) => ({ name: e.name, disabled: !!e.disabled }))
+      effects: [...(i.effects ?? [])].map((e) => ({ name: e.name, disabled: !!e.disabled, keys: (e.changes ?? []).map((c) => c.key) }))
     }));
   },
 
@@ -184,11 +189,12 @@ export const Switches = {
   /**
    * Keep the Kerenzikov condition on whoever has one installed (the active GM does it): the
    * condition holds the token's faint look on, and carries the Boost System's +2 Initiative when
-   * that's fitted. One placed by hand stays where it was put.
+   * that's fitted and its own effect doesn't. One placed by hand stays where it was put.
    */
   async syncKerenzikov(actor) {
     if (!actor || !["character", "mook"].includes(actor.type) || Registry.get(KERENZIKOV)?.disabled) return null;
-    const { installed: has, boost } = this.on ? kerenzikovOf(this.items(actor)) : { installed: false, boost: false };
+    const { installed: has, boost: fitted, given } = this.on ? kerenzikovOf(this.items(actor)) : { installed: false, boost: false, given: false };
+    const boost = fitted && !given;
     const mine = Conditions.effects(actor, KERENZIKOV).filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === MANAGED);
     if (!has) {
       if (mine.length) await actor.deleteEmbeddedDocuments("ActiveEffect", mine.map((e) => e.id), QUIET);

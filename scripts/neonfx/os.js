@@ -85,6 +85,16 @@ export function startPlan({ rules = {}, framed: carried = false, solo = false, n
   };
 }
 
+/**
+ * Where a cooldown counts from, pure: with an Operating System, from when the chrome stops; the
+ * bare Berserk or Sandevistan's from when it started (2070 Item Compendium, Chapter 05).
+ * `startedAt` is what was kept as it started (missing on a run started before this was kept).
+ */
+export function coolFrom(chrome, startedAt, stoppedAt) {
+  const at = Number(startedAt);
+  return !chrome?.os && startedAt != null && Number.isFinite(at) && at <= stoppedAt ? at : stoppedAt;
+}
+
 /** "20 Rounds", "1 hour", "12 minutes": a stretch of seconds as the table says it. */
 export function span(seconds) {
   const s = Math.max(0, Math.round(Number(seconds) || 0));
@@ -178,7 +188,9 @@ export const OS = {
     const { Awareness } = await import("../awareness/awareness.js");
     const cool = this.cool(actor, kind);
     const plan = startPlan({ rules, framed: this.framed(actor), solo: Awareness.isSolo(actor), now: now(), cool });
-    if (cool || plan.keep) await this._keep(actor, kind, { until: Number(cool?.until) || 0, early: plan.keep });
+    // The bare chrome's cooldown counts from now: when it started is kept for when it stops.
+    const from = !c.chrome.os && rules.cooldown ? now() : null;
+    if (cool || plan.keep || from !== null) await this._keep(actor, kind, { until: Number(cool?.until) || 0, early: plan.keep, ...(from !== null ? { at: from } : {}) });
 
     const lines = [];
     const buttons = [];
@@ -196,7 +208,7 @@ export const OS = {
     }
     if (rules.turn) lines.push(L(`${LANG}.Chrome.Card.EachTurn`));
     if (rules.start) lines.unshift(L(`${LANG}.Chrome.Card.Start.${rules.start}`));
-    if (rules.cooldown) lines.push(L(`${LANG}.Chrome.Card.Cooldown`, { span: span(rules.cooldown) }));
+    if (rules.cooldown) lines.push(L(`${LANG}.Chrome.Card.${c.chrome.os ? "Cooldown" : "CooldownFromStart"}`, { span: span(rules.cooldown) }));
     return Cards.post({
       actor,
       kicker: L(`${LANG}.Chrome.Card.Kicker`),
@@ -221,7 +233,10 @@ export const OS = {
     const { Timed } = await import("./timed.js");
     const { chromeKind } = await import("./chrome.js");
     const cooldown = Timed.cooldown(actor, [...(actor.items ?? [])].filter((i) => chromeKind(i.name)?.kind === kind).map((i) => i.name), base);
-    if (cooldown) await this._keep(actor, kind, { until: now() + cooldown, early: Number(this.cool(actor, kind)?.early) || 0 });
+    // With an Operating System it counts from now; the bare chrome's from when it started.
+    const until = coolFrom(c.chrome, this.cool(actor, kind)?.at, now()) + cooldown;
+    if (cooldown) await this._keep(actor, kind, { until, early: Number(this.cool(actor, kind)?.early) || 0 });
+    const left = Math.max(0, until - now());
     const lines = [];
     if (governed && !Registry.get(RAGE_CRASH)?.disabled) {
       await Conditions.add(RAGE_CRASH, actor);
@@ -231,7 +246,7 @@ export const OS = {
       const healed = await CPR.healHP(actor, rules.heal);
       if (healed) lines.push(L(`${LANG}.Chrome.Card.Healed`, { n: healed }));
     }
-    if (cooldown) lines.push(L(`${LANG}.Chrome.Card.CoolingNow`, { span: span(cooldown) }) + (rules.early?.length ? ` ${L(`${LANG}.Chrome.Card.EarlyNext`, { n: rules.early[Math.min(Number(this.cool(actor, kind)?.early) || 0, rules.early.length - 1)] })}` : ""));
+    if (cooldown && left) lines.push(L(`${LANG}.Chrome.Card.CoolingNow`, { span: span(left) }) + (rules.early?.length ? ` ${L(`${LANG}.Chrome.Card.EarlyNext`, { n: rules.early[Math.min(Number(this.cool(actor, kind)?.early) || 0, rules.early.length - 1)] })}` : ""));
     if (lines.length) await Cards.note(actor, `<ul>${lines.map((l) => `<li>${l}</li>`).join("")}</ul>`, { title: L(`${LANG}.Chrome.Card.Off`, { name: esc(actor.name), chrome: esc(c.name) }) });
   },
 

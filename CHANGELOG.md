@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.84.1
+
+Rulings from the Item Compendium's full-entry pass. With Neon Hub 1.41.1.
+
+- **Cooldowns, Operating System or not.** With an Operating System fitted, a Sandevistan's or Berserk's cooldown still
+  counts from when it stops; a bare Sandevistan or Berserk now counts its hour from when it started (Item Compendium,
+  Chapter 05). The start card says which. Timed chrome (an Adrenaline Convertor, a Reflex Tuner) counts its cooldown
+  from when it was switched on too.
+- **A Kerenzikov is Speedware**, with or without a Kerenzikov Boost System, which only adds its +2 Initiative. Neon
+  Hub's Boost System now carries that +2 itself: the Kerenzikov condition leaves it out then, so it isn't counted twice.
+- **Kirama Entry and Advanced Decks.** Kicked out of a Neuroport, or the link lost to range, is a safe Jack Out with one
+  of these: no 60-minute lockout. The card says so.
+- **Partition Wall** covers every quickhack with a Needs entry: Poison Pointers and Q-KRASH (which need the target's
+  deck) are +2 DV against its owner too.
+
 ## 1.84.0
 
 With Neon Hub 1.41.0, whose Item Compendium has the Corpochrome models.

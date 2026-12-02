@@ -762,7 +762,8 @@ sees the character stays the table's call.
 **A Kerenzikov is always on.** It has no switch. From the moment it's installed the character
 carries the **Kerenzikov** condition (kept by the GM's client, removed when the chrome comes
 out): the token's faint blue look, +2 to notice an Ambush as a tick box on Perception rolls, and
-+2 Initiative while a Kerenzikov Boost System is fitted. Dodging bullets whatever your REF is
++2 Initiative while a Kerenzikov Boost System is fitted (unless the Boost System's own effect
+already gives it, as Neon Hub's does). A Kerenzikov is Speedware with or without it. Dodging bullets whatever your REF is
 already read from the item by the Evade step.
 
 **On your own screen.** While your character's Sandevistan or Berserk runs, your screen shows it,
@@ -776,11 +777,13 @@ off, and it holds still with token motion off or reduced motion asked for. No ne
 
 **What starting it costs** (Item Compendium, the Sandevistan, Berserk and their Operating
 Systems). As chrome starts, a card in chat says what it costs and allows, with a button for each
-roll or choice; stopping it starts the cooldown.
+roll or choice. The cooldown counts from when it stops with an Operating System fitted, from when
+it started without one (Item Compendium, Chapter 05).
 
 - *Humanity Loss each time* (Apogee, Falcon, Baldur: 1d6): a button rolls it and takes it off.
   With an FBC or Cyberspine installed (matched by name) the card says the body carries it.
-- *The cooldown*: 20 Rounds for an Apogee, an hour for the rest, on the world clock. Started
+- *The cooldown*: 20 Rounds for an Apogee, an hour for the rest, on the world clock (a bare
+  Sandevistan's or Berserk's hour counts from when it started). Started
   again inside it, the card names the Humanity Loss (3, then 6, then 9; or 2, 4, 6) with a button
   to take it. Chrome that can't be started early says so and leaves it to the GM.
 - *A Solo's free Combat Awareness* (Apogee, Professional): after an Aimed Shot, Autofire or
