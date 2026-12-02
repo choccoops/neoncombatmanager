@@ -76,6 +76,17 @@ test("the vehicle quickhacks leave the driver less to choose", () => {
   assert.equal(Rules.limits(["vhHydraulicLeak", "vhEngineFire"], { kind: "air" }).mod, -4);
 });
 
+test("the hooks' reading of a change: a start, running out, the GM ending it, or just a move", () => {
+  const running = { id: "c1", ended: false, vehicles: {} };
+  assert.equal(Rules.chaseEvent(null, running), "started");
+  assert.equal(Rules.chaseEvent(running, { ...running, round: 2 }), null, "a move");
+  assert.equal(Rules.chaseEvent(running, { ...running, ended: true }), "over");
+  assert.equal(Rules.chaseEvent(running, null), "ended");
+  assert.equal(Rules.chaseEvent({ ...running, ended: true }, null), null, "taking a finished chase off is not a second end");
+  assert.equal(Rules.chaseEvent({ ...running, ended: true }, { ...running, id: "c2" }), "started", "a new one after the last ran out");
+  assert.equal(Rules.chaseEvent(running, { ...running, id: "c2" }), "started", "one replaced by another");
+});
+
 test("the end of a Round: everyone positions at once", () => {
   let chase = Rules.create("c1", [{ id: "bike", square: 3 }, { id: "car", square: 0 }]);
   chase.vehicles.bike.pos = { intent: "up", total: 11 };

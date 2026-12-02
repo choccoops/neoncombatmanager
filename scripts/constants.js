@@ -42,5 +42,15 @@ export const HOOKS = {
   turnStart: `${MODULE_ID}.turnStart`,
   turnEnd: `${MODULE_ID}.turnEnd`,
   roundTime: `${MODULE_ID}.roundTime`,
-  environmentChanged: `${MODULE_ID}.environmentChanged`
+  environmentChanged: `${MODULE_ID}.environmentChanged`,
+  /** The Awareness Ladder reached Alert and the countdown began: (combat, alert). Every client. */
+  alertRaised: `${MODULE_ID}.alertRaised`,
+  /** The countdown ran out and the security response is on its way: (combat, alert). Every client. */
+  alertResponse: `${MODULE_ID}.alertResponse`,
+  /** The Alert ended: (combat, { called }), called being whether the response had been called. Every client. */
+  alertCleared: `${MODULE_ID}.alertCleared`,
+  /** A chase began on a combat: (combat, chase). Every client. */
+  chaseStarted: `${MODULE_ID}.chaseStarted`,
+  /** A chase ended: (combat, chase, { over }); over is true when it ran out by itself, false when the GM ended it. Every client. */
+  chaseEnded: `${MODULE_ID}.chaseEnded`
 };

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.83.0
+
+For other modules. Nothing changes at the table.
+
+- **Hooks for the Alert.** `alertRaised` (combat, alert) when the Ladder reaches Alert, `alertResponse` (combat, alert)
+  when the countdown runs out, and `alertCleared` (combat, { called }) when it ends, on every client.
+- **Hooks for chases.** `chaseStarted` (combat, chase) and `chaseEnded` (combat, chase, { over }), on every client.
+  A chase already running when the world loads is not a start. The names are in `api.hooks`.
+
 ## 1.82.1
 
 - **Losing a connection to range is an unsafe Jack Out.** A link that drops because its target went out of range, or

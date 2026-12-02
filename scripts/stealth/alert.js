@@ -1,4 +1,4 @@
-import { MODULE_ID, LANG } from "../constants.js";
+import { MODULE_ID, LANG, HOOKS } from "../constants.js";
 import { Settings } from "../settings.js";
 import { Compat } from "../compat.js";
 import { FX } from "../fx.js";
@@ -222,16 +222,19 @@ export const Alert = {
       this.banner("alert");
       Core.sound("alertSting");
       this.mark(combat, Ladder.level(combat));
+      Hooks.callAll(HOOKS.alertRaised, combat, alert);
     } else if (alert && alert.called && !shown?.called) {
       this._shown.set(combat.id, { id: alert.id, called: true });
       this.banner("called");
       Core.sound("alertResponse");
+      Hooks.callAll(HOOKS.alertResponse, combat, alert);
     } else if (!alert && shown) {
       this._shown.delete(combat.id);
       if (!shown.called) {
         this.banner("clear");
         Core.sound("alertClear");
       }
+      Hooks.callAll(HOOKS.alertCleared, combat, { called: !!shown.called });
     }
     this.render();
   },
