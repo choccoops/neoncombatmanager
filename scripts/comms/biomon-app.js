@@ -23,6 +23,7 @@ export class BiomonApp extends HandlebarsApplicationMixin(ApplicationV2) {
     actions: {
       joinLink: BiomonApp.#onJoin,
       createLink: BiomonApp.#onCreate,
+      linkSelected: BiomonApp.#onSelected,
       leaveLink: BiomonApp.#onLeave,
       callMember: BiomonApp.#onCall,
       renameLink: BiomonApp.#onRename,
@@ -52,6 +53,27 @@ export class BiomonApp extends HandlebarsApplicationMixin(ApplicationV2) {
     BiomonApp.instance = null;
   }
 
+  /** Drag a character in (from the Actors sidebar, or a token from the map) to link them. */
+  _onRender(context, options) {
+    super._onRender?.(context, options);
+    const el = this.element;
+    if (el.dataset.ncmDrop) return;
+    el.dataset.ncmDrop = "1";
+    el.addEventListener("dragover", (event) => event.preventDefault());
+    el.addEventListener("drop", async (event) => {
+      let data = null;
+      try {
+        data = JSON.parse(event.dataTransfer.getData("text/plain"));
+      } catch {
+        return;
+      }
+      if (!["Actor", "Token"].includes(data?.type)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      await run(() => Links.drop(data, event.target.closest?.("[data-link-id]")?.dataset.linkId ?? null));
+    });
+  }
+
   async _prepareContext() {
     const mine = Links.mine();
     const myIds = new Set(mine.map((a) => a.id));
@@ -68,7 +90,7 @@ export class BiomonApp extends HandlebarsApplicationMixin(ApplicationV2) {
           id: actor.id,
           name: actor.name,
           img: actor.img,
-          mine: myIds.has(actor.id),
+          mine: myIds.has(actor.id) || game.user.isGM,
           canCall: canCall && !myIds.has(actor.id),
           ...v,
           label: L(`${LANG}.Biomon.State.${v.state}`),
@@ -110,6 +132,11 @@ export class BiomonApp extends HandlebarsApplicationMixin(ApplicationV2) {
     const actor = game.actors.get(form.querySelector("[name=actor]")?.value) ?? null;
     const name = form.querySelector("[name=name]")?.value;
     await run(() => Links.create(name, actor));
+  }
+
+  /** Link the tokens selected on the map: to the link the button sits on, else the only one, else a new one. */
+  static async #onSelected(event, target) {
+    await run(() => Links.linkSelected(target.closest("[data-link-id]")?.dataset.linkId ?? null));
   }
 
   static async #onLeave(event, target) {

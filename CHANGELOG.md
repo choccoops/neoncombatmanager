@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.86.1
+
+- **Biomon Link: characters can be dragged in.** The Biomon window took no drops, and its "Link up" list only offered characters a player owns, so a GM with no player-owned characters had no way to set a link up. Now: drag a character from the Actors sidebar onto a link to join it, or anywhere else in the window to start one; or select tokens on the map and press **Link selected tokens** (a link's header has the same button for that link). The GM can link and unlink any character of the world. The implant rule still applies when its setting is on.
+
 ## 1.86.0
 
 - **Control Nodes held after the dive.** Neon At Home 1.30 lets a runner keep their Control Nodes past Jacking Out:

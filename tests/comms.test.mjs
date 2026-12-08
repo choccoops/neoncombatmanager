@@ -205,3 +205,42 @@ test("the Biomon template renders", async () => {
 });
 
 await flush();
+
+test("a character dragged into the Biomon is linked: onto a link, to the only link, or to a new one", async () => {
+  await Settings.set("vitalLinks", {});
+  const prior = { fromUuid: globalThis.fromUuid, canvas: globalThis.canvas };
+  const a = pc("Dropped A");
+  const b = pc("Dropped B");
+  const c = pc("Dropped C");
+  const bare = pc("No Chrome", {}, null);
+  const byUuid = new Map([a, b, c, bare].map((x) => [x.uuid ?? `Actor.${x.id}`, x]));
+  const uuid = (x) => x.uuid ?? `Actor.${x.id}`;
+  globalThis.fromUuid = async (u) => byUuid.get(u) ?? (u === "Scene.s.Token.t" ? { actorId: b.id } : null);
+  try {
+    assert.deepEqual(Links.dropPlan("x", null, []), { create: true });
+    assert.deepEqual(Links.dropPlan("x", null, [{ id: "l", members: [] }]), { join: "l" }, "the only link");
+    assert.deepEqual(Links.dropPlan("x", null, [{ id: "l", members: [] }, { id: "m", members: [] }]), { create: true });
+    assert.deepEqual(Links.dropPlan("x", "m", [{ id: "l", members: [] }, { id: "m", members: ["x"] }]), { already: "m" });
+
+    await asGM(async () => {
+      const first = await Links.drop({ type: "Actor", uuid: uuid(a) });
+      assert.deepEqual(Links.get(first).members, [a.id], "no link yet: a new one");
+      assert.equal(await Links.drop({ type: "Token", uuid: "Scene.s.Token.t" }), first, "a token's base actor joins the only link");
+      assert.deepEqual(Links.get(first).members, [a.id, b.id]);
+      assert.equal(await Links.drop({ type: "Actor", uuid: uuid(a) }, first), first, "already there: nothing changes");
+      assert.deepEqual(Links.get(first).members, [a.id, b.id]);
+      await assert.rejects(Links.drop({ type: "Item", uuid: "Item.x" }), "not a character");
+      await assert.rejects(Links.drop({ type: "Actor", uuid: "Compendium.x.Actor.y" }), "not of this world");
+      await assert.rejects(Links.drop({ type: "Actor", uuid: uuid(bare) }), "no implant, no link");
+
+      globalThis.canvas = { tokens: { controlled: [{ document: { actorId: c.id } }, { document: { actorId: c.id } }] } };
+      assert.equal(await Links.linkSelected(first), 1, "one character behind two tokens");
+      assert.deepEqual(Links.get(first).members, [a.id, b.id, c.id]);
+      globalThis.canvas = { tokens: { controlled: [] } };
+      await assert.rejects(Links.linkSelected(), "nothing selected");
+    });
+  } finally {
+    globalThis.fromUuid = prior.fromUuid;
+    globalThis.canvas = prior.canvas;
+  }
+});

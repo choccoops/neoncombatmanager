@@ -1938,6 +1938,11 @@
       "Create": "New link",
       "NeedsImplant": "{name} has no Biomonitor or Neuroport installed to link.",
       "NoLink": "That link is gone.",
+      "DropHint": "Drag a character in from the Actors sidebar to link them: onto a link to join it, anywhere else to start one. Or select tokens on the map and press the button.",
+      "DropWhat": "Only a character of this world can be linked: drag one from the Actors sidebar.",
+      "LinkSelected": "Link selected tokens",
+      "LinkSelectedHere": "Add the selected tokens to this link",
+      "SelectFirst": "Select the tokens to link on the map first.",
       "Alarm": "BIOMON // {name}: {state}",
       "State": {
         "stable": "STABLE",

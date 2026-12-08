@@ -117,6 +117,48 @@ export const Links = {
     return Socket.request("linkLeave", { actorId: actor.id });
   },
 
+  /**
+   * The world actor behind something dragged in: an Actor from the sidebar or a Token from the
+   * map (its base actor: a link holds actor ids). Null for anything else, compendium actors included.
+   */
+  async dropped(data) {
+    if (!data?.uuid || !["Actor", "Token"].includes(data.type)) return null;
+    const doc = await fromUuid(data.uuid).catch(() => null);
+    if (!doc || doc.pack || doc.compendium) return null;
+    const id = data.type === "Token" ? doc.actorId ?? doc.actor?.id : doc.isToken ? doc.token?.actorId : doc.id;
+    return game.actors.get(id) ?? null;
+  },
+
+  /**
+   * Where a dragged-in character goes: the link it was dropped on, else the only link there is,
+   * else a new one. Pure.
+   * @returns {{join: string}|{create: true}|{already: string}}
+   */
+  dropPlan(actorId, linkId, links) {
+    const on = links.find((l) => l.id === linkId) ?? (links.length === 1 ? links[0] : null);
+    if (!on) return { create: true };
+    return on.members.includes(actorId) ? { already: on.id } : { join: on.id };
+  },
+
+  /** Link a dragged-in character (yours, or anyone's for the GM). */
+  async drop(data, linkId = null) {
+    const actor = await this.dropped(data);
+    if (!actor) throw new Error(L(`${LANG}.Biomon.DropWhat`));
+    if (!this._allowed(actor.id, game.user.id)) throw new Error(L(`${LANG}.Error.NotOwner`));
+    const plan = this.dropPlan(actor.id, linkId, this.all());
+    if (plan.already) return plan.already;
+    return plan.join ? (await this.join(plan.join, actor), plan.join) : this.create("", actor);
+  },
+
+  /** Link the characters behind the tokens selected on the map. Returns how many were linked. */
+  async linkSelected(linkId = null) {
+    const ids = [...new Set((canvas?.tokens?.controlled ?? []).map((t) => t.document?.actorId ?? t.actor?.id))].filter((id) => game.actors.get(id));
+    if (!ids.length) throw new Error(L(`${LANG}.Biomon.SelectFirst`));
+    let target = linkId;
+    for (const id of ids) target = await this.drop({ type: "Actor", uuid: game.actors.get(id).uuid }, target);
+    return ids.length;
+  },
+
   /** GM: rename or delete a link. */
   rename(linkId, name) {
     return Socket.request("linkRename", { linkId, name });
