@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.86.0
+
+- **Control Nodes held after the dive.** Neon At Home 1.30 lets a runner keep their Control Nodes past Jacking Out:
+  a Virus left in an architecture's root node (its bottom-most Control Node) while they hold it keeps the nodes they
+  hold there, or across the whole fortress from its root architecture. Security now reads that record as well as live
+  dives. A runner on it switches and reprograms the node's devices and looks through its cameras from anywhere, as a
+  live holder does (the cards, the Deep Dive screen, Neon At Home's list of nodes they still hold), and pilots the
+  tokens tied to it. Since they're no longer in a dive, a piloted token's rolls and moves come off their NET Actions
+  for the Round as in the field. Diving back in, the dive's Turn counts again.
+- **The record decides.** When a live dive and the record name different runners for one node, the record's holder
+  has it: Neon At Home settles who took it over. Neon Combat Manager never writes the record.
+- **Taken back.** When the GM's sysadmins take a node back in Neon At Home (a Watcher's roll against the Virus, or
+  the GM's override), its devices and piloted tokens are let go at once, with the usual line to the runner and the GM.
+- Without Neon At Home, before its 1.30, or if its API fails, everything works as before. A world where no runner
+  keeps a node this way sees no change.
+
 ## 1.85.1
 
 - **Piloting from a Control Node counts NET Actions in the field too.** In an encounter, each roll for a piloted

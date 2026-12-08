@@ -67,18 +67,20 @@ export const diveHolds = (link, dive) => !!link && !!dive?.arch && heldFloors(di
 /**
  * Everyone who holds a token's node, first come first: the ones who took it in the field (from the
  * token, from another token on the same node, then from a device on it), then the ones holding it
- * from a Deep Dive. The barred are left out.
+ * from a Deep Dive, then the ones who still hold it after their dive (Neon At Home's record: no
+ * longer in a dive, so their NET Actions are counted as in the field). The barred are left out.
  * @param {object} link - cleanLink
- * @param {{ devices: object[], dives: { actor: string, dive: object }[], links: object[] }} world - clean devices; each runner's dive; every token's link
+ * @param {{ devices: object[], dives: { actor: string, dive: object }[], links: object[], held: { actor, arch, floor }[] }} world - clean devices; each runner's dive; every token's link; the record
  * @returns {{ actor: string, route: "field"|"dive" }[]}
  */
-export function holders(link, { devices = [], dives = [], links = [] } = {}) {
+export function holders(link, { devices = [], dives = [], links = [], held = [] } = {}) {
   if (!link) return [];
   const out = new Map();
   for (const id of link.controllers) out.set(id, "field");
   for (const l of links) if (l && sameNode(link, l)) for (const id of l.controllers ?? []) if (!out.has(id)) out.set(id, "field");
   for (const d of devices) if (sameNode(link, d)) for (const id of d.controllers ?? []) if (!(d.divers ?? []).includes(id) && !out.has(id)) out.set(id, "field");
   for (const { actor, dive } of dives) if (diveHolds(link, dive)) out.set(String(actor), out.get(String(actor)) === "field" ? "field" : "dive");
+  for (const h of held) if (runBy(link, h.arch, h.floor) && !out.has(h.actor)) out.set(h.actor, "field");
   return [...out].filter(([id]) => !link.barred.includes(id)).map(([actor, route]) => ({ actor, route }));
 }
 

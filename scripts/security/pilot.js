@@ -8,7 +8,7 @@ import { Hack } from "../hack/hack.js";
 import * as HackRules from "../hack/rules.js";
 import { L, esc, debounce } from "../util.js";
 import { Security } from "./security.js";
-import { beats, runBy, nodeFloors } from "./security-data.js";
+import { beats, runBy, nodeFloors, trimDive } from "./security-data.js";
 import { NODE_FLAG, PILOT_FLAG, GRANT_FLAG, OWNER, UNIT_NODE_DV, cleanLink, cleanPilot, holders, sameNode, choosePilot, stillBarred, granted, priorLevels, restoreUpdate, stampOf, netActions, FIELD_NET_FLAG, fieldKey, fieldNet } from "./pilot-data.js";
 
 const ART = `modules/${MODULE_ID}/assets/security`;
@@ -141,12 +141,16 @@ export const Pilot = {
     return (game.users ?? []).filter((u) => !u.isGM && actor?.testUserPermission?.(u, "OWNER")).map((u) => u.id);
   },
 
-  /** What decides who holds a node: the devices everywhere, and the dives under way. */
+  /**
+   * What decides who holds a node: the devices everywhere, the dives under way (less the floors
+   * Neon At Home's record gives someone else), and that record: who still holds a node after their dive.
+   */
   world() {
     const devices = Security.everywhere().map((dev) => dev.d);
-    const dives = [...(game.actors ?? [])].filter((a) => a.flags?.[NEON_HOME_ID]?.dive).map((a) => ({ actor: a.id, dive: a.flags[NEON_HOME_ID].dive }));
+    const held = Security.homeHolds();
+    const dives = [...(game.actors ?? [])].filter((a) => a.flags?.[NEON_HOME_ID]?.dive).map((a) => ({ actor: a.id, dive: trimDive(a.flags[NEON_HOME_ID].dive, a.id, held) }));
     const links = this.units().map(({ doc }) => this.link(doc)).filter(Boolean);
-    return { devices, dives, links };
+    return { devices, dives, links, held };
   },
 
   /** The architecture's name and floor a link answers to, for the GM. */
@@ -217,7 +221,7 @@ export const Pilot = {
     const out = [];
     const on = this.on;
     const active = this.activeScene();
-    const world = on ? this.world() : { devices: [], dives: [], links: [] };
+    const world = on ? this.world() : { devices: [], dives: [], links: [], held: [] };
     for (const { scene, doc } of this.units()) {
       let link = this.link(doc);
       const cur = this.of(doc);

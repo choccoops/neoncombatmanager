@@ -261,3 +261,23 @@ export function nodeFloors(item) {
 
 /** The floors a dive holds: the keys of its Control Nodes taken. */
 export const heldFloors = (dive) => Object.entries(dive?.floors ?? {}).filter(([, st]) => st?.controlled).map(([key]) => floorKey(key)).filter(Boolean);
+
+/**
+ * Control Nodes held after a Deep Dive is over (Neon At Home's record: a Virus left in a root node
+ * keeps them), as its API lists them: [{ actor, arch, floor }]. Anything else is dropped.
+ */
+export function persistentHolds(list) {
+  return (Array.isArray(list) ? list : [])
+    .map((h) => ({ actor: String(h?.actorId ?? h?.actor ?? ""), arch: String(h?.arch ?? ""), floor: floorKey(h?.floor) }))
+    .filter((h) => h.actor && h.arch && h.floor);
+}
+
+/**
+ * A live dive with the floors someone else holds on the record taken out: the record is the truth
+ * for who holds a node (Neon At Home settles take-overs); the rest of the dive as it is.
+ */
+export function trimDive(dive, actorId, holds = []) {
+  if (!dive?.arch || !holds.length) return dive;
+  const floors = Object.fromEntries(Object.entries(dive.floors ?? {}).filter(([key]) => !holds.some((h) => h.arch === dive.arch && h.floor === floorKey(key) && h.actor !== String(actorId))));
+  return { ...dive, floors };
+}

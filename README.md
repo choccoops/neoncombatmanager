@@ -337,7 +337,10 @@ Two features write to the crew through Night City Messenger and put buttons unde
   letter from its panel.
 
 A device can also hang off a NET Architecture: a netrunner who takes a Control Node there in
-Neon At Home's Deep Dive holds it until they Jack Out and can cut passes from the chair. With
+Neon At Home's Deep Dive holds it until they Jack Out and can cut passes from the chair. With Neon
+At Home 1.30+, a runner whose Virus landed in the architecture's root node (its bottom-most
+Control Node, held) keeps the nodes they held after Jacking Out: their devices and tokens stay
+theirs, worked from anywhere, until the GM's sysadmins take them back there. With
 Neon Hub 1.27+, map gigs are filed under Gigs in the Neon Journal and the two follow each other.
 
 On an older Night City Messenger the letters go out without buttons (a pass lands in the
@@ -650,7 +653,9 @@ does (2070 Core Rules ch.10, Hacking Things). Whoever holds that node pilots the
   range, or 20 m/yds all round if it has none, the same way a camera is looked through. On the
   Deep Dive screen the token is listed under its node: **Look** and the switch both take the
   controls (the view moves to it and it's selected).
-- **It ends** when they lose the node (Jack Out, thrown out, the device rearmed), when they let
+- **Kept past the dive.** A runner who still holds the node after Jacking Out (Neon At Home 1.30's
+  record: a Virus in the root node) pilots its tokens too, with NET Actions counted as in the field.
+- **It ends** when they lose the node (Jack Out, thrown out, the device rearmed, taken back in Neon At Home), when they let
   go from the Action HUD, when the GM takes it back from the same window, when the token is
   destroyed or deleted, when the players move to another scene, or when the setting *Security:
   tokens piloted from a Control Node* is off. The GM's client hands back exactly what it gave,
