@@ -283,6 +283,17 @@ test("players' map: only what they've discovered, in every list", async () => {
   assert.equal(gmApp.panelContext().hiddenCount, 4, "Tom's Diner, Riot, Precinct 3, Trauma Team Tower");
 });
 
+test("map zoom: capped at half again past each picture's pixels; markers grow a little when close", async () => {
+  const { maxZoom, markerScale } = await import("../scripts/hub/hub-app.js");
+  assert.equal(maxZoom("city"), 6, "city pictures are 4x the world grid");
+  assert.equal(maxZoom("zones"), 6);
+  assert.equal(maxZoom("ncart"), 4.5, "the poster is 3x its grid");
+  assert.equal(markerScale(0.4), 1, "whole city: markers at their own size");
+  assert.equal(markerScale(1.1), 1);
+  assert.ok(markerScale(6) > 1.4 && markerScale(6) <= 1.5, "closest zoom: about 1.5x");
+  assert.equal(markerScale(40), 1.5, "never past 1.5x");
+});
+
 /* ---------------------------------------- */
 /*  Doorways                                */
 /* ---------------------------------------- */

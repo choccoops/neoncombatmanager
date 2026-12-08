@@ -14,11 +14,16 @@ import { FX } from "../fx.js";
 import { L, esc } from "../util.js";
 
 const ASSETS = `modules/${MODULE_ID}/assets/maps`;
+/** px: the picture's pixels per world unit (the city pictures are 4x the world grid, the poster 3x). */
 const VIEWS = {
-  city: { img: `${ASSETS}/nc2070-city.webp`, w: NC2070.world.w, h: NC2070.world.h },
-  zones: { img: `${ASSETS}/nc2070-zones.webp`, w: NC2070.world.w, h: NC2070.world.h },
-  ncart: { img: `${ASSETS}/nc2070-ncart.webp`, w: NC2070.schematic.w, h: NC2070.schematic.h }
+  city: { img: `${ASSETS}/nc2070-city.webp`, w: NC2070.world.w, h: NC2070.world.h, px: 4 },
+  zones: { img: `${ASSETS}/nc2070-zones.webp`, w: NC2070.world.w, h: NC2070.world.h, px: 4 },
+  ncart: { img: `${ASSETS}/nc2070-ncart.webp`, w: NC2070.schematic.w, h: NC2070.schematic.h, px: 3 }
 };
+/** The closest zoom: half again past the picture's own pixels, and no further (6 on the city, 4.5 on the poster). */
+export const maxZoom = (view) => (VIEWS[view]?.px ?? 4) * 1.5;
+/** Markers keep their size on screen as the map zooms, and grow a little once close in: up to 1.5x. */
+export const markerScale = (s) => Math.min(1.5, Math.max(1, 1 + (s - 1.1) * 0.1));
 const RUNS = ["segs", "uc", "closed", "planned", "suspended"];
 const hourNow = () => Math.floor((((game.time?.worldTime ?? 0) % 86400) + 86400) % 86400 / 3600);
 
@@ -100,6 +105,7 @@ export class HubApp {
     el.classList.remove("is-in");
     // Off like an old screen: down to a line, then gone.
     el.classList.add("is-out");
+    clearTimeout(this._settle);
     window.removeEventListener("keydown", this._onKey, true);
     setTimeout(() => el.remove(), FX.reduced() ? 0 : 320);
     if (Hub.app === this) Hub.app = null;
@@ -153,13 +159,21 @@ export class HubApp {
 
   apply() {
     const { x, y, s } = this.t;
+    // The map gets its own GPU layer only while it moves. A layer kept for good (will-change: transform)
+    // is drawn once at the zoom it was made at and then stretched, so zooming in from the whole city
+    // blurred the picture and the markers. Once the map settles it's drawn again at the zoom it's at.
+    this.world.style.willChange = "transform";
+    clearTimeout(this._settle);
+    this._settle = setTimeout(() => {
+      if (this.world) this.world.style.willChange = "";
+    }, 180);
     this.world.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
-    this.world.style.setProperty("--inv", String(1 / s));
+    this.world.style.setProperty("--inv", String(markerScale(s) / s));
     this.el.classList.toggle("is-close", s > 1.1);
   }
 
   zoomAt(px, py, factor) {
-    const s = Math.min(6, Math.max(this.min ?? 0.2, this.t.s * factor));
+    const s = Math.min(maxZoom(this.view), Math.max(this.min ?? 0.2, this.t.s * factor));
     const k = s / this.t.s;
     this.t = { s, x: px - (px - this.t.x) * k, y: py - (py - this.t.y) * k };
     this.apply();
@@ -169,6 +183,7 @@ export class HubApp {
   focus(x, y, s = 1.4) {
     const r = this.stage.getBoundingClientRect();
     const p = this.view === "ncart" ? this._toSchematic(x, y) : { x, y };
+    s = Math.min(maxZoom(this.view), s);
     this.t = { s, x: r.width / 2 - p.x * s, y: r.height / 2 - p.y * s };
     this.apply();
   }

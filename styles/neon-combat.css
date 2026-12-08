@@ -579,7 +579,8 @@
 .ncm-hub-body { flex: 1; display: flex; min-height: 0; }
 .ncm-hub-stage { position: relative; flex: 1; overflow: hidden; cursor: grab; background: #111118; touch-action: none; }
 #ncm-hub.is-dragging .ncm-hub-stage { cursor: grabbing; }
-.ncm-hub-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+/* No will-change here: hub-app.js sets it only while the map moves, so the map is drawn sharp at every zoom. */
+.ncm-hub-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .ncm-hub-img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; border: 0; user-select: none; pointer-events: none; image-rendering: auto; }
 .ncm-hub-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .ncm-hub-svg .ncm-mi { transform: scale(var(--inv, 1)); }
