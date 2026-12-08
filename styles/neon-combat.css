@@ -543,6 +543,8 @@
 .ncm-biomon .ncm-bm-hp-text small { opacity: 0.7; }
 .ncm-biomon .ncm-bm-side { display: flex; flex-direction: column; gap: 2px; }
 .ncm-biomon .ncm-bm-join { margin-top: 10px; padding-top: 4px; border-top: 1px dashed var(--ncm-line-2); }
+.ncm-biomon .ncm-bm-drop { margin-top: 10px; padding: 6px 8px; border: 1px dashed var(--ncm-line-2); }
+.ncm-biomon .ncm-bm-drop button { width: 100%; margin-top: 4px; }
 .ncm-biomon .ncm-bm-join-row { display: flex; gap: 4px; margin-top: 6px; }
 .ncm-biomon .ncm-bm-join-row :is(select, input) { flex: 1; min-width: 0; }
 @keyframes ncm-ecg { to { stroke-dashoffset: -160; } }
