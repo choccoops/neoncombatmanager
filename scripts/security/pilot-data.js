@@ -135,3 +135,16 @@ export function netActions(dive) {
   const total = Number(dive?.turn?.total) || 0;
   return { used, total, left: Math.max(0, total - used) };
 }
+
+/** On the runner: the NET Actions they've spent working units in the field this Round ({ key, used }). */
+export const FIELD_NET_FLAG = "securityPilotNet";
+
+/** The Round a field NET Action is counted in ("" outside an encounter: nothing to count against). */
+export const fieldKey = (combat) => (combat ? `${combat.id}:${combat.round}` : "");
+
+/** NET Actions in the field this Round: { used, total, left }. What was spent in another Round doesn't count. */
+export function fieldNet(flag, key, total) {
+  const used = key && flag?.key === key ? Number(flag.used) || 0 : 0;
+  const all = Math.max(0, Number(total) || 0);
+  return { used, total: all, left: Math.max(0, all - used) };
+}

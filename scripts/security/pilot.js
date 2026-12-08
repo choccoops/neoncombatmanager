@@ -9,7 +9,7 @@ import * as HackRules from "../hack/rules.js";
 import { L, esc, debounce } from "../util.js";
 import { Security } from "./security.js";
 import { beats, runBy, nodeFloors } from "./security-data.js";
-import { NODE_FLAG, PILOT_FLAG, GRANT_FLAG, OWNER, UNIT_NODE_DV, cleanLink, cleanPilot, holders, sameNode, choosePilot, stillBarred, granted, priorLevels, restoreUpdate, stampOf, netActions } from "./pilot-data.js";
+import { NODE_FLAG, PILOT_FLAG, GRANT_FLAG, OWNER, UNIT_NODE_DV, cleanLink, cleanPilot, holders, sameNode, choosePilot, stillBarred, granted, priorLevels, restoreUpdate, stampOf, netActions, FIELD_NET_FLAG, fieldKey, fieldNet } from "./pilot-data.js";
 
 const ART = `modules/${MODULE_ID}/assets/security`;
 /** How near a deck has to be to a unit to take its node in the field, in m/yds (as for a device). */
@@ -313,7 +313,7 @@ export const Pilot = {
   async line(runner, doc, what, data = {}) {
     return Cards.post({
       actor: runner, title: L(`${LANG}.Security.Pilot.${what}`, { name: esc(runner.name), token: esc(doc.name ?? ""), ...data }),
-      kicker: L(`${LANG}.Security.Pilot.Kicker`), img: doc.texture?.src || `${ART}/turret.svg`, tone: what === "Start" ? "cyan" : what === "Cost" || what === "Spent" || what === "NoneLeft" ? "yellow" : "pink",
+      kicker: L(`${LANG}.Security.Pilot.Kicker`), img: doc.texture?.src || `${ART}/turret.svg`, tone: what === "Start" ? "cyan" : ["Cost", "Spent", "NoneLeft", "FieldSpent", "FieldNone"].includes(what) ? "yellow" : "pink",
       whisper: Cards.owners(runner)
     });
   },
@@ -531,23 +531,37 @@ export const Pilot = {
     return { runner, dive, stamp: stampOf({ route: cur.route, combat: Security.combat, dive }) };
   },
 
+  /**
+   * The NET Actions a unit's pilot has to work it with: a dive's, this Turn; in the field in an
+   * encounter, their Interface's a Round, less what they've spent on units (null outside one: not counted).
+   */
+  net(cur) {
+    const { runner, dive } = this.stamp(cur);
+    if (cur.route === "dive") return dive ? netActions(dive) : null;
+    const key = fieldKey(Security.combat);
+    if (!key || !runner) return null;
+    return fieldNet(runner.flags?.[MODULE_ID]?.[FIELD_NET_FLAG], key, HackRules.netActions(Hack.rig(runner).rank));
+  },
+
   /** On the moving player's client: a dive with no NET Action left this Turn can't start the unit's move. */
   mayMove(doc, changed) {
     if (game.user?.isGM || !("x" in (changed ?? {}) || "y" in (changed ?? {}))) return true;
     const cur = this.of(doc);
-    if (!cur || cur.route !== "dive" || !cur.users.includes(game.user?.id)) return true;
-    const { dive, stamp } = this.stamp(cur);
-    if (!stamp || stamp === cur.stamp || netActions(dive).left > 0) return true;
-    ui.notifications?.warn(L(`${LANG}.Security.Pilot.NoActions`));
+    if (!cur || !cur.users.includes(game.user?.id)) return true;
+    const { stamp } = this.stamp(cur);
+    const n = this.net(cur);
+    if (!stamp || stamp === cur.stamp || !n || n.left > 0) return true;
+    ui.notifications?.warn(L(`${LANG}.Security.Pilot.${cur.route === "dive" ? "NoActions" : "NoFieldActions"}`));
     return false;
   },
 
   /** On the rolling player's client, before an Action HUD roll for a unit: refused from a dive with no NET Action left. */
   mayRoll(token) {
     const cur = this.of(token);
-    if (game.user?.isGM || !cur || cur.route !== "dive" || !cur.users.includes(game.user?.id)) return true;
-    if (netActions(this.stamp(cur).dive).left > 0) return true;
-    ui.notifications?.warn(L(`${LANG}.Security.Pilot.NoActions`));
+    if (game.user?.isGM || !cur || !cur.users.includes(game.user?.id)) return true;
+    const n = this.net(cur);
+    if (!n || n.left > 0) return true;
+    ui.notifications?.warn(L(`${LANG}.Security.Pilot.${cur.route === "dive" ? "NoActions" : "NoFieldActions"}`));
     return false;
   },
 
@@ -577,8 +591,8 @@ export const Pilot = {
 
   /**
    * GM's client: one of the runner's NET Actions, for working a unit. From a Deep Dive it comes off
-   * the dive's Turn and goes in its log, as Neon At Home's Operate does; in the field the card says
-   * so and the table counts it.
+   * the dive's Turn and goes in its log, as Neon At Home's Operate does; in the field, in an
+   * encounter, off the runner's NET Actions for the Round; outside one the card only says so.
    */
   async spend(doc, cur, stamp = null) {
     const { runner, dive } = this.stamp(cur);
@@ -596,6 +610,18 @@ export const Pilot = {
           [`flags.${NEON_HOME_ID}.dive.log`]: [...(Array.isArray(dive.log) ? dive.log : []), { t: Number(game.time?.worldTime) || 0, text }].slice(-40)
         }, MARK);
         what = "Spent";
+        data = { left: n.left - 1, total: n.total };
+        spent = true;
+      }
+    }
+    // In the field, in an encounter: off the runner's NET Actions for the Round (their Interface's).
+    const key = cur.route === "dive" ? "" : fieldKey(Security.combat);
+    if (key) {
+      const n = this.net(cur);
+      if (n.left <= 0) what = "FieldNone";
+      else {
+        await runner.update({ [`flags.${MODULE_ID}.${FIELD_NET_FLAG}`]: { key, used: n.used + 1 } }, MARK);
+        what = "FieldSpent";
         data = { left: n.left - 1, total: n.total };
         spent = true;
       }

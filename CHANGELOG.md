@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.85.1
+
+- **Piloting from a Control Node counts NET Actions in the field too.** In an encounter, each roll for a piloted
+  token and its first move each Turn comes off the runner's NET Actions for the Round (2 / 3 / 4 / 5 by Interface),
+  with what's left said on the card. With none left, the player's next roll for the unit and its next Turn's move
+  wait for the next Round. NET Actions spent on anything else are still counted at the table, and outside an
+  encounter nothing is counted. A Deep Dive is counted as before.
+
 ## 1.85.0
 
 - **Drones on a Control Node.** The GM can tie any NPC token (a drone, an android, a guard bot) to a Control Node of a NET
