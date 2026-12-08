@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.84.3
+
+- **The Night City map is sharp when you zoom in.** The map kept itself on one GPU layer for good, and a layer like that
+  is drawn once at the zoom it was made at, then stretched: opened on the whole city and zoomed in, the streets, labels
+  and the Notable Places' markers went soft. It now takes that layer only while it moves and is drawn again at its new
+  zoom a moment after it stops. Pan and zoom stay smooth.
+- **Markers grow a little when you're close**: up to half again their size at the closest zoom, so place numbers and
+  names read easily. They still sit on the same spots.
+- **The closest zoom follows the picture**: half again past its own pixels, so 6x on the city and threat zones as
+  before, 4.5x on the NCART poster (it went to 6x, past what the poster could show). The map pictures are unchanged.
+
 ## 1.84.2
 
 - **Suppressed**: the condition's hint now says who doesn't roll against Suppressive Fire: anyone in cover, a
