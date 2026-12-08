@@ -16,7 +16,7 @@ import { Mail } from "../comms/mail.js";
 import { NCM_ID } from "../comms/phone.js";
 import { L, esc, debounce } from "../util.js";
 import { Pilot } from "./pilot.js";
-import { hasEyes, SECURITY_FLAG, KINDS, KIND_IDS, WEAPONS, COMBAT_NUMBER, cleanDevice, working, friendly, hasAccess, inCone, conePoints, centreOf, notices, beats, effectOf, weaponOf, label, bearing, swing, signed, runBy, heldFloors, nodeFloors, floorKey } from "./security-data.js";
+import { hasEyes, SECURITY_FLAG, KINDS, KIND_IDS, WEAPONS, COMBAT_NUMBER, cleanDevice, working, friendly, hasAccess, inCone, conePoints, centreOf, notices, beats, effectOf, weaponOf, label, bearing, swing, signed, runBy, heldFloors, nodeFloors, floorKey, persistentHolds, trimDive } from "./security-data.js";
 
 const ART = `modules/${MODULE_ID}/assets/security`;
 const SOURCE_ID = `${MODULE_ID}.camera`;
@@ -115,6 +115,10 @@ export const Security = {
     Hooks.on("updateActor", (actor, changed) => {
       const f = changed?.flags?.[NEON_HOME_ID];
       if (Compat.isActiveGM && f && ("dive" in f || "-=dive" in f)) this.queue(() => this.dived(actor));
+    });
+    // Neon At Home's record of Control Nodes held after a dive changed (kept by a Virus, taken over, taken back).
+    Hooks.on(`${NEON_HOME_ID}.heldChanged`, () => {
+      if (Compat.isActiveGM) this.queue(() => this.syncDives());
     });
     Hooks.on("updateActor", (actor, changed, options) => {
       if (!Compat.isActiveGM || options?.[MODULE_ID]?.body || changed?.system?.derivedStats?.hp?.value === undefined) return;
@@ -954,6 +958,7 @@ export const Security = {
     if (!Compat.isActiveGM) return;
     const ids = new Set(this.everywhere().flatMap((dev) => dev.d.divers));
     for (const a of game.actors ?? []) if (a.flags?.[NEON_HOME_ID]?.dive) ids.add(a.id);
+    for (const h of this.homeHolds()) ids.add(h.actor);
     for (const id of ids) {
       const actor = game.actors?.get?.(id);
       if (actor) await this.dived(actor);
@@ -966,16 +971,36 @@ export const Security = {
   },
 
   /**
-   * GM's client: a character's Deep Dive changed. The devices run by a Control Node they hold are
-   * theirs (and, without a Pass tag of their own, take the architecture's); the ones they held
-   * from a dive they've left are let go. A card tells them, with a button to cut a pass.
+   * The Control Nodes Neon At Home's record says are still held after a dive (a Virus left in a
+   * root node keeps them): [{ actor, arch, floor }]. Without Neon At Home, before its 1.30, or if
+   * its API throws: none, and everything works as before.
+   */
+  homeHolds() {
+    const mod = game.modules?.get?.(NEON_HOME_ID);
+    if (!mod?.active || typeof mod.api?.heldNodes !== "function") return [];
+    try {
+      return persistentHolds(mod.api.heldNodes());
+    } catch (err) {
+      console.warn(`${MODULE_ID} | security: couldn't read the Control Nodes held after a dive`, err);
+      return [];
+    }
+  },
+
+  /**
+   * GM's client: a character's Deep Dive changed (or Neon At Home's record of nodes held after one).
+   * The devices run by a Control Node they hold, in a dive or still on the record after it, are
+   * theirs (and, without a Pass tag of their own, take the architecture's); the ones they no longer
+   * hold are let go. A floor the record gives someone else isn't theirs from a live dive. A card
+   * tells them of what's new, with a button to cut a pass.
    */
   async dived(actor) {
-    const dive = actor?.flags?.[NEON_HOME_ID]?.dive ?? null;
+    const holds = this.homeHolds();
+    const dive = trimDive(actor?.flags?.[NEON_HOME_ID]?.dive ?? null, actor?.id, holds);
     const held = heldFloors(dive);
+    const kept = holds.filter((h) => h.actor === actor?.id);
     const taken = [];
     for (const dev of this.everywhere()) {
-      const theirs = !!dive && held.some((key) => runBy(dev.d, dive.arch, key));
+      const theirs = (!!dive && held.some((key) => runBy(dev.d, dive.arch, key))) || kept.some((h) => runBy(dev.d, h.arch, h.floor));
       const has = dev.d.divers.includes(actor.id);
       if (theirs && !has) {
         await this.save(dev.doc, { ...dev.d, key: this.keyFor(dev), controllers: [...new Set([...dev.d.controllers, actor.id])], divers: [...dev.d.divers, actor.id] });
@@ -997,7 +1022,7 @@ export const Security = {
       }
     }
     await Cards.post({
-      actor, title: L(`${LANG}.Security.Card.Dived`, { name: esc(actor.name), arch: esc(dive.name || "") }), kicker: L(`${LANG}.Security.Title`), img: `${ART}/pass.svg`, tone: "cyan",
+      actor, title: L(`${LANG}.Security.Card.Dived`, { name: esc(actor.name), arch: esc(dive?.name || this.archs().find((i) => i.uuid === first.d.arch)?.name || "") }), kicker: L(`${LANG}.Security.Title`), img: `${ART}/pass.svg`, tone: "cyan",
       body: `<p>${L(`${LANG}.Security.Card.${cut.length ? "DivedShard" : "DivedText"}`)}</p><p>${taken.map((dev) => `<b>${esc(dev.name)}</b> (${L(`${LANG}.Security.Kind.${dev.d.kind}`)}${dev.doc.parent?.name ? `, ${esc(dev.doc.parent.name)}` : ""})`).join(", ")}</p>`,
       buttons: [
         { action: "sec-pass", label: L(`${LANG}.Security.Hud.pass`), icon: "fa-solid fa-id-card-clip", data: { scene: first.doc.parent?.id ?? "", tile: first.id, owner: true } },
