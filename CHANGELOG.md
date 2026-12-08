@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.85.0
+
+- **Drones on a Control Node.** The GM can tie any NPC token (a drone, an android, a guard bot) to a Control Node of a NET
+  Architecture, from the Security systems window or the token's HUD. It uses the same architecture and floor list as a
+  device. Whoever holds that node pilots the token: a runner who takes that floor in a Neon At Home Deep Dive, or one
+  who takes it in the field with a deck. The Action HUD offers **Take its Control Node** (Interface against its DV, 10
+  unless the GM sets one) on a token within 20 m/yds, and taking a device on the same node counts too. Several tokens
+  can share a node. The first runner to hold it keeps it (2070 Core Rules ch.10, Hacking Things).
+- **Theirs to pilot.** The runner's player gets that one token, not the actor's other tokens: they move it and use its
+  attacks and skills from the Action HUD, with Cyberpunk RED's roll cards and damage from the card's button. A linked
+  token (a named android) lends its actor instead. The runner's player and the GM each get one line when control starts
+  and when it ends.
+- **Its NET Actions.** Each roll, and the token's first move in a Turn, is one of the runner's NET Actions. From a Deep
+  Dive it comes off the dive's Turn and goes in its log, as Neon At Home's Operate does, and with none left the next one
+  waits. In the field the line says what it costs and the table counts. The token keeps its own place in Initiative.
+- **Its eyes.** The runner's player sees what the token sees while they pilot it, the way a camera is looked through.
+  On Neon At Home's Deep Dive screen the token is listed under its node, with no change needed there: **Look** and the
+  switch take the controls.
+- **Handed back** when they lose the node, let go, the GM takes it back, the token is destroyed or deleted, the players
+  move to another scene, or the new setting *Security: tokens piloted from a Control Node* is turned off. It's checked
+  again on every load. A world that ties no token works as before.
+
 ## 1.84.3
 
 - **The Night City map is sharp when you zoom in.** The map kept itself on one GPU layer for good, and a layer like that

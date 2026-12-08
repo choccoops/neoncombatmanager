@@ -7,6 +7,8 @@ import { L } from "../util.js";
 
 /** Fire modes that stay set on the weapon (as the sheet's checkboxes do), for its Damage roll too. */
 const MODES = { atk: "attack", aim: "aimed", auto: "autofire", supp: "suppressive" };
+/** The actions that are one of a netrunner's NET Actions when they pilot the token from its Control Node. */
+const PILOT_COST = new Set(["atk", "aim", "auto", "supp", "sk", "ra", "stat"]);
 
 /**
  * Run an Action HUD action the way Cyberpunk RED's sheet does: its roll dialog (Ctrl-click skips
@@ -19,7 +21,19 @@ export const Run = {
    * @param {string} key - the action's run key ("atk:<id>", "sk:<id>", "turn:initiative"...)
    * @param {object} [ctx] - { event, token }
    */
-  async action(actor, key, { event = null, token = null } = {}) {
+  async action(actor, key, ctx = {}) {
+    // A token piloted from a Control Node: its attacks and skills are its pilot's NET Actions.
+    const kind = String(key).split(":")[0];
+    const unit = PILOT_COST.has(kind) && actor?.isOwner ? ctx.token ?? actor.token ?? null : null;
+    const pilot = unit ? (await import("../security/pilot.js")).Pilot : null;
+    if (pilot && !pilot.of(unit)) return this._action(actor, key, ctx);
+    if (pilot && !pilot.mayRoll(unit)) return null;
+    const out = await this._action(actor, key, ctx);
+    if (pilot && out) await pilot.rolled(unit);
+    return out;
+  },
+
+  async _action(actor, key, { event = null, token = null } = {}) {
     if (!actor?.isOwner) return null;
     const [kind, ...rest] = String(key).split(":");
     const id = rest[0];

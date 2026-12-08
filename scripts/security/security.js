@@ -15,6 +15,7 @@ import { Climb } from "../senses/climb.js";
 import { Mail } from "../comms/mail.js";
 import { NCM_ID } from "../comms/phone.js";
 import { L, esc, debounce } from "../util.js";
+import { Pilot } from "./pilot.js";
 import { hasEyes, SECURITY_FLAG, KINDS, KIND_IDS, WEAPONS, COMBAT_NUMBER, cleanDevice, working, friendly, hasAccess, inCone, conePoints, centreOf, notices, beats, effectOf, weaponOf, label, bearing, swing, signed, runBy, heldFloors, nodeFloors, floorKey } from "./security-data.js";
 
 const ART = `modules/${MODULE_ID}/assets/security`;
@@ -136,6 +137,8 @@ export const Security = {
     Hooks.on("updateCombat", (combat, changed) => {
       if (Compat.isActiveGM && "round" in (changed ?? {})) this.round(combat).catch((err) => console.error(`${MODULE_ID} | security`, err));
     });
+    // Tokens tied to a Control Node: piloted by whoever holds it.
+    Pilot.init();
   },
 
   /* ---------------------------------------- */
@@ -791,6 +794,8 @@ export const Security = {
         buttons: o.can.map((c) => ({ key: `sec:${c}:${o.dev.id}`, label: L(`${LANG}.Security.Hud.${c}`, { dv: c === "counter" ? KINDS[o.dev.d.kind].counter.dv : o.dev.d.node, min: KINDS[o.dev.d.kind].counter.min, state: L(`${LANG}.Security.${o.dev.d.on ? "SwitchOff" : "SwitchOn"}`) }) , icon: icons[c], on: c === "turn" && o.dev.d.turned })).map((b) => (b.key.startsWith("sec:turn:") ? { ...b, label: L(`${LANG}.Security.Hud.${o.dev.d.turned ? "unturn" : "turn"}`) } : b))
       });
     }
+    // Drones and other units tied to a node, for a netrunner with a deck in reach.
+    out.push(...Pilot.entries(tok));
     return out;
   },
 
@@ -808,6 +813,7 @@ export const Security = {
     if (what === "toggle") return Socket.request("secToggle", ids);
     if (what === "turn") return Socket.request("secTurn", ids);
     if (what === "pass") return this.cutPass(doc, id);
+    if (what === "pilot" || what === "unpilot") return Pilot.act(doc, what, id, event);
     if (what === "counter") {
       const r = await CPR.skillCheck(doc.actor, "Electronics/Security Tech", { event, stat: "tech" });
       return r ? Socket.request("secCounter", { ...ids, total: r.total }) : null;
@@ -873,6 +879,8 @@ export const Security = {
     if (ok) await this.save(dev.doc, { ...dev.d, controllers: [...new Set([...dev.d.controllers, doc.actor.id])] });
     if (ok) this.fx({ kind: "hacked", tile: dev.id, sound: "secHacked" });
     await Cards.post({ actor: doc.actor, title: L(`${LANG}.Security.Card.${ok ? "Controlled" : "ControlFail"}`, { name: esc(doc.name ?? ""), device: esc(dev.name) }), kicker: L(`${LANG}.Security.Kind.${dev.d.kind}`), img: `${ART}/${dev.d.kind}.svg`, tone: ok ? "cyan" : "pink", body: `<p>${L(`${LANG}.Security.Card.ControlText`, { total: data.total, dv: dev.d.node })}</p>`, whisper: ok ? Cards.owners(doc.actor) : null });
+    // The node that runs this device may run a drone too.
+    if (ok && dev.d.arch) await Pilot.sync();
     return { ok };
   },
 
@@ -924,14 +932,18 @@ export const Security = {
     return out;
   },
 
-  /** The devices a Control Node floor of an architecture runs, for the Deep Dive screen: what they are, where, and whether this runner holds them. */
+  /**
+   * The devices a Control Node floor of an architecture runs, for the Deep Dive screen: what they
+   * are, where, and whether this runner holds them. Then the tokens it runs (Pilot.unitsOn), in the
+   * same shape: held is whether this runner pilots it.
+   */
   devicesOn(archUuid, floor, actor = null) {
     if (!this.on) return [];
-    return this.everywhere().filter((dev) => runBy(dev.d, archUuid, floor)).map((dev) => ({
+    return [...this.everywhere().filter((dev) => runBy(dev.d, archUuid, floor)).map((dev) => ({
       scene: dev.doc.parent?.id ?? "", sceneName: dev.doc.parent?.name ?? "", tile: dev.id, name: dev.name, kind: dev.d.kind,
       kindLabel: L(`${LANG}.Security.Kind.${dev.d.kind}`), img: `${ART}/${dev.d.kind}.svg`, working: working(dev.d), on: dev.d.on,
       held: !!actor && dev.d.controllers.includes(actor.id), camera: hasEyes(dev.d), turned: dev.d.turned, canTurn: dev.d.kind !== "camera"
-    }));
+    })), ...Pilot.unitsOn(archUuid, floor, actor)];
   },
 
   /**
@@ -972,6 +984,8 @@ export const Security = {
         await this.save(dev.doc, { ...dev.d, controllers: dev.d.controllers.filter((id) => id !== actor.id), divers: dev.d.divers.filter((id) => id !== actor.id) });
       }
     }
+    // The tokens the same nodes run: piloted from the chair, or let go.
+    await Pilot.sync();
     if (!taken.length) return taken;
     const first = taken[0];
     // The pass comes with the node: a shard for each tag they don't carry yet, good after they Jack Out.
@@ -1147,6 +1161,8 @@ export const Security = {
    */
   async operate(actor, sceneId, tileId, what = "toggle") {
     if (!actor?.isOwner) return ui.notifications?.warn(L(`${LANG}.Error.NotOwner`));
+    // A piloted token (a drone on the node): its switch takes the controls; there's nothing to reprogram.
+    if (!this.device(game.scenes?.get?.(sceneId), tileId) && game.scenes?.get?.(sceneId)?.tokens?.get?.(tileId)) return what === "turn" ? ui.notifications?.warn(L(`${LANG}.Security.Error.NotYours`)) : Pilot.wheel(actor, sceneId, tileId);
     const res = await Socket.request(what === "turn" ? "secTurn" : "secToggle", { scene: sceneId, tile: tileId, token: actor.getActiveTokens?.().find((t) => t.document?.parent?.id === sceneId)?.id ?? null, actor: actor.id });
     if (!res) ui.notifications?.warn(L(`${LANG}.Security.Error.NotYours`));
     return res;
@@ -1191,6 +1207,9 @@ export const Security = {
 
   /** Look through a camera: its field of view lit up as this player's own, the view moved to it, a frame over the screen. */
   view(id = null) {
+    // A token this player pilots: its own eyes.
+    const unit = id ? canvas?.tokens?.get?.(id) : null;
+    if (unit && Pilot.mine(unit.document)) return Pilot.look(unit);
     const cams = this.cameras();
     const dev = cams.find((c) => c.id === id) ?? cams[0];
     if (!dev) return false;
@@ -1200,19 +1219,7 @@ export const Security = {
     const back = this.feed?.back ?? { ...(canvas.scene?._viewPosition ?? {}) };
     // Whose eyes: a token of theirs here, or (watching from somewhere else) the camera's own token or Tile.
     const viewer = canvas.tokens?.controlled?.[0] ?? canvas.tokens?.placeables?.find((t) => t.isOwner) ?? this.body(canvas.scene, dev.id)?.object ?? canvas.tiles?.get?.(dev.id) ?? null;
-    const Cls = foundry?.canvas?.sources?.PointVisionSource ?? CONFIG?.Canvas?.visionSourceClass;
-    if (viewer && Cls) {
-      try {
-        const src = new Cls({ sourceId: SOURCE_ID, object: viewer });
-        src.initialize({ x: origin.x, y: origin.y, elevation: viewer.document?.elevation ?? 0, radius: (dev.d.range / g.distance) * g.size, externalRadius: 0, angle: dev.d.angle, rotation: dev.tile.rotation, visionMode: "basic", blinded: false, disabled: false });
-        if (typeof src.add === "function") src.add();
-        else canvas.effects?.visionSources?.set?.(SOURCE_ID, src);
-        this._source = src;
-        canvas.perception?.update?.({ refreshVision: true, refreshLighting: true });
-      } catch (err) {
-        console.warn(`${MODULE_ID} | security: no view through the camera`, err);
-      }
-    }
+    if (viewer) this._source = this.eye(SOURCE_ID, viewer, { x: origin.x, y: origin.y, elevation: viewer.document?.elevation ?? 0, radius: (dev.d.range / g.distance) * g.size, externalRadius: 0, angle: dev.d.angle, rotation: dev.tile.rotation, visionMode: "basic", blinded: false, disabled: false });
     this.feed = { id: dev.id, back };
     canvas.animatePan?.({ x: origin.x, y: origin.y, duration: 450 });
     Core.sound("secCamOn");
@@ -1221,17 +1228,41 @@ export const Security = {
     return true;
   },
 
-  dropSource() {
-    const s = this._source;
-    this._source = null;
-    if (!s) return;
+  /**
+   * A field of view lit up as this player's own: a vision source of Foundry's, by an id, on a
+   * placeable (a camera's, or a piloted token's). Null when there's no canvas to see on.
+   */
+  eye(sourceId, viewer, data, { refresh = true } = {}) {
+    const Cls = foundry?.canvas?.sources?.PointVisionSource ?? CONFIG?.Canvas?.visionSourceClass;
+    if (!viewer || !Cls) return null;
     try {
-      (s.remove ?? s.destroy)?.call(s);
-      canvas?.effects?.visionSources?.delete?.(SOURCE_ID);
-      canvas?.perception?.update?.({ refreshVision: true, refreshLighting: true });
+      const src = new Cls({ sourceId, object: viewer });
+      src.initialize(data);
+      if (typeof src.add === "function") src.add();
+      else canvas.effects?.visionSources?.set?.(sourceId, src);
+      if (refresh) canvas.perception?.update?.({ refreshVision: true, refreshLighting: true });
+      return src;
+    } catch (err) {
+      console.warn(`${MODULE_ID} | security: no view through it`, err);
+      return null;
+    }
+  },
+
+  dropEye(src, sourceId, { refresh = true } = {}) {
+    if (!src) return;
+    try {
+      (src.remove ?? src.destroy)?.call(src);
+      canvas?.effects?.visionSources?.delete?.(sourceId);
+      if (refresh) canvas?.perception?.update?.({ refreshVision: true, refreshLighting: true });
     } catch {
       /* gone with the canvas */
     }
+  },
+
+  dropSource() {
+    const s = this._source;
+    this._source = null;
+    this.dropEye(s, SOURCE_ID);
   },
 
   stopView() {
@@ -1465,6 +1496,7 @@ export const Security = {
         n += 1;
       }
     }
+    n += Pilot.labels(layer);
     if (!n) {
       layer.destroy();
       return 0;
@@ -1503,6 +1535,21 @@ export const Security = {
   async open() {
     if (!game.user?.isGM || !canvas?.scene) return null;
     const picked = canvas.tiles?.controlled?.[0]?.document ?? null;
+    // Tokens selected and no Tile: tie them to a Control Node, or put a device down after all.
+    const units = picked || !Pilot.on ? [] : (canvas.tokens?.controlled ?? []).filter((t) => !this.isDevice(t));
+    if (units.length) {
+      const pick = await Compat.DialogV2.wait({
+        window: { title: L(`${LANG}.Security.Tool`) },
+        content: `<p>${L(`${LANG}.Security.Pilot.Choose`, { count: units.length })}</p>`,
+        buttons: [
+          { action: "units", label: L(`${LANG}.Security.Pilot.ChooseUnits`), icon: "fa-solid fa-network-wired", default: true },
+          { action: "device", label: L(`${LANG}.Security.Pilot.ChooseDevice`), icon: "fa-solid fa-video" }
+        ],
+        rejectClose: false
+      });
+      if (pick === "units") return Pilot.linkDialog(units);
+      if (pick !== "device") return null;
+    }
     const now = picked ? cleanDevice(picked.flags?.[MODULE_ID]?.[SECURITY_FLAG]) : null;
     const d = now ?? cleanDevice({ kind: "camera" });
     const unit = this.unit();
@@ -1521,7 +1568,7 @@ export const Security = {
       ${row("Weapon", sel("weapon", Object.keys(WEAPONS).map((w) => [w, L(`${LANG}.Security.Weapon.${w}`)]), d.weapon || "assaultRifle"), L(`${LANG}.Security.Form.WeaponHint`))}
       ${row("Depth", `<input type="number" name="depth" value="${now ? d.depth : ""}" min="0" step="1" placeholder="6"> <label class="checkbox"><input type="checkbox" name="spikes"${d.spikes ? " checked" : ""}> ${L(`${LANG}.Security.Form.Spikes`)}</label>`, L(`${LANG}.Security.Form.DepthHint`))}
       ${row("Key", `<input type="text" name="key" value="${esc(d.key)}" maxlength="80" placeholder="arasaka:lobby"> <label class="checkbox"><input type="checkbox" name="keyAll"> ${L(`${LANG}.Security.Form.KeyAll`)}</label> <label class="checkbox"><input type="checkbox" name="keyShard"> ${L(`${LANG}.Security.Form.KeyShard`)}</label>`, L(`${LANG}.Security.Form.KeyHint`))}
-${row("Arch", sel("archAt", this.archChoices(d), `${d.arch}|${d.archFloor}`), L(`${LANG}.Security.Form.ArchHint`))}
+${row("Arch", sel("archAt", this.archChoices(d), `${d.arch}|${d.archFloor}`), [L(`${LANG}.Security.Form.ArchHint`), Pilot.unitsHint(d)].filter(Boolean).join(" "))}
       ${d.passes.length ? `<p><label class="checkbox"><input type="checkbox" name="clearPasses"> ${L(`${LANG}.Security.Form.ClearPasses`, { names: esc(d.passes.map((id) => game.actors?.get?.(id)?.name).filter(Boolean).join(", ")) })}</label></p>` : ""}
       ${now ? `<p><label class="checkbox"><input type="checkbox" name="rearm"> ${L(`${LANG}.Security.Form.Rearm`)}</label> <label class="checkbox"><input type="checkbox" name="remove"> ${L(`${LANG}.Security.Form.Remove`)}</label></p>` : ""}
     </div>`;
@@ -1563,6 +1610,8 @@ ${row("Arch", sel("archAt", this.archChoices(d), `${d.arch}|${d.archFloor}`), L(
     }
     // Hung off an architecture someone is already inside: theirs now, if they hold its node.
     await this.syncDives();
+    // Rearmed or moved to another node: the drones on it follow.
+    await Pilot.sync();
     return doc;
   }
 };
