@@ -621,6 +621,39 @@ Quickhacks are the Programs Neon At Home's compendium ships, slotted in the deck
   shouldn't have started), vehicles, a Cybersuite's built-in quickhacks, Pathfinder bonuses, and
   how many times an hour Self-ICE: Defender has soaked.
 
+### Piloting from a Control Node
+
+Drones, androids and any other NPC token can hang off a Control Node, the way a security device
+does (2070 Core Rules ch.10, Hacking Things). Whoever holds that node pilots them.
+
+- **The GM ties them.** Select the tokens and open the Security systems window (it asks whether
+  to tie them or to place a device), or use the network button on a token's HUD. Pick the NET
+  Architecture and floor from the same list devices use, and a Control Node DV (10 when left
+  empty). Several tokens can share a node. The window, the HUD tooltip and a label under each
+  token show the GM what a node runs and who pilots it.
+- **Taking the node.** From a Neon At Home Deep Dive, by taking that floor. In the field, with a
+  deck within 20 m/yds of the token: **Take its Control Node** on the Action HUD (Interface
+  against its DV) takes every token on that node, and so does taking a device on the same node.
+  The first runner to hold it keeps it; a second runner on the node gets it only once the first
+  lets go.
+- **Piloting.** The runner's player gets that one token: they select it, move it, and use its
+  attacks and skills from the Action HUD. The rolls are Cyberpunk RED's own roll cards and damage
+  comes from the card's button, as for any character. The runner's player and the GM each get one
+  line when control starts and when it ends.
+- **NET Actions.** Each roll is one of the runner's NET Actions, and so is the token's first move
+  in a Turn. From a Deep Dive it comes off the dive's Turn and goes in its log, the way Neon At
+  Home's Operate does. With none left, the player's next roll and move wait. In the field the
+  line says what it costs and the table counts it. The token keeps its own place in Initiative.
+- **Its eyes.** While they pilot it, the runner's player sees what the token sees: its own sight
+  range, or 20 m/yds all round if it has none, the same way a camera is looked through. On the
+  Deep Dive screen the token is listed under its node: **Look** and the switch both take the
+  controls (the view moves to it and it's selected).
+- **It ends** when they lose the node (Jack Out, thrown out, the device rearmed), when they let
+  go from the Action HUD, when the GM takes it back from the same window, when the token is
+  destroyed or deleted, when the players move to another scene, or when the setting *Security:
+  tokens piloted from a Control Node* is off. The GM's client hands back exactly what it gave,
+  and checks again on every load.
+
 ### Chases
 
 A chase between vehicles (2070 Core Rules ch.11, Hot Pursuit) is played on the scene, with the

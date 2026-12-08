@@ -1678,6 +1678,10 @@
         "name": "Map gigs are filed in Neon Hub's Journal",
         "hint": "With Neon Hub 1.27.0 or later: every gig on the city map gets an entry under Gigs in the Neon Journal, and the two follow each other. Take, complete or fail it in either place; the Journal's objectives and other rewards stay its own. Completing or failing it in the Journal sends the fixer's letters and the pay, as from the map."
       },
+      "securityPilots": {
+        "name": "Security: tokens piloted from a Control Node",
+        "hint": "The GM ties a token (a drone, an android, any NPC) to a Control Node from the Security window or its Token HUD. Whoever holds that node, in the field or from a Deep Dive, pilots it: their player gets that one token, and gives it back when they lose the node. Off: every piloted token is handed back to the GM."
+      },
       "securityDivePass": {
         "name": "A Control Node taken in a Deep Dive comes with a pass shard",
         "hint": "When a netrunner takes a Control Node that runs security devices, a pass shard to them goes into their gear, so the devices still let them be after they Jack Out. Off: they hold the devices only while jacked in, and cut passes themselves."
@@ -4354,6 +4358,34 @@
         "ArchAny": "{arch}: any Control Node",
         "ArchNode": "{arch}: floor {floor}{label}",
         "ArchGone": "(not found: floor {floor})"
+      },
+      "Pilot": {
+        "Kind": "Piloted unit",
+        "Kicker": "Control Node",
+        "Where": "{arch}, {floor}",
+        "AnyNode": "any Control Node",
+        "PilotedBy": "piloted by {name}",
+        "YouPilot": "You pilot this from its Control Node",
+        "HudTitle": "Tie to a Control Node",
+        "LetGo": "Let go of it",
+        "Start": "{name} has {token} from its Control Node: theirs to pilot until they lose the node.",
+        "End": "{name} no longer pilots {token}: it's the GM's again.",
+        "Lost": "{token} is gone: {name} no longer pilots it.",
+        "Cost": "{name} works {token} from its Control Node: that's one of their NET Actions this Turn (2070 ch.10, Running the Architecture). Count it at the table.",
+        "Spent": "{name} works {token} from its Control Node: one NET Action off the dive's Turn ({left} of {total} left).",
+        "NoneLeft": "{name} works {token}, but their dive has no NET Actions left this Turn: the GM decides whether it stands.",
+        "NoActions": "No NET Actions left this Turn in the Deep Dive: the unit waits for the next one.",
+        "Log": "Worked {token} from the node.",
+        "Choose": "{count} token(s) selected and no Tile.",
+        "ChooseUnits": "Tie the selected tokens to a Control Node",
+        "ChooseDevice": "Put a new device on the map",
+        "FormTitle": "Tie tokens to a Control Node",
+        "FormIntro": "{names}: whoever holds the Control Node picked here pilots them (2070 ch.10, Hacking Things). Pick the dash to untie them.",
+        "FormArchHint": "Taken in the field (Interface against the DV below, from within 20 m/yds with a deck, or by taking a device on the same node) or held in a Neon At Home Deep Dive. Its pilot's player gets this token only, moves it and uses its attacks and skills from the Action HUD, each one of their NET Actions, and sees what it sees, until they lose the node. One pilot at a time: the first to hold the node keeps it.",
+        "FormNodeHint": "What a netrunner's Interface has to beat to take it in the field.",
+        "FormTakeBack": "Take it back from {names}: they don't have it again until they lose the node and retake it",
+        "FormUnits": "This node also runs these tokens: {names}.",
+        "Runs": "This node runs: {list}."
       },
       "Pass": {
         "Name": "Security pass: {site}",

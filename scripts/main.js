@@ -42,6 +42,7 @@ import { FloorView } from "./senses/floor-view.js";
 import { Stairs } from "./senses/stairs.js";
 import { Climb } from "./senses/climb.js";
 import { Security } from "./security/security.js";
+import { Pilot } from "./security/pilot.js";
 import { Hold } from "./combat/hold.js";
 import { Blood } from "./blood/blood.js";
 import { Awareness } from "./awareness/awareness.js";
@@ -467,10 +468,17 @@ const api = {
     feeds: (actor) => Security.feeds(actor),
     /** Look through a camera on any scene: this client goes there, and comes back on leaving the feed. */
     watch: (sceneId, tileId) => Security.watch(sceneId, tileId),
-    /** The devices a Control Node floor ("a5") of a NET Architecture runs: [{ scene, sceneName, tile, name, kind, kindLabel, img, working, held, camera }]. */
+    /**
+     * The devices a Control Node floor ("a5") of a NET Architecture runs: [{ scene, sceneName, tile, name, kind, kindLabel, img, working, held, camera }].
+     * Then the tokens it runs, in the same shape (kind "unit", tile and token the token's id, held: this runner pilots it).
+     */
     devicesOn: (archUuid, floor, actor = null) => Security.devicesOn(archUuid, floor, actor),
     /** Work a device a character has a pass to or runs, from anywhere: "toggle" switches it, "turn" reprograms it (its node's holder only). */
-    operate: (actor, sceneId, tileId, what = "toggle") => Security.operate(actor, sceneId, tileId, what)
+    operate: (actor, sceneId, tileId, what = "toggle") => Security.operate(actor, sceneId, tileId, what),
+    /** GM: tie a token to a Control Node ({ arch, archFloor, node }) or untie it (null); takeBack: its pilot lets go. */
+    tieToken: (token, to, options = {}) => Pilot.setLink(token, to, options),
+    /** Who pilots a token from its Control Node: { actor, users, route } or null. */
+    pilotOf: (token) => Pilot.of(token)
   },
   /** Climbing: ladders with a height and walls marked climbable. */
   climb: {
