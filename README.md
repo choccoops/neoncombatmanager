@@ -642,8 +642,10 @@ does (2070 Core Rules ch.10, Hacking Things). Whoever holds that node pilots the
   line when control starts and when it ends.
 - **NET Actions.** Each roll is one of the runner's NET Actions, and so is the token's first move
   in a Turn. From a Deep Dive it comes off the dive's Turn and goes in its log, the way Neon At
-  Home's Operate does. With none left, the player's next roll and move wait. In the field the
-  line says what it costs and the table counts it. The token keeps its own place in Initiative.
+  Home's Operate does. With none left, the player's next roll and move wait. In the field, in
+  an encounter, it comes off the runner's NET Actions for the Round (2 / 3 / 4 / 5 by Interface),
+  and with none left the unit waits for the next Round; NET Actions spent on anything else are
+  the table's to count, and outside an encounter nothing is counted. The token keeps its own place in Initiative.
 - **Its eyes.** While they pilot it, the runner's player sees what the token sees: its own sight
   range, or 20 m/yds all round if it has none, the same way a camera is looked through. On the
   Deep Dive screen the token is listed under its node: **Look** and the switch both take the

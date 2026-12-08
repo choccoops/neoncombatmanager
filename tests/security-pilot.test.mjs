@@ -207,12 +207,37 @@ test("in the field: Interface against the node's DV from a deck in reach, or a d
     assert.equal(await Pilot.moved(drone, testUsers.player.id), null, "no encounter: moves aren't counted");
     const combat = makeCombat([runner]);
     game.combat = combat;
-    assert.equal((await Pilot.moved(drone, testUsers.player.id)).what, "Cost");
+    // In an encounter the field counts too: the runner's NET Actions a Round (no Netrunner role here: 2).
+    const MOD = "cpr-neon-combat-manager";
+    const NET = "securityPilotNet";
+    let r = await Pilot.moved(drone, testUsers.player.id);
+    assert.deepEqual([r.what, r.spent, runner.flags[MOD][NET].used], ["FieldSpent", true, 1]);
+    assert.match(posted.at(-1).title, /1 of 2 left/);
     assert.equal(await Pilot.moved(drone, testUsers.player.id), null, "once a Turn");
     assert.equal(await Pilot.moved(drone, testUsers.gm.id), null, "the GM moving it isn't its pilot");
+    assert.equal((await Pilot._spend({ scene: "lab", token: "Wasp" }, testUsers.player.id)).what, "FieldSpent", "a roll");
+    assert.equal(runner.flags[MOD][NET].used, 2);
+    // None left this Round: the player's client refuses the roll and a new Turn's move; the GM's counts nothing more.
+    asGM(false);
+    assert.equal(Pilot.mayRoll(drone), false);
+    assert.equal(Pilot.mayMove(drone, { x: 100 }), true, "a move in a Turn already paid for");
     combat.turn = 1;
-    assert.equal((await Pilot.moved(drone, testUsers.player.id)).what, "Cost", "the next Turn");
+    assert.equal(Pilot.mayMove(drone, { x: 100 }), false, "the next Turn's move, nothing to pay for it");
+    asGM(true);
+    r = await Pilot._spend({ scene: "lab", token: "Wasp" }, testUsers.player.id);
+    assert.deepEqual([r.what, r.spent, runner.flags[MOD][NET].used], ["FieldNone", false, 2]);
+    // A new Round: the count starts again.
+    combat.round += 1;
+    asGM(false);
+    assert.equal(Pilot.mayRoll(drone), true);
+    asGM(true);
+    r = await Pilot.moved(drone, testUsers.player.id);
+    assert.deepEqual([r.what, runner.flags[MOD][NET].used], ["FieldSpent", 1]);
+    assert.match(posted.at(-1).title, /1 of 2 left/);
     game.combat = null;
+    asGM(false);
+    assert.equal(Pilot.mayRoll(drone), true, "outside an encounter nothing is counted");
+    asGM(true);
 
     // The GM takes it back: let go, and not handed back while they still hold the node.
     posted.length = 0;
@@ -361,7 +386,7 @@ test("piloted units: every string they use is in the language file", () => {
   const keys = [...src.matchAll(/\$\{LANG\}\.(Security\.[A-Za-z.]+)/g)].map((m) => m[1]).filter((k) => !k.endsWith("."));
   assert.ok(keys.length > 20);
   for (const k of keys) assert.equal(typeof getProperty(lang.NEONCOMBAT, k), "string", k);
-  for (const w of ["Start", "End", "Lost", "Cost", "Spent", "NoneLeft"]) assert.ok(getProperty(lang.NEONCOMBAT, `Security.Pilot.${w}`).includes("{name}") || w === "Lost", w);
+  for (const w of ["Start", "End", "Lost", "Cost", "Spent", "NoneLeft", "FieldSpent", "FieldNone"]) assert.ok(getProperty(lang.NEONCOMBAT, `Security.Pilot.${w}`).includes("{name}") || w === "Lost", w);
   assert.equal(typeof lang.NEONCOMBAT.Settings.securityPilots.name, "string");
   assert.equal(Settings.get("securityPilots"), true, "on by default");
 });
