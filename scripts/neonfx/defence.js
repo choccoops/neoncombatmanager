@@ -5,7 +5,7 @@ import { Cards } from "../combat/cards.js";
 import { Conditions } from "../conditions/engine.js";
 import { Registry } from "../conditions/registry.js";
 import { Cover } from "../cover/cover.js";
-import { isVehicle, VAS } from "../cover/data.js";
+import { Vehicles } from "../vehicle-source.js";
 import { L, esc } from "../util.js";
 import { Uses, roundMark } from "./uses.js";
 import { critPlan, proxiPlan, shieldRelief, isExplosive, wornUpgrades, wearing, hasChrome, COUNTERSHELL_REFUND } from "./gear-data.js";
@@ -385,10 +385,9 @@ export const Defence = {
     const doc = tok?.document ?? tok;
     const { ride } = Cover.riding(doc, scene) ?? {};
     const vehicle = ride ? scene?.tokens?.get?.(ride)?.actor ?? null : null;
-    if (!vehicle || !(isVehicle(vehicle) || Array.isArray(vehicle.flags?.[VAS]?.positions))) return null;
-    const names = [...(vehicle.items ?? [])].filter((i) => i.type === "itemUpgrade" && (i.flags?.[VAS]?.mounted ?? true)).map((i) => i.name);
-    const seats = vehicle.flags?.[VAS]?.positions ?? [];
-    const sealed = !seats.some((p) => Number(p?.glassHpMax) > 0 && Number(p.glassHp ?? p.glassHpMax) <= 0);
+    if (!Vehicles.isVehicle(vehicle)) return null;
+    const names = Vehicles.upgrades(vehicle).map((i) => i.name);
+    const sealed = !Vehicles.seats(vehicle).some((p) => p.glass.max > 0 && p.glass.hp <= 0);
     return { vehicle, names, sealed };
   },
 

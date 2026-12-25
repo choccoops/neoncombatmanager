@@ -1,0 +1,19 @@
+{
+  "_id": "C7Z3hgCcNqCBIOO1",
+  "_key": "!macros!C7Z3hgCcNqCBIOO1",
+  "name": "Neon Combat: Create Cover",
+  "type": "script",
+  "scope": "global",
+  "img": "modules/cpr-neon-combat-manager/assets/macros/cover.svg",
+  "command": "// Neon Combat Manager: make a piece of cover and put it on the map.\n// Works from the hotbar, the Action HUD's Macros group, a Neon Hub page button or an active tile.\nconst ncm = game.modules.get(\"cpr-neon-combat-manager\")?.api;\nif (!ncm) return ui.notifications.warn(\"Neon Combat Manager isn't active in this world.\");\nif (!game.user.isGM) return ui.notifications.warn(\"Creating cover is for the GM.\");\nconst who = (typeof actor !== \"undefined\" && actor) || (typeof character !== \"undefined\" && character) || null;\nreturn ncm.cover.create();\n",
+  "folder": null,
+  "sort": 1200,
+  "ownership": {
+    "default": 0
+  },
+  "flags": {
+    "cpr-neon-combat-manager": {
+      "macro": "cover"
+    }
+  }
+}

@@ -2,6 +2,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { makeActor, makeCombat, registerSettings, asGM, missingKeys, notes, chat, registry } from "./helpers/foundry.mjs";
+import { damageRoll, attackRoll, CPRAutofireRoll, CPRSuppressiveFireRoll, showing } from "./helpers/cpr-rolls.mjs";
 
 const M = "cpr-neon-combat-manager";
 const SYS = "cyberpunk-red-core";
@@ -26,43 +27,7 @@ Hooks.on("createActiveEffect", (e, o, u) => Conditions.onCreate(e, o, u));
 Hooks.on("deleteActiveEffect", (e, o, u) => Conditions.onDelete(e, o, u));
 Registry.refresh();
 
-class CPRAttackRoll {
-  constructor(mods = []) {
-    this.mods = [...mods];
-    this.rollCardExtraArgs = {};
-    this.resultTotal = 14;
-  }
-  addMod(list) {
-    this.mods.push(...list);
-  }
-}
-class CPRAutofireRoll extends CPRAttackRoll {}
-class CPRSuppressiveFireRoll extends CPRAttackRoll {}
 /** Cyberpunk RED's damage roll, as far as its sum goes: the dice, times an Autofire's multiplier, plus what's added. */
-class CPRDamageRoll {
-  constructor(formula, extra = {}) {
-    this.formula = formula;
-    this.mods = [];
-    this.rollCardExtraArgs = { ablationValue: 1 };
-    this.bonusDamage = 5;
-    this.initialRoll = 0;
-    Object.assign(this, extra);
-  }
-  addMod(list) {
-    this.mods.push(...list);
-  }
-  totalMods() {
-    return this.mods.reduce((n, m) => n + Number(m.value), 0);
-  }
-  _computeBase() {
-    return this.initialRoll * (this.isAutofire ? this.autofireMultiplier : 1) + this.totalMods();
-  }
-  rolled(n) {
-    this.initialRoll = n;
-    this.resultTotal = this._computeBase();
-    return this.resultTotal;
-  }
-}
 
 const weapon = (id, name, system = {}, fitted = []) => ({ _id: id, name, type: "weapon", system: { isRanged: true, equipped: "equipped", handsReq: 1, quality: "standard", weaponSkill: "Handgun", damage: "3d6", magazine: { value: 8, max: 8 }, fireModes: { autoFire: 0 }, installedItems: { list: fitted }, ...system } });
 const upgrade = (id, name) => ({ _id: id, name, type: "itemUpgrade", system: { type: "weapon", modifiers: {}, installedItems: { list: [] } }, flags: {} });
@@ -88,6 +53,9 @@ beforeEach(async () => {
   notes.length = 0;
   for (const [k, v] of Object.entries({ arsenalRebuilds: true, arsenalRebuildConditions: true })) await Settings.set(k, v);
 });
+
+/** The sum a damage roll's card gives, with these faces. */
+const sum = async (roll, ...faces) => (await showing(roll, faces)).resultTotal;
 
 test("a Linked Attack on paper: the lowest Skill, 1 for each d6 of the others, what each spends, and why it can't be", () => {
   assert.equal(d6Of("5d6"), 5);
@@ -120,7 +88,7 @@ test("the link is a switch on the pair: one roll from the biggest gun, with the 
   assert.deepEqual(Attachments.buttons(rifle, twins).map((b) => [b.key, b.on]), [["sw:w2:linked", false]]);
   assert.ok(catalog(twins).weapons.some((w) => (w.buttons ?? []).some((b) => b.key === "sw:w2:linked")), "on the Action HUD");
   // Off: each gun is its own.
-  const plain = new CPRAttackRoll([]);
+  const plain = attackRoll([]);
   Arsenal.preDialog(rifle, plain);
   await Arsenal.preRoll(rifle, plain);
   assert.equal(Arsenal.pending.tag.twin, undefined);
@@ -128,7 +96,7 @@ test("the link is a switch on the pair: one roll from the biggest gun, with the 
   // On for one is on for both.
   assert.equal(await Arsenal.toggle(twins, rifle, "switch", { id: "linked" }), true);
   assert.equal(Attachments.buttons(pistol, twins)[0].on, true);
-  const atk = new CPRAttackRoll([]);
+  const atk = attackRoll([]);
   const done = Arsenal.preDialog(rifle, atk);
   assert.equal(done.twin.bonus, 3);
   assert.deepEqual(atk.mods.map((m) => [m.id, m.value, m.source]), [[`${M}-twin`, -2, "Linked Attack: lowest Skill (Handgun 4)"]]);
@@ -138,19 +106,19 @@ test("the link is a switch on the pair: one roll from the biggest gun, with the 
   assert.deepEqual(tag.twin, { names: ["Lexington"], bonus: 3, spent: [{ name: "Lexington", rounds: 1 }], skill: "Handgun", level: 4 });
   assert.equal(pistol.system.magazine.value, 7, "the pistol fired too");
   // The damage: the rifle's 5d6 with 3 on top, as a named modifier.
-  const dmg = new CPRDamageRoll("5d6");
+  const dmg = damageRoll("5d6");
   await Arsenal.preRoll(rifle, dmg);
-  assert.equal(dmg.formula, "5d6");
+  assert.equal(dmg.formula, "5d6dmg");
   assert.deepEqual(dmg.mods.map((m) => [m.value, m.source]), [[3, "Linked Attack"]]);
-  assert.equal(dmg.rolled(17), 20);
+  assert.equal(await sum(dmg, 5, 5, 5, 1, 1), 20);
   assert.deepEqual(Arsenal.pending.tag.twin, { bonus: 3, names: ["Lexington"] });
   // Switched off again (from the other gun): the next attack is the rifle's alone, and so is its damage.
   assert.equal(await Arsenal.toggle(twins, pistol, "switch", { id: "linked" }), false);
-  const alone = new CPRAttackRoll([]);
+  const alone = attackRoll([]);
   Arsenal.preDialog(rifle, alone);
   await Arsenal.preRoll(rifle, alone);
   assert.equal(pistol.system.magazine.value, 7);
-  const d2 = new CPRDamageRoll("5d6");
+  const d2 = damageRoll("5d6");
   await Arsenal.preRoll(rifle, d2);
   assert.deepEqual(d2.mods, []);
   assert.deepEqual([...missingKeys].filter((k) => /Twin|twin|linked/.test(k)), []);
@@ -161,7 +129,7 @@ test("a Linked Attack that can't be is refused with a notice: an empty gun, the 
   const pistol = twins.items.get("w1");
   const rifle = twins.items.get("w2");
   await Arsenal.toggle(twins, rifle, "switch", { id: "linked" });
-  const dry = new CPRAttackRoll([]);
+  const dry = attackRoll([]);
   const done = Arsenal.preDialog(rifle, dry);
   assert.match(done.refused, /Lexington has 0 of the 1 rounds/);
   assert.deepEqual([notes.at(-1)[0], /Lexington has 0 of the 1 rounds/.test(notes.at(-1)[1])], ["warn", true]);
@@ -174,16 +142,16 @@ test("a Linked Attack that can't be is refused with a notice: an empty gun, the 
   assert.equal(pistol.system.magazine.value, 0);
   // Loaded, but fired from the pistol: the rifle's damage is the one rolled.
   pistol.system.magazine.value = 8;
-  const small = new CPRAttackRoll([]);
+  const small = attackRoll([]);
   assert.match(Arsenal.preDialog(pistol, small).refused, /Make it with Ajax/);
   assert.equal(await small.handleRollDialog(), false);
   // Autofire: the pistol has none. Suppressive Fire: not one attack at one target.
   twins.flags[SYS] = { "firetype-w2": "autofire" };
-  assert.match(Arsenal.preDialog(rifle, new CPRAutofireRoll([])).refused, /Lexington has no Autofire/);
-  assert.match(Arsenal.preDialog(rifle, new CPRSuppressiveFireRoll([])).refused, /not Suppressive Fire/);
+  assert.match(Arsenal.preDialog(rifle, attackRoll([], { Type: CPRAutofireRoll })).refused, /Lexington has no Autofire/);
+  assert.match(Arsenal.preDialog(rifle, attackRoll([], { Type: CPRSuppressiveFireRoll })).refused, /not Suppressive Fire/);
   // One of the pair put away: no link, no switch, nothing refused.
   pistol.system.equipped = "carried";
-  const solo = new CPRAttackRoll([]);
+  const solo = attackRoll([]);
   assert.equal(Arsenal.preDialog(rifle, solo), null);
   assert.equal(solo.handleRollDialog, undefined);
 });
@@ -200,15 +168,15 @@ test("linked Autofire: each gun spends its burst, and the others' 2d6 count 2 ea
   smg.bulletConsumption = (roll) => (roll instanceof CPRAutofireRoll ? 10 : 1);
   twins.flags[SYS] = { "firetype-w2": "autofire" };
   await Arsenal.toggle(twins, rifle, "switch", { id: "linked" });
-  const atk = new CPRAutofireRoll([]);
+  const atk = attackRoll([], { Type: CPRAutofireRoll });
   assert.equal(Arsenal.preDialog(rifle, atk).twin.bonus, 2);
   assert.deepEqual(atk.mods, [], "everyone fires with the Autofire Skill");
   await Arsenal.preRoll(rifle, atk);
   assert.equal(smg.system.magazine.value, 20);
   assert.deepEqual(Arsenal.pending.tag.twin.spent, [{ name: "Slaught", rounds: 10 }]);
-  const dmg = new CPRDamageRoll("2d6", { isAutofire: true, autofireMultiplier: 3, autofireMultiplierMax: 4 });
+  const dmg = damageRoll("2d6", { isAutofire: true, autofireMultiplier: 3, autofireMultiplierMax: 4 });
   await Arsenal.preRoll(rifle, dmg);
-  assert.equal(dmg.formula, "2d6 + 2", "in the dice, so the multiplier takes it too");
+  assert.equal(dmg.formula, "2d6dmg + 2", "in the dice, so the multiplier takes it too");
   assert.deepEqual(dmg.mods, []);
 });
 
@@ -232,7 +200,7 @@ test("a Blazing Fury reads its margin off the Evasion roll that answered it; a d
   const fist = brawler.items.get("f1");
   const swing = async (messageId) => {
     await Arsenal.toggle(brawler, fist, "switch", { id: "fury" });
-    const atk = new CPRAttackRoll([]);
+    const atk = attackRoll([]);
     Arsenal.preDialog(fist, atk);
     assert.deepEqual(atk.mods.map((m) => m.value), [-4]);
     await Arsenal.preRoll(fist, atk);
@@ -254,10 +222,10 @@ test("a Blazing Fury reads its margin off the Evasion roll that answered it; a d
     asked++;
     return 2;
   };
-  const dmg = new CPRDamageRoll("2d6");
+  const dmg = damageRoll("2d6");
   await Arsenal.preRoll(fist, dmg);
   assert.equal(asked, 0, "the margin is known: nobody is asked");
-  assert.equal(dmg.rolled(7), 12);
+  assert.equal(await sum(dmg, 3, 4), 12);
   assert.deepEqual({ margin: Arsenal.pending.tag.fury.margin, mult: Arsenal.pending.tag.fury.mult, cap: Arsenal.pending.tag.fury.cap }, { margin: 5, mult: 3, cap: 3 });
   // The card's sum, from the dice as they fell.
   const sent = {};
@@ -268,10 +236,10 @@ test("a Blazing Fury reads its margin off the Evasion roll that answered it; a d
 
   // No Evasion roll to read (nobody targeted): the roller is asked, once.
   await swing("m2");
-  const d2 = new CPRDamageRoll("2d6");
+  const d2 = damageRoll("2d6");
   await Arsenal.preRoll(fist, d2);
   assert.equal(asked, 1);
-  assert.equal(d2.rolled(9), 10, "5 × 2");
+  assert.equal(await sum(d2, 4, 5), 10, "5 × 2");
   assert.equal(Arsenal.pending.tag.fury.asked, true);
 
   // Dodged: the condition lands on the attacker through the conditions engine, and stays through their next Turn.
@@ -279,21 +247,21 @@ test("a Blazing Fury reads its margin off the Evasion roll that answered it; a d
   assert.equal(await Defense.resolve(null, { target: "Scene.sc1.Token.r", attack: 17, evasion: 19, message: "m3", fury: "1", source: "b", scene: "sc1" }), "dodged");
   assert.equal(Conditions.has(FURY_MISS, brawler), true);
   assert.equal(Conditions.effects(brawler, FURY_MISS)[0].flags[M].skipTurn, true, "their Turn under way isn't the next");
-  const d3 = new CPRDamageRoll("2d6");
+  const d3 = damageRoll("2d6");
   await Arsenal.preRoll(fist, d3);
   assert.equal(asked, 1);
-  assert.equal(d3.rolled(7), 7, "nothing to multiply: it was dodged");
+  assert.equal(await sum(d3, 3, 4), 7, "nothing to multiply: it was dodged");
   assert.equal(Arsenal.pending.tag.fury.dodged, true);
   const def = Registry.get(FURY_MISS);
   assert.ok(def.endsTurn && def.remindOnce && def.hud === false);
   // An ordinary punch afterwards forgets the Fury.
-  const jab = new CPRAttackRoll([]);
+  const jab = attackRoll([]);
   Arsenal.preDialog(fist, jab);
   await Arsenal.preRoll(fist, jab);
   assert.equal(Rebuilds.state(brawler, fist).fury, null);
-  const d4 = new CPRDamageRoll("2d6");
+  const d4 = damageRoll("2d6");
   await Arsenal.preRoll(fist, d4);
-  assert.equal(d4.rolled(7), 7);
+  assert.equal(await sum(d4, 3, 4), 7);
   foundry.applications.api.DialogV2.wait = realWait;
   game.combat = null;
   assert.deepEqual([...missingKeys].filter((k) => /fury|Fury/.test(k)), []);

@@ -65,9 +65,7 @@ export const Pilot = {
       if (this.of(doc)) Security.queue(() => this.moved(doc, userId));
     });
     // A dive with no NET Actions left this Turn can't start the unit's move (as Neon At Home refuses the Action).
-    Hooks.on("preUpdateToken", (doc, changed) => {
-      return this.mayMove(doc, changed);
-    });
+    Compat.onPreMove((doc, changes) => this.mayMove(doc, changes));
     // The pilot's own client: its eyes, following it.
     const look = debounce(() => this.see(), 60);
     Hooks.on("updateToken", (doc, changed) => {

@@ -1,4 +1,4 @@
-import { MODULE_ID, LANG, SYSTEM_ID, DF_LIGHTS_ID } from "../constants.js";
+import { MODULE_ID, LANG, SYSTEM_ID } from "../constants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { Socket } from "../socket.js";
@@ -8,18 +8,17 @@ import { flightFor, contactFor, squaresBetween, BLOOM_LEAD } from "./timing.js";
 import { Sync } from "./sync.js";
 import { Core } from "../neonfx/core.js";
 import { Rebuilds, traitsOf } from "./rebuilds.js";
-import { DIWAKO_ID } from "./dv.js";
+import { Flash, ROUNDS } from "./flash.js";
+import { isSilenced } from "../lights/profiles.js";
+import { diceRolling, diceSettled } from "./dice-wait.js";
 import { Shots } from "./shots.js";
 import { Blast } from "./blast.js";
 import { L } from "../util.js";
 
 export const AA_ID = "autoanimations";
 const MENUS = ["melee", "range", "ontoken", "templatefx", "aura", "preset", "aefx"];
-/** Diwako's muzzle flash colour, and ours for a Tech gun's magnetic flash. */
-const DIWAKO_FLASH = "#943400";
-const TECH_FLASH = "#2a9dff";
 
-/** The ammo loaded in a weapon, as CPR 0.92 keeps it (installed items), else older fields. */
+/** The ammo loaded in a weapon, as Cyberpunk RED keeps it (installed items), else older fields. */
 export function loadedAmmo(weapon, actor = weapon?.actor) {
   try {
     const [ammo] = weapon?.getInstalledItems?.("ammo") ?? [];
@@ -40,13 +39,10 @@ export function loadedAmmo(weapon, actor = weapon?.actor) {
 /**
  * Automated Animations, for Cyberpunk RED in the 2070s. The profile (scripts/arsenal/profile.js)
  * is installed into AA's Global Automatic Recognition menu; at each attack, Neon Arsenal picks its
- * entry from what the weapon is rather than its name, the way the CPR fork of AA reads the ammo
- * (installed items, CPR 0.92), and hands AA the fire mode and whether it hit.
+ * entry from what the weapon is rather than its name, the way AA's own Cyberpunk RED support reads
+ * the ammo (installed items), and hands AA the fire mode and whether it hit.
  */
 export const AA = {
-  /** When this client last sent a Tech shot, so the GM's flash for it can be tinted. */
-  tech: 0,
-
   get active() {
     return !!game.modules.get(AA_ID)?.active;
   },
@@ -61,13 +57,10 @@ export const AA = {
     });
     // AA's first frame for an attack: what's timed against the shot starts counting here.
     Hooks.on("aa.animationStart", (source) => Sync.started(source?.id ?? source?.document?.id ?? null));
-    Socket.on("event:arsenalFlash", (data) => this.flashAsGM(data));
+    // Our entry goes in here, on the copy AA is about to play from: what it found may be its menu's
+    // own data, or the item's.
+    Hooks.on("aa.preDataSanitize", (handler, data) => this.useEntry(handler, data));
     Socket.on("event:arsenalReload", (data, from) => this.reloadAsked(from));
-    // Diwako's muzzle flash is an Active Light the GM creates; a Tech gun's flashes blue.
-    Hooks.on("preCreateAmbientLight", (doc, data) => {
-      if (!this.tech || Date.now() - this.tech > 2500) return;
-      if (data.config?.color === DIWAKO_FLASH && data.flags?.[DF_LIGHTS_ID]?.anims) doc.updateSource({ "config.color": TECH_FLASH });
-    });
   },
 
   /* ---------------------------------------- */
@@ -237,17 +230,42 @@ export const AA = {
   /*  Each attack                             */
   /* ---------------------------------------- */
 
+  /** AA is about to play an attack: from our entry, where there is one for it. */
+  useEntry(handler, data) {
+    const ours = handler?.systemData?.ncmEntry;
+    if (!ours || !data) return false;
+    for (const k of Object.keys(data)) delete data[k];
+    Object.assign(data, foundry.utils.deepClone(ours));
+    handler.animationData = ours;
+    handler.menu = ours.menu;
+    return true;
+  },
+
+  /** Play an attack AA was stopped for, once its 3D dice have landed. */
+  async replay(data) {
+    const { token, item, targets, workflow } = data;
+    const kept = { targets: [...(targets ?? [])], workflow, ammoItem: data.ammoItem, overrideRepeat: data.overrideRepeat, forceMiss: data.forceMiss, ncmReplay: true };
+    await diceSettled(workflow);
+    return globalThis.AutomatedAnimations?.playAnimation?.(token, item, kept);
+  },
+
   /**
-   * AA has found (or not found) an animation for an attack: swap in ours for what the weapon is,
-   * give AA the ammo the way the CPR fork does (Diwako's muzzle flash reads it), the fire mode,
-   * and the hit or miss by the 2070 range tables. A blast placed by Neon Arsenal draws itself.
+   * AA has found (or not found) an animation for an attack: swap in ours for what the weapon is
+   * (see useEntry), give AA the ammo that's loaded, the fire mode, and the hit or miss by the 2070
+   * range tables. A blast placed by Neon Arsenal draws itself.
    */
   onWorkflowStart(data, animation) {
-    if (data?.[`${MODULE_ID}Relay`]) return;
     const item = data?.item;
     const actor = data?.token?.actor ?? item?.actor;
     // A weapon, weapon chrome, or an attachment set up as a second weapon (an underbarrel).
     if (!item || !actor || !(["weapon", "cyberware"].includes(item.type) || (item.type === "itemUpgrade" && item.system?.modifiers?.secondaryWeapon?.configured))) return;
+    const tag = data.workflow?.flags?.[MODULE_ID]?.arsenal ?? null;
+    // The dice are still rolling: AA starts over when they've landed.
+    if (Settings.get("arsenalAnimations") && !data.ncmReplay && tag && diceRolling(data.workflow)) {
+      data.stopWorkflow = true;
+      this.replay({ ...data }).catch((err) => console.error(`${MODULE_ID} | Automated Animations`, err));
+      return;
+    }
     // AA has taken this attack up: its sounds wait for the first frame (see sync.js).
     const tokenId = data.token?.id ?? data.token?.document?.id ?? null;
     Sync.seen(tokenId);
@@ -257,7 +275,7 @@ export const AA = {
     const info = classify(item, ammo, upgrades);
     const traits = traitsOf(info.flavor, upgrades);
 
-    // Arrows, paintballs, grenades and rockets throw no muzzle flash (and match no bullet look).
+    // Arrows, paintballs, grenades and rockets match no bullet look.
     if (ammo && !NO_FLASH.includes(info.ammoVariety)) data.ammoItem ??= ammo;
     else if (data.ammoItem && NO_FLASH.includes(data.ammoItem.system?.variety)) data.ammoItem = null;
 
@@ -268,55 +286,63 @@ export const AA = {
     }
 
     // A ricochet or a Smart gun's rounds are drawn by Neon Arsenal itself (shots.js).
-    if (["ricochet", "smart"].includes(Shots.lookFor(data.workflow?.flags?.[MODULE_ID]?.arsenal))) {
+    if (["ricochet", "smart"].includes(Shots.lookFor(tag))) {
+      // (its flash goes with it: arsenal.js, onCard)
       data.stopWorkflow = true;
       Sync.dropped(tokenId);
       return;
     }
 
-    const tag = traits.tags[0] ?? null;
+    const trait = traits.tags[0] ?? null;
     const keys = profileKeys({ kind: info.kind, flavor: info.flavor, ammoType: info.ammoType });
-    if (tag) keys.unshift(`${keys.at(-1)} · ${tag}`);
+    if (trait) keys.unshift(`${keys.at(-1)} · ${trait}`);
     const entry = this.entryFor(keys);
     if (entry) {
-      const ours = foundry.utils.deepClone(entry);
-      if (animation && typeof animation === "object") {
-        for (const k of Object.keys(animation)) delete animation[k];
-        Object.assign(animation, ours);
-      } else {
-        data.overrideNames = [ours.label];
+      data.ncmEntry = foundry.utils.deepClone(entry);
+      // Nothing found: AA has to find something to go on with.
+      if (!animation) {
+        data.overrideNames = [entry.label];
         data.recheckAnimation = true;
       }
     }
 
-    const mode = actor.flags?.[SYSTEM_ID]?.[`firetype-${item.id}`] ?? "single";
-    if (mode === "autofire") data.overrideRepeat = 5;
+    // The card's own fire mode: a hotbar macro has put the sheet's back by now.
+    const mode = tag?.mode ?? actor.flags?.[SYSTEM_ID]?.[`firetype-${item.id}`] ?? "single";
+    if (mode === "autofire") data.overrideRepeat = ROUNDS.autofire;
     if (mode === "suppressive") {
-      data.overrideRepeat = 8;
+      data.overrideRepeat = ROUNDS.suppressive;
       data.forceMiss = true;
     }
     // A hit or a miss, by the 2070 tables (when AA is set to show misses).
-    const r = data.workflow?.flags?.[MODULE_ID]?.arsenal;
     let canMiss = false;
     try {
       canMiss = !!game.settings.get(AA_ID, "canMissTarget");
     } catch {
       canMiss = false;
     }
-    if (canMiss && info.ranged && mode !== "suppressive" && r?.dv !== undefined && r.dv !== null) data.forceMiss = !(Number(r.total) > Number(r.dv));
+    if (canMiss && info.ranged && mode !== "suppressive" && tag?.dv !== undefined && tag.dv !== null) data.forceMiss = !(Number(tag.total) > Number(tag.dv));
 
     if (entry) this.planHits(data, rowFor(keys), tokenId);
 
-    // Diwako's muzzle flash only lights for the GM's own attacks; a player's goes to the GM.
-    if (info.flavor === "tech") this.tech = Date.now();
-    if (!game.user.isGM && info.ranged && data.ammoItem && this.flashes) {
-      Socket.broadcast("arsenalFlash", {
-        item: item.uuid, token: data.token?.document?.uuid ?? data.token?.uuid, ammo: data.ammoItem.uuid,
-        targets: [...(data.targets ?? [])].map((t) => t.document?.uuid ?? t.uuid).filter(Boolean),
-        repeat: data.overrideRepeat ?? null, tech: info.flavor === "tech",
-        options: { delay: animation?.primary?.options?.delay ?? 0, repeat: animation?.primary?.options?.repeat ?? 1, repeatDelay: animation?.primary?.options?.repeatDelay ?? 250 }
-      });
-    }
+    // The muzzle flash goes with AA's first frame.
+    const options = (entry ?? animation)?.primary?.options ?? {};
+    Sync.when(tokenId, (started) => {
+      if (started) this.flash(data, { ...info, mode, silenced: tag?.silenced ?? isSilenced(item.name, upgrades.map((u) => u.name)) }, options);
+    }, { limit: 5000 });
+  },
+
+  /**
+   * Light a shot's muzzle, as many times as it's drawn. Its card asks for the same flash (arsenal.js,
+   * for a shot AA doesn't take): one key, one flash.
+   */
+  flash(data, info, options = {}) {
+    return Flash.fire(data.token, [...(data.targets ?? [])][0] ?? null, {
+      kind: info.kind, ranged: info.ranged, flavor: info.flavor, ammoType: info.ammoType, ammoVariety: info.ammoVariety, mode: info.mode, silenced: info.silenced,
+      delay: Number(options.delay) || 0,
+      rounds: data.overrideRepeat || options.repeat || 1,
+      gap: options.repeatDelay || 250,
+      key: data.workflow?.id ?? null
+    });
   },
 
   /** The JB2A files for a hit look (an AA look: impact, explosion, fireball), as Sequencer paths. */
@@ -388,34 +414,6 @@ export const AA = {
     const to = canvas?.tokens?.get(a?.targets?.[0])?.center;
     if (!row || row.menu === "melee" || !from || !to) return null;
     return flightFor(lookOf(row, this.patreon), squaresBetween(from, to, canvas.grid.size));
-  },
-
-  /** Diwako's muzzle flash is on (with DF Active Lights) in this world. */
-  get flashes() {
-    if (!game.modules.get(DIWAKO_ID)?.active || !game.modules.get(DF_LIGHTS_ID)?.active || !Settings.get("arsenalPlayerFlashes")) return false;
-    try {
-      return game.settings.get(DIWAKO_ID, "dfAmbientLights-enable") !== false;
-    } catch {
-      return false;
-    }
-  },
-
-  /**
-   * A player's shot, on the GM's client: Diwako's own handler makes the flash, given the same data
-   * AA would have handed it (the GM's canvas must show the scene, as for the GM's own shots).
-   */
-  async flashAsGM(d) {
-    if (!Compat.isActiveGM || !this.flashes) return;
-    const token = await fromUuid(d.token);
-    if (!token || token.parent?.id !== canvas?.scene?.id) return;
-    const item = await fromUuid(d.item);
-    const ammoItem = await fromUuid(d.ammo);
-    const targets = (await Promise.all((d.targets ?? []).map((u) => fromUuid(u)))).map((t) => t?.object).filter(Boolean);
-    if (!item || !ammoItem) return;
-    if (d.tech) this.tech = Date.now();
-    const data = { [`${MODULE_ID}Relay`]: true, item, token, ammoItem, targets, overrideRepeat: d.repeat ?? undefined };
-    const animation = { primary: { options: { ...d.options }, sound: { delay: 0 } }, secondary: { options: { delay: 0 }, sound: { delay: 0 } } };
-    Hooks.callAll("AutomatedAnimations-WorkflowStart", data, animation);
   },
 
   /** For the console and docs: which entry an equipped weapon would get. */

@@ -194,6 +194,9 @@ Walls keep it in `flags.cpr-neon-combat-manager.cover`: `{ material, thickness, 
 Cover pieces are actors with `flags.cpr-neon-combat-manager.cover = { material, thickness }`; their HP is the piece's.
 The hook `cpr-neon-combat-manager.coverChanged` (scene) fires when cover is damaged, repaired or tagged.
 
+`create(piece?)` (GM) opens the Create Cover window, or makes a piece outright: `{ name, material, thickness, hp, width,
+height, sight, hidden, at: { x, y } }` (sizes in squares; HP left out is the book's; without `at` the GM clicks the spot).
+
 ## Weather and visibility: `ncm.environment`
 
 | | |
@@ -424,16 +427,24 @@ The Chase Grid (2070 Core Rules ch.11). Token ids are the vehicles' tokens.
 | `position(tokenId, "up" \| "keep" \| "slow")` | the driver's Positioning: `{ intent, total }` |
 | `maneuver(tokenId, key, targetTokenId?)` | `close`, `nos`, `pit`, `ahead`, `ram`, `obstacle`: `{ ok, total, dv, cost }`; `cost` is what failing took: `"back"` (a square), `"control"` or `null` |
 | `leaps(actor, chase?)` | the vehicles someone aboard can leap to: `[{ from, to, distance, reach }]` |
-| `leap(actor, fromTokenId, toTokenId)` | a Move Action: out of one vehicle's seats and into the other's |
+| `leap(actor, fromTokenId, toTokenId)` | a Move Action: out of one vehicle's seats and into the other's: its first free seat that doesn't drive, or any that's free. `null` when it's full |
 | `refill(tokenId, combat?)` | GM: its NOS tanks are full again |
-| `help(actor, tokenId, "position" \| "maneuver")` | a passenger's Complementary Check |
-| `info(tokenId, combat?)` | the vehicle as it stands: `driver` (the Netrunner under a System Override), `seat`, `override`, `skill`, `move`, `damaged`, `conds`, `limits`, `positioning`, `tanks`, `tanksLeft` |
+| `help(actor, tokenId, "position" \| "maneuver")` | a passenger's Complementary Check; `null` with no one at the wheel |
+| `info(tokenId, combat?)` | the vehicle as it stands: `driver` (the Netrunner under a System Override; `null` when nobody's at the wheel, whoever else is aboard), `seat`, `override`, `skill`, `move`, `damaged`, `conds`, `limits`, `positioning`, `tanks`, `tanksLeft` |
 
 State is the combat flag `flags.cpr-neon-combat-manager.chase`: `{ id, round, at, pending, ended,
 obstacle: { id, dv, done }, vehicles: { <token id>: { square, out, pos: { intent, total }, pit,
 close, wild, nos, help: { position, maneuver } } } }` (`wild`: the driver Lost Control this Round).
 NOS tanks fired are on the vehicle's actor: `flags.cpr-neon-combat-manager.nos = { used, at }`. A higher square is further forward. The rules are
-pure functions in `scripts/chase/rules.js`.
+pure functions in `scripts/chase/rules.js`. In `moves`, `why: "noDriver"` is a vehicle that kept its
+square because no one was driving.
+
+**Vehicle facts** (seats, crew, driver, mounted guns, fittings, glass, kind) come from Neon Vehicles:
+use its API (`game.modules.get("cpr-neon-vehicles").api`) rather than ours to read or change them. In
+this module only `scripts/vehicle-source.js` does. Without Neon Vehicles it reads the flags of an older
+vehicle sheet, or a record Neon Vehicles left behind. `seat` in `ncm.chase` and the ride calls is in
+the shape of its SeatView (`fires`, `crew`, `places`, `skills` as a list), whichever it came from. An
+upgrade with nothing said about it counts as mounted.
 
 ## Neon Arsenal: `ncm.arsenal`
 
@@ -448,6 +459,7 @@ pure functions in `scripts/chase/rules.js`.
 | `menu(actor?)` | the Weapon Rebuilds window |
 | `dv(item, metres, { autofire })` | the DV the weapon faces at a distance, by the 2070 range tables |
 | `applyArea(templateUuid)` | GM: the apply window for an area Neon Arsenal placed |
+| `square(size?)` | put a square template on the map with the pointer, `size` m/yds a side |
 
 ### Registering a Rebuild
 
@@ -483,3 +495,141 @@ area, targets, ricochet, charged, dv, total }`. An area's template carries
 `flags.cpr-neon-combat-manager.blast`: `{ actorId, itemId, tokenId, userId, kind, area, ammoType,
 ammoName, explosive, state ("placed" | "hit" | "miss" | "landed" | "resolved"), dv, total }`.
 Automated Animations entries are labelled `Neon Arsenal · <Kind>[ · <Flavor>][ · <Ammo or tag>]`.
+
+## DVs: `ncm.dv`
+
+What someone's ranged weapons need to hit a token, and who this player is looking at. The built-in labels are one reader
+of it; another display can take their place. Use it from the `ready` hook on.
+
+| | |
+| --- | --- |
+| `report(to, { from })` | async: the report below; `from` defaults to the token this player has selected. Tokens or their documents. Null with nobody to measure from, or a token to itself |
+| `text(report)` | the built-in display's wording, by this player's settings: `{ text, lines: [{ label, dv }], right }`, or null when it would show nothing |
+| `measure(from, to)` | `{ distance, by, up, across }` in m/yds |
+| `at(table, distance)` | async: a range table's DV, or null |
+| `claim(id)` / `release(id)` | the built-in labels stay away while anyone has a claim; `claim` returns its release |
+| `hook` | the hook's name, `cpr-neon-combat-manager.dvLook` |
+
+A report:
+
+```js
+{
+  from: { id, name }, to: { id, name },
+  distance,  // what the DVs go by: linked areas, chase bands, floors and height counted
+  by,        // which of them: "link", "band", "levels" (floors and heights) or "grid"
+  up,        // how much higher `to` stands (negative: lower)
+  across,    // what the map alone says
+  units,
+  weapons: [{
+    id, name, weaponType, table, dv,        // dv: null out of the table's reach
+    found,                                  // false: there's no such table
+    empty,                                  // true: nothing in its magazine
+    autofire: { table, dv, found } | null,  // null when it can't fire Autofire
+    upgrades: [/* underbarrels: the same, without upgrades */]
+  }]
+}
+```
+
+It holds every ranged weapon equipped (or installed, for chrome), read off the token's own actor, and doesn't depend on
+the display's settings (`text` does). It isn't filtered by what the player can see: ask only about tokens they can.
+
+The hook is called as this player points at or targets a token, again whenever the answer may have changed (they move,
+select, equip, a fight starts), and once with `null` when they look away:
+
+```js
+Hooks.once("ready", () => {
+  const { dv } = game.modules.get("cpr-neon-combat-manager").api;
+  dv.claim("my-tooltip");
+  Hooks.on(dv.hook, (token, report, { hovered, targeted }) => {
+    if (!hovered && !targeted) return myTooltip.hide(token);
+    myTooltip.show(token, report);   // report may be null: nobody selected
+  });
+});
+```
+
+While Diwako's module is on, its labels show instead of ours; the service and the hook work all the same.
+
+The hover info's panel shows these DVs by default, and claims the labels as `ncm-hover` while it does. It gives way to
+anyone else's claim.
+
+## Hover info: `ncm.hover`
+
+What a player is told of a token they point at. Use it from the `ready` hook on.
+
+| | |
+| --- | --- |
+| `active` | `{ on, reason, features: { intel, range, line, dv } }`: which parts are ours to draw. `reason`: null, `"off"`, `"thirdParty"` (another hover module is on) or `"system"` |
+| `snapshot(token, { from, user, visible })` | async: the snapshot below, or null when that user may be told nothing. `from`: the token measured from (default: the one this player has selected; one the user doesn't own counts for nothing). For another player than this one, pass `visible: true` if they can see the token: without it they're told nothing |
+| `pin(token)` / `pin(null)` | keep a token's info up for this player, or let it go. Whether it's up |
+| `why(token)` | async: each part, shown or not and why, for the console |
+| `hook` | the hook's name, `cpr-neon-combat-manager.hoverInfo` |
+
+A snapshot holds nothing its user may not know:
+
+```js
+{
+  tokenId, name,        // name: null when it isn't theirs to know
+  tier,                 // "full" (GM, owner), "known" (Observer), or by Skill "sharp", "trained", "untrained"
+  kind,                 // "person", "vehicle", "cover", "machine", "container", "thing"
+  disposition,          // "friendly", "neutral", "hostile", "secret" (the GM's alone) or null
+  intel,                // false: nothing to say but the range (a container)
+  tags,                 // the GM's: "hidden", "secret", "cloaked"
+  health,               // { kind: "numbers" | "bar" | "wound", value, max, pct, wound } or null
+  armor: [{ where, label, condition, sp, spMax, chrome }],      // where: "body", "head", "both", "shield" (hp, hpMax)
+  weapons: [{ label, kind, count, ammo }],                      // kind: "ranged", "melee", "both"
+  conditions: [{ id, label, img }],
+  extra: [{ id, label, value, icon }],
+  range: { value, units, by, rise, cover: { label, hp, max } | null } | null,
+  dv: [{ label, mode, dv, step, empty, attachmentOf }]          // mode: "single", "autofire"
+}
+```
+
+Before it's drawn, listeners may add lines to `extra` (`icon`: a Font Awesome class). Nothing else they change counts:
+
+```js
+Hooks.on("cpr-neon-combat-manager.hoverInfo", (token, snapshot, { user, tier }) => {
+  const bounty = token.actor?.getFlag("my-module", "bounty");
+  if (bounty && user.isGM) snapshot.extra.push({ id: "bounty", label: "Bounty", value: `${bounty}eb`, icon: "fa-sack-dollar" });
+});
+```
+
+To keep a weapon or armor off it for those it doesn't belong to, set the item's
+`flags.cpr-neon-combat-manager.concealed` to true.
+
+## Neon Lights: `ncm.lights`
+
+Animated lights drawn on every client that has the scene open, and never saved in it.
+
+| | |
+| --- | --- |
+| `flash({ token, target, item, ammo, upgrades, mode })` | a muzzle flash for a weapon |
+| `flash({ token, target, weapon, mode, rounds, gap, ammoType, flavor, silenced })` | or for a kind of gun (`"smg"`, `"sniperRifle"`...); `mode`: `single`, `aimed`, `autofire`, `suppressive`. Returns the lights' ids |
+| `play(profile, { at, toward, rotation, turn, muzzle, life, delay, key, onlyHere })` | a profile (its id, or the profile itself) at a token or `{ x, y, elevation }`. Returns its id, or null |
+| `stop(id)` / `stopAll()` | end one early for everyone; end all (for everyone when a GM calls it) |
+| `registerProfile(id, profile)` / `profiles()` | add a profile, list them. Only the client that plays one needs it |
+| `test()` | GM: pick a profile and see it at the selected token |
+
+`life` is in ms: a loop lasts 10 seconds without it. A light a player starts lasts 15 seconds at most on others' screens.
+The same `key` plays once. A light on a hidden token shows only on the client that played it. Someone who opens the scene
+after a light has started doesn't see it.
+
+```js
+ncm.lights.registerProfile("scanner", {
+  label: "Scanner", kind: "glow", loop: true, duration: 4000,
+  config: { attenuation: 0.7 },
+  keyframes: [
+    { at: 0, dim: 8, bright: 2, angle: 40, rotation: 0, alpha: 0.4, color: "#05d9e8" },
+    { at: 4000, rotation: 360 }
+  ]
+});
+ncm.lights.play("scanner", { at: token, life: 20000 });
+```
+
+A keyframe has `at` (ms), `dim` and `bright` (m/yds), `angle`, `rotation` (added to the way the light points), `alpha`,
+`luminosity`, `color` and `ease` (to the next one: `linear`, `hold`, `jump`, `quadIn`, `quadOut`, `quadInOut`, `circIn`,
+`circOut`, `circInOut`); what it leaves out stays as it was. `config` takes `attenuation`, `contrast`, `saturation`,
+`shadows` and `coloration`. `kind: "glow"` makes way for flashes when there are too many lights (8 on a client).
+
+Every light is held to each player's *Flashing lights* setting and to the caps: at most three flashes a second across all
+lights, and limited radius and brightness. A profile that would flash faster is slowed down; a flash with no room is
+moved by up to 0.4 seconds, or left out.

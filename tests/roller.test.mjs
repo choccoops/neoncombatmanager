@@ -118,8 +118,8 @@ class FakeRoll {
   async roll() {
     this.initialRoll = dice.shift();
     this.faces = [this.initialRoll];
-    if (this.wasCritFail() || this.wasCritSuccess()) this.criticalRoll = dice.shift();
-    this.resultTotal = this.initialRoll + this.base + this.totalMods() + (this.wasCritFail() ? -this.criticalRoll : this.criticalRoll);
+    if (this.wasCritFail() || this.wasCritSuccess()) this.criticalRoll = (this.wasCritFail() ? -1 : 1) * dice.shift(); // negative on a fumble, as CPR 0.93 has it
+    this.resultTotal = this.initialRoll + this.base + this.totalMods() + this.criticalRoll;
   }
 }
 class FakeSkillRoll extends FakeRoll {}

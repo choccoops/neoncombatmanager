@@ -284,15 +284,20 @@ export function moreDice(formula, extra) {
   return String(formula ?? "").replace(/(\d+)d(\d+)/, (m, n, d) => `${Number(n) + extra}d${d}`);
 }
 
+/** Does a weapon's own Critical Injury rule (`crit`) hold for this damage roll? */
+export function critRuleOn(c, { aimed = false, head = false, distance = null, first = false } = {}) {
+  if (!c || (["firstDamage", "firstRound"].includes(c.when) && !first)) return false;
+  if ((c.when === "aimed" && !aimed) || (c.when === "head" && !(aimed && head))) return false;
+  return !(c.when === "within" && !(Number.isFinite(distance) && distance <= c.range));
+}
+
 /**
  * Do the dice make a Critical Injury by the weapon's own rule when the plain rule (two 6s) says no?
  * Two or more dice showing a 6 or the face that counts as one.
  */
-export function ruleCrit(sp, faces = [], { aimed = false, head = false, distance = null, first = false } = {}) {
+export function ruleCrit(sp, faces = [], ctx = {}) {
   const c = sp?.crit;
-  if (c && ["firstDamage", "firstRound"].includes(c.when) && !first) return false;
-  if (!c || (c.when === "aimed" && !aimed) || (c.when === "head" && !(aimed && head))) return false;
-  if (c.when === "within" && !(Number.isFinite(distance) && distance <= c.range)) return false;
+  if (!critRuleOn(c, ctx)) return false;
   const list = faces.map(Number);
   if (list.filter((f) => f === 6).length >= 2) return false;
   return list.filter((f) => f === 6 || f === c.face).length >= 2;

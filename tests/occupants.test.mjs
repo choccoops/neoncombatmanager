@@ -2,6 +2,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { makeActor, registerSettings, settle, asGM, missingKeys, notes, chat, dice, registry, testUsers } from "./helpers/foundry.mjs";
+import { damageRoll, attackRoll } from "./helpers/cpr-rolls.mjs";
 
 const M = "cpr-neon-combat-manager";
 const HOME = "cpr-neon-at-home";
@@ -128,21 +129,6 @@ test("a link key: a token's own id, or the vehicle's token and the occupant's ac
   assert.deepEqual(D.parseLinkKey(undefined), { tokenId: null, actorId: null, occupant: false });
   // Safe where it's used: one segment of a flag path, one part of a HUD key.
   assert.ok(!/[.:]/.test(D.KEY_SEP));
-});
-
-test("the seats give who's aboard, the first seat first, each once", () => {
-  const seats = [
-    { id: "b", order: 2, name: "Back Seat", occupants: ["Actor.c", "Actor.a"] },
-    { id: "d", order: 0, name: "Driver's Seat", occupants: ["Actor.a"] },
-    { id: "p", order: 1, name: "Passenger Seat", occupants: [] }
-  ];
-  assert.deepEqual(D.seated(seats), [
-    { uuid: "Actor.a", seat: "Driver's Seat", seatId: "d", index: 0, driver: true },
-    { uuid: "Actor.c", seat: "Back Seat", seatId: "b", index: 1, driver: false }
-  ]);
-  assert.deepEqual(D.seated(undefined), []);
-  // A driver's seat with no one in it: whoever's first aboard has the wheel.
-  assert.equal(D.seated([{ order: 0, occupants: [] }, { order: 1, name: "Gunner", occupants: ["Actor.g"] }])[0].driver, true);
 });
 
 test("who sees what of a vehicle's occupants: the GM, those with a stake in it, the GM's word on it, the world's default", () => {
@@ -764,25 +750,6 @@ test("a Netrunner riding with no token of their own: they act from the vehicle's
 /*  Attacks                                 */
 /* ---------------------------------------- */
 
-class CPRAttackRoll {
-  constructor() {
-    this.mods = [];
-    this.rollCardExtraArgs = {};
-    this.resultTotal = 17;
-  }
-  addMod(list) {
-    this.mods.push(...list);
-  }
-}
-class CPRDamageRoll {
-  constructor(formula = "3d6") {
-    this.formula = formula;
-    this.mods = [];
-    this.rollCardExtraArgs = {};
-    this.bonusDamage = 5;
-    this.resultTotal = 12;
-  }
-}
 const gun = { _id: "w1", name: "Pistol", type: "weapon", system: { isRanged: true, equipped: "equipped", weaponType: "medPistol", fireModes: { autoFire: 0, suppressiveFire: false }, dvTable: "DV Pistol" } };
 const tagged = (content = '<div class="rollcard"></div>') => {
   const m = { content, u: {}, updateSource(u) {
@@ -806,12 +773,12 @@ test("shooting at someone aboard: the range to the vehicle, their own REF and do
 
   // No portrait picked: the vehicle is the target, as before.
   car.token.setTarget(true);
-  await Arsenal.preRoll(item, new CPRAttackRoll());
+  await Arsenal.preRoll(item, attackRoll());
   assert.equal(Arsenal.pending.tag.occupants, undefined);
   assert.deepEqual(Arsenal.pending.tag.hits.map((h) => [h.name, h.ref, h.who]), [["Thorton Galena", 3, undefined]]);
 
   await Occupants.pick(car.token, doc);
-  await Arsenal.preRoll(item, new CPRAttackRoll());
+  await Arsenal.preRoll(item, attackRoll());
   const a = Arsenal.pending.tag;
   assert.deepEqual(a.occupants, { [car.token.id]: { uuid: doc.uuid, id: doc.id, name: "Doc Mags", ride: "Thorton Galena", seat: "Driver's Seat", world: true } });
   assert.deepEqual(a.targets, [car.token.id]);
@@ -838,13 +805,13 @@ test("shooting at someone aboard: the range to the vehicle, their own REF and do
   const cover = Cover.forShot(me, car.token, { rider: doc.uuid });
   assert.deepEqual([cover.kind, cover.hp, cover.thickness], ["glass", 15, "thin"]);
   assert.equal(Cover.forShot(me, car.token, { rider: meat.uuid }), null, "the next seat has none");
-  await Arsenal.preRoll(item, new CPRAttackRoll());
+  await Arsenal.preRoll(item, attackRoll());
   assert.equal(Arsenal.pending.tag.hits[0].cover.kind, "glass");
   Arsenal.decorate({ flags: { [M]: { arsenal: { ...Arsenal.pending.tag, total: 17 } } }, content: "" }, {});
   assert.match(box.innerHTML, /Thorton Galena: Driver&#39;s Seat/);
 
   // The damage card: tagged for them, the cover offered, and the card's own entry made theirs.
-  await Arsenal.preRoll(item, new CPRDamageRoll());
+  await Arsenal.preRoll(item, damageRoll());
   const d = Arsenal.pending.tag;
   assert.deepEqual([d.kind, d.occupants[car.token.id].uuid, d.cover?.[0]?.kind], ["damage", doc.uuid, "glass"]);
   const entry = `<div class="rollcard"><div class="text-left text-small">\n 1.  Thorton Galena\n <a class="clickable"\n data-action="applyDamage"\n data-scope="local"\n data-actor-id="${car.actor.id}"\n data-token-id="${car.token.id}"\n data-total-damage="12">x</a></div></div>`;
@@ -854,7 +821,7 @@ test("shooting at someone aboard: the range to the vehicle, their own REF and do
   assert.match(box.innerHTML, /For Doc Mags, aboard Thorton Galena: their entry below applies to their own armor and HP, not the vehicle's\./);
   // Someone the card can't find by actor id: it says to apply by hand, and leaves the entry alone.
   game.actors.delete(doc.id);
-  await Arsenal.preRoll(item, new CPRDamageRoll());
+  await Arsenal.preRoll(item, damageRoll());
   assert.equal(Arsenal.pending.tag.occupants[car.token.id].world, false);
   const byHand = tagged(entry);
   assert.equal(byHand.content, undefined);
@@ -865,7 +832,7 @@ test("shooting at someone aboard: the range to the vehicle, their own REF and do
   // Never at yourself: riding it, your shot at it is at the vehicle.
   car.actor.flags[VAS].positions[1].occupants = [fury.uuid];
   await Occupants.pick(car.token, fury);
-  await Arsenal.preRoll(item, new CPRAttackRoll());
+  await Arsenal.preRoll(item, attackRoll());
   assert.equal(Arsenal.pending.tag.occupants, undefined);
 
   Compat.element = realEl;

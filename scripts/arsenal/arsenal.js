@@ -25,7 +25,16 @@ import { Shots } from "./shots.js";
 import { Sync } from "./sync.js";
 import { Xray } from "./xray.js";
 import { Equipped, improvedSmart } from "./equipped.js";
-import { specialsOf, specialMods, moreDice, ruleCrit, wielderCheck, CAPACITY, remember, lastRound } from "./specials.js";
+import { Flash } from "./flash.js";
+import { isSilenced } from "../lights/profiles.js";
+import { Diwako } from "./diwako.js";
+import { DvDisplay } from "./dv-display.js";
+import { Quality } from "./quality.js";
+import { HitMarks } from "./hit-marks.js";
+import { SquareTool } from "./place.js";
+import { diceSettled } from "./dice-wait.js";
+import { setFormula, plainFormula, markerOf, critMarker } from "../roller/formula.js";
+import { specialsOf, specialMods, moreDice, ruleCrit, critRuleOn, wielderCheck, CAPACITY, remember, lastRound } from "./specials.js";
 import { Stakes } from "../stakes/stakes.js";
 import { L, esc } from "../util.js";
 import { Iconics } from "./iconics.js";
@@ -102,6 +111,31 @@ export function obscurementMods(mods, conditionOf, sight = new Set(sightKeys()))
   });
 }
 
+/** A weapon's damage with its @references filled in (as Cyberpunk RED does before it rolls it). */
+const resolved = (formula, item) => (/@/.test(String(formula)) && typeof item?.getRollData === "function" ? Roll.replaceFormulaData(String(formula), item.getRollData(), { missing: "0", warn: false }) : String(formula));
+
+/** The damage marker for a weapon's own Critical Injury rule (its ammo's, where the ammo has one): Autofire's 2d6 had dropped it. */
+function weaponMarker(roll, item, ammo) {
+  const over = ammo?.system?.overrides?.crit;
+  const config = over?.override === true ? over : item?.system?.damageCrit;
+  const sides = Number(/d(\d+)/i.exec(String(item?.getWeaponDamage?.() ?? ""))?.[1]) || 6;
+  return typeof roll?.constructor?.dmgModifier === "function" ? roll.constructor.dmgModifier(config ?? {}, sides) : markerOf(roll?.formula) || "dmg";
+}
+
+/** Everything a damage roll came to before a rule of ours: all its dice, what's written after them, and its modifiers. */
+const damageRolled = (roll) => (Number(roll?.total) || 0) + (typeof roll?.totalMods === "function" ? Number(roll.totalMods()) || 0 : 0);
+
+/**
+ * An Autofire roll whose whole formula is multiplied. Cyberpunk RED multiplies its first dice alone, which
+ * would leave out a Heavy Barrel's d10 and a Linked Attack's bonus.
+ */
+function allTimes(roll) {
+  roll._computeBase = function () {
+    this.autofireMultiplier = Math.min(Number(this.autofireMultiplier) || 0, Number(this.autofireMultiplierMax) || 0);
+    return (Number(this.total) || 0) * this.autofireMultiplier + (Number(this.totalMods()) || 0);
+  };
+}
+
 /** Did a damage roll come up a Critical Injury (two or more 6s)? */
 export function rolledCrit(roll) {
   try {
@@ -124,7 +158,7 @@ export function retryFormula(penalty = 0, luck = 0, base = SMART_RETRY.base) {
 
 /**
  * Neon Arsenal: Cyberpunk RED's weapons in the 2070s, at the table. Automated Animations' looks
- * (with Diwako's muzzle flashes), sounds, area attacks that place their own template, and the
+ * (with muzzle flashes), sounds, area attacks that place their own template, and the
  * weapon traits a 2070 gun or a Rebuild gives (Power ricochets, Tech charges, Smart's +1,
  * Melee Rebuilds). It all starts where Cyberpunk RED confirms a roll (CPRItem#confirmRoll),
  * which the sheet, the roll card's Damage button, CPR's macros and the Action HUD all go through.
@@ -139,6 +173,9 @@ export const Arsenal = {
     Equipped.init();
     AA.init();
     Blast.init();
+    DvDisplay.init();
+    HitMarks.init();
+    SquareTool.init();
     Hooks.on("preCreateChatMessage", (message, data, options, userId) => {
       this.tag(message, userId);
       return this.diwakoHit(message, userId);
@@ -158,9 +195,12 @@ export const Arsenal = {
 
   async ready() {
     this.patch();
+    // Diwako's module, if it's still on: its settings carried over, and the GM told it can go.
+    await Diwako.ready();
     Dv.installDisplay();
     // The GM's offer to install the animations comes a few seconds in; nothing waits for the answer.
     AA.ready();
+    Flash.ready().catch((err) => console.error(`${MODULE_ID} | muzzle flash`, err));
     Equipped.ready();
   },
 
@@ -197,6 +237,8 @@ export const Arsenal = {
   },
 
   tokenFor(actor) {
+    // A mook's own copy of an actor: its token, not another that shares the actor's id.
+    if (actor.isToken && actor.token?.object) return actor.token.object;
     const controlled = (canvas?.tokens?.controlled ?? []).find((t) => t.actor?.id === actor.id);
     return controlled ?? actor.getActiveTokens?.()?.[0] ?? null;
   },
@@ -372,6 +414,8 @@ export const Arsenal = {
       melee: !info.ranged, skill: String(item.system?.weaponSkill ?? ""), ...(aboard ? { occupants: aboard } : {}),
       critBonus: traits.critBonus, smartLink: info.flavor !== "smart" && upgrades.some((u) => GUN_LINK.test(u.name ?? ""))
     };
+    if (info.ranged && isSilenced(item.name, upgrades.map((u) => u.name))) tag.silenced = true;
+    if (kind === "attack") Quality.preRoll(actor, roll);
     const rebuilds = !!Settings.get("arsenalRebuilds");
     // The control group with shells: Autofire is a Shotgun Shell attack (the Autofire Skill, 4 shells, dodged at -3).
     const shell = mode === "autofire" ? shellAutofire(upgrades, info.ammoVariety) : null;
@@ -379,7 +423,7 @@ export const Arsenal = {
     if (kind === "damage" && shell) {
       // A shell attack's damage, not Autofire's 2d6 times the multiplier CPR set up for the card's mode.
       roll.isAutofire = false;
-      if (typeof item.getWeaponDamage === "function") roll.formula = item.getWeaponDamage();
+      if (typeof item.getWeaponDamage === "function") setFormula(roll, resolved(item.getWeaponDamage(), item), { marker: weaponMarker(roll, item, ammo) });
     }
     if (kind === "attack") {
       const aimed = mode === "aimed" || (Bridge.rolls?.CPRAimedAttackRoll && roll instanceof Bridge.rolls.CPRAimedAttackRoll);
@@ -549,14 +593,14 @@ export const Arsenal = {
       // The weapon's own rules on its damage: more dice on an Aimed Shot, a short burst's damage, SP ablated, its Critical Injury rule.
       const extra = (roll.rollCardExtraArgs ??= {});
       if (state.shortBurst) {
-        roll.formula = state.shortBurst;
+        setFormula(roll, state.shortBurst);
         tag.shortBurst = state.shortBurst;
         await Rebuilds.setState(actor, item, { shortBurst: null });
       } else if (sp?.aimedDrop && mode === "aimed") {
-        roll.formula = sp.aimedDrop;
+        setFormula(roll, sp.aimedDrop);
         tag.dropLowest = sp.aimedDrop;
       } else if (sp?.autofireDrop && roll.isAutofire) {
-        roll.formula = sp.autofireDrop;
+        setFormula(roll, sp.autofireDrop);
         tag.dropLowest = sp.autofireDrop;
       } else if (mode === "aimed" && typeof roll.formula === "string") {
         // More dice on an Aimed Shot: the card's, changed by a wound or by last Round's Aimed Shot.
@@ -566,25 +610,27 @@ export const Arsenal = {
         if (hurt && sp?.wounded?.aimedDiceInstead) dice = sp.wounded.aimedDiceInstead;
         else if (sp?.aimedStreakDice && lastRound(state.mem, this.now()).aimedDamage) dice = sp.aimedStreakDice;
         if (dice) {
-          roll.formula = moreDice(roll.formula, dice);
+          setFormula(roll, moreDice(roll.formula, dice));
           tag.aimedDice = dice;
         }
       }
       // Mantis Blades, both out: one Very Heavy weapon's damage.
       if (sp?.bothOut && liveSwitches(state, Attachments.now(actor), { damage: true }).includes("bothOut") && typeof roll.formula === "string") {
-        roll.formula = roll.formula.replace(/\d+d\d+/, sp.bothOut);
+        setFormula(roll, roll.formula.replace(/\d+d\d+/, sp.bothOut));
         tag.bothOut = sp.bothOut;
       }
       // More dice from what's fitted (a cocked lever, a jump's Airstrike, a charged Wallpuncher): not on Autofire's 2d6.
       if (sp?.dice && !roll.isAutofire && typeof roll.formula === "string" && !state.shortBurst) {
-        roll.formula = moreDice(roll.formula, sp.dice);
+        setFormula(roll, moreDice(roll.formula, sp.dice));
         tag.moreDice = sp.dice;
       }
       // A Heavy Barrel's Autofire: one d6 is a d10, apart from the dice that can make a Critical Injury.
       if (sp?.autofireD10 && roll.isAutofire && typeof roll.formula === "string") {
-        const heavy = heavyFormula(roll.formula);
-        if (heavy !== roll.formula) {
-          roll.formula = heavy;
+        const was = plainFormula(roll.formula);
+        const heavy = heavyFormula(was);
+        if (heavy !== was) {
+          setFormula(roll, heavy);
+          allTimes(roll);
           tag.heavyBarrel = heavy;
         }
       }
@@ -628,8 +674,10 @@ export const Arsenal = {
       // A Linked Attack that hit: 1 more for every d6 the other guns would have rolled, before any multiplier.
       if (state.twin?.bonus) {
         const bonus = Number(state.twin.bonus) || 0;
-        if (roll.isAutofire && typeof roll.formula === "string") roll.formula = `${roll.formula} + ${bonus}`;
-        else if (!(roll.mods ?? []).some((m) => m?.id === `${MODULE_ID}-twin`)) {
+        if (roll.isAutofire) {
+          setFormula(roll, `${roll.formula} + ${bonus}`);
+          allTimes(roll);
+        } else if (!(roll.mods ?? []).some((m) => m?.id === `${MODULE_ID}-twin`)) {
           const mod = { id: `${MODULE_ID}-twin`, value: bonus, source: L(`${LANG}.Arsenal.Mod.twinDamage`) };
           if (typeof roll.addMod === "function") roll.addMod([mod]);
           else (roll.mods ??= []).push(mod);
@@ -689,7 +737,7 @@ export const Arsenal = {
       const deep = far && ["deep-field visual interface", "visual cortex support", "targeting scope"].every((n) => hasChrome(chromeOf, new RegExp(n, "i")));
       const blades = /mantis blades?/i.test(item.name ?? "") && speedBoost(Conditions.active(actor));
       if ((deep || blades) && typeof roll.formula === "string" && !/rr1|dl\d/.test(roll.formula)) {
-        roll.formula = rerollOnes(roll.formula);
+        setFormula(roll, rerollOnes(plainFormula(roll.formula)), { marker: markerOf(roll.formula) });
         tag.rerollOnes = true;
       }
       // In melee: Dense Marrow in the attacker, a Shock Tip on a Brawling hit, an Implanted Linear Frame's reach into cover.
@@ -726,6 +774,8 @@ export const Arsenal = {
         tag.critBonusRule = (tag.critBonusRule || 0) + sp.critBonusHead;
       }
       if (sp?.crit) tag.critRule = { ...sp.crit, aimed: mode === "aimed", head, first, distance: token && targets[0] ? Dv.distance(token, targets[0]) : null };
+      // 5s that count as 6s: the dice themselves can say it, so the card shows the Critical Injury and adds its Bonus Damage.
+      if (tag.critRule?.face === 5 && !sp?.noCrit && critRuleOn(tag.critRule, tag.critRule) && markerOf(roll.formula) === "dmg" && roll.die === "d6") setFormula(roll, roll.formula, { marker: critMarker(5) });
     }
     if (kind === "damage" && rebuilds) {
       const charged = !!state.fired;
@@ -750,6 +800,7 @@ export const Arsenal = {
       const extra = (roll.rollCardExtraArgs ??= {});
       if (sp.noCrit) {
         roll.bonusDamage = 0;
+        if (markerOf(roll.formula)) setFormula(roll, roll.formula, { marker: "dmg0" });
         tag.critBonus = 0;
         tag.noCrit = true;
       }
@@ -770,14 +821,15 @@ export const Arsenal = {
     if (!p || userId !== game.user.id || Date.now() - p.at > PENDING_MS || !String(message.content ?? "").includes('class="rollcard"')) return;
     this.pending = null;
     const crit = p.tag.kind === "damage" ? rolledCrit(p.roll) : false;
-    // Not two 6s, but a Critical Injury by the weapon's own rule (5s count as 6s...).
-    if (p.tag.critRule && !crit) {
-      const faces = p.roll?.faces ?? p.roll?.terms?.[0]?.results?.map((r) => r.result) ?? [];
+    // Not two 6s, but a Critical Injury by the weapon's own rule (5s count as 6s...): on the card already, or said under it.
+    const faces = (p.roll?.faces ?? []).map(Number);
+    if (p.tag.critRule && crit) p.tag.critByRule = faces.filter((f) => f === 6).length < 2;
+    else if (p.tag.critRule) {
       if (ruleCrit({ crit: p.tag.critRule }, faces, p.tag.critRule)) p.tag.ruleCrit = Number(p.roll?.bonusDamage) || 5;
     }
     // A Blazing Fury's sum, for the card: what was rolled, its half, the multiplier.
     if (p.tag.kind === "damage" && p.tag.fury?.mult) {
-      const rolled = (Number(p.roll?.initialRoll) || 0) + (typeof p.roll?.totalMods === "function" ? Number(p.roll.totalMods()) || 0 : 0);
+      const rolled = damageRolled(p.roll);
       p.tag.fury = { ...p.tag.fury, rolled, ...furyDamage(rolled, p.tag.fury.margin, p.tag.fury.level) };
     }
     // The d10 itself, for a weapon that cares (the R.N.Geezus!).
@@ -814,7 +866,7 @@ export const Arsenal = {
 
   /**
    * Diwako's "Does it hit?" message reads "<table> (Autofire)", which the 2070 guns don't have;
-   * with Neon Arsenal's own check on the card, it's kept out of the chat (it has no setting).
+   * with Neon Arsenal's own check on the card, it's kept out of the chat.
    */
   diwakoHit(message, userId) {
     if (userId !== game.user.id || !Settings.get("arsenalHitCheck") || !Settings.get("arsenalHideDiwakoHit") || !game.modules.get("diwako-cpred-additions")?.active) return true;
@@ -826,6 +878,7 @@ export const Arsenal = {
     if (userId !== game.user.id) return;
     const a = message.flags?.[MODULE_ID]?.arsenal;
     if (!a) return;
+    await diceSettled(message);
     // A Blazing Fury: its damage roll looks for the Evasion roll that answered this card.
     if (a.kind === "attack" && a.fury) {
       const brawler = game.actors.get(a.actorId);
@@ -845,11 +898,14 @@ export const Arsenal = {
           Sound.play(s.key, { delay: s.delay });
         }
       };
+      const marks = (times) => HitMarks.onAttack(a, { delay: times?.arrive, whispered: !!message.whisper?.length });
       const drawn = Shots.attack(a);
       const placed = a.area && a.explosive ? Blast.find(a.actorId, a.itemId, { states: ["placed"] }) : null;
       if (drawn && drawn.look !== "smartlink") {
         // A ricochet or Smart rounds, drawn here and now.
         play(drawn);
+        Flash.fromTag(a, message.id, { delay: drawn.launch });
+        marks(drawn);
         if (drawn.look === "smart") {
           Sound.play("smartLock");
           Sound.play("smartSeek", { delay: drawn.launch });
@@ -861,8 +917,13 @@ export const Arsenal = {
         if (drawn) Sound.play("smartLock");
         // Automated Animations draws it: wait for its first frame (at once if it isn't taking this one).
         const times = AA.flight(a, keys);
-        if (AA.active) Sync.when(a.tokenId, () => play(times));
-        else play(times);
+        const shot = () => {
+          play(times);
+          Flash.fromTag(a, message.id, { delay: times?.launch });
+          marks(times);
+        };
+        if (AA.active) Sync.when(a.tokenId, shot);
+        else shot();
       }
       if (a.charged && a.flavor === "tech") {
         const bolt = AA.flight(a, keys);
@@ -870,6 +931,7 @@ export const Arsenal = {
         if (AA.active) Sync.when(a.tokenId, draw);
         else draw();
       }
+      Quality.onCard(message, a).catch((err) => console.error(`${MODULE_ID} | poor weapon check`, err));
       if (this.canRetry(a) && Settings.get("arsenalSmartPrompt")) {
         setTimeout(() => this.promptRetry(message).catch((err) => console.error(`${MODULE_ID} | smart retry`, err)), 1400);
       }
@@ -961,6 +1023,7 @@ export const Arsenal = {
     if (a.kind === "damage" && a.firstAblate) notes.push(L(`${LANG}.Arsenal.Note.firstAblate`, { extra: a.firstAblate }));
     if (a.kind === "damage" && a.damageMod) notes.push(L(`${LANG}.Arsenal.Note.damageMod`, { value: a.damageMod > 0 ? `+${a.damageMod}` : a.damageMod }));
     if (a.kind === "damage" && a.ruleCrit) notes.push(L(`${LANG}.Arsenal.Note.ruleCrit`, { face: a.critRule?.face ?? 5, bonus: a.ruleCrit }));
+    if (a.kind === "damage" && a.critByRule) notes.push(L(`${LANG}.Arsenal.Note.critByRule`, { face: a.critRule?.face ?? 5 }));
     const named = (id) => esc(Registry.get(id)?.name ?? id);
     if (a.round) notes.push(L(`${LANG}.Arsenal.Note.round`, { ammo: esc(a.round) }));
     for (const text of a.remind ?? []) notes.push(L(`${LANG}.Arsenal.Note.remind`, { text: esc(text) }));
@@ -1119,8 +1182,7 @@ export const Arsenal = {
       return null;
     }
     roll._computeBase = function () {
-      const mods = typeof this.totalMods === "function" ? Number(this.totalMods()) || 0 : 0;
-      return furyDamage((Number(this.initialRoll) || 0) + mods, margin, level).total;
+      return furyDamage(damageRolled(this), margin, level).total;
     };
     tag.fury = { margin, level, asked: !known, ...furyDamage(0, margin, level) };
     return tag.fury;
@@ -1236,6 +1298,9 @@ export const Arsenal = {
       case "arsenal-evade":
       case "arsenal-tank":
         return Defense.click(message, btn, event, actor);
+      case "arsenal-coin":
+        if (!actor?.isOwner) return ui.notifications?.warn(L(`${LANG}.Error.NotOwner`));
+        return Quality.toss(btn, actor, message);
       case "arsenal-scatter":
         if (!game.user.isGM) return null;
         btn.disabled = true;
@@ -1349,11 +1414,8 @@ export const Arsenal = {
       classes: ["neon-combat", "ncm-dialog"],
       content,
       buttons: [{ action: "close", label: L(`${LANG}.Common.Close`), default: true }],
-      // v12 hands render (event, html), v13 (event, dialog): the app is the event's target in both.
-      render: (event, second) => {
-        const app = event?.target;
-        const el = app?.element ?? Compat.element(second?.element ?? second);
-        el?.querySelectorAll?.("[data-key]").forEach((b) => b.addEventListener("click", () => {
+      render: (event, app) => {
+        app?.element?.querySelectorAll?.("[data-key]").forEach((b) => b.addEventListener("click", () => {
           const [k, id] = b.dataset.key.split(":");
           if (k === "tgt") Compat.setTargets([id]);
           else this.toggle(actor, actor.items.get(id), k === "rico" ? "ricochet" : "charge");

@@ -41,7 +41,7 @@ export const stale = (row) => row.state === "orphan" || row.state === "expired";
 
 export const EffectsCheck = {
   init() {
-    Hooks.on("renderActorSheet", (sheet, html) => {
+    Hooks.on("renderActorSheetV2", (sheet, html) => {
       try {
         this.decorate(sheet, html);
       } catch (err) {
@@ -141,8 +141,8 @@ export const EffectsCheck = {
       window: { title: L(`${LANG}.Effects.Title`, { name: actor.name }) },
       classes: ["neon-combat"],
       content: `<p class="hint">${L(`${LANG}.Effects.Hint`)}</p><ol class="ncm-fxc">${list}</ol>`,
-      render: (event, arg) => {
-        const root = arg instanceof HTMLElement ? arg : arg?.element ?? event?.target ?? null;
+      render: (event, dialog) => {
+        const root = dialog?.element ?? null;
         for (const a of root?.querySelectorAll?.(".ncm-fxc-del") ?? []) {
           a.addEventListener("click", async (ev) => {
             ev.preventDefault();
@@ -166,7 +166,7 @@ export const EffectsCheck = {
   decorate(sheet, html) {
     const actor = sheet.actor ?? sheet.document;
     if (!game.user?.isGM || !actor?.effects) return;
-    const root = html instanceof HTMLElement ? html : html?.[0];
+    const root = Compat.element(html);
     const list = root?.querySelector?.(".effects-list");
     if (!list || list.dataset.ncmEffects) return;
     list.dataset.ncmEffects = "1";

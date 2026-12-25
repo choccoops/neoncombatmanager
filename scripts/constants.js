@@ -9,8 +9,8 @@ export const LANG = "NEONCOMBAT";
 export const NEON_HUB_ID = "cpr-neon-hub";
 export const NEON_HOME_ID = "cpr-neon-at-home";
 export const SMALLTIME_ID = "smalltime";
+export const SOA_ID = "night-city-style-over-all";
 export const CLT_ID = "condition-lab-triggler";
-export const DF_LIGHTS_ID = "df-active-lights";
 
 /** A Cyberpunk RED Round (and Turn) is about 3 seconds (core rulebook p.126 and p.168). */
 export const ROUND_SECONDS = 3;

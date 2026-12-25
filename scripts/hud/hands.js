@@ -1,4 +1,5 @@
 import { MODULE_ID, LANG, NEON_HOME_ID, SYSTEM_ID } from "../constants.js";
+import { Compat } from "../compat.js";
 import { CPR } from "../cpr.js";
 import { Settings } from "../settings.js";
 import { L, esc, slug } from "../util.js";
@@ -237,7 +238,7 @@ export const Hands = {
     }
     return {
       name: L(`${LANG}.Hands.Unarmed`), type: "weapon", img: `systems/${SYSTEM_ID}/icons/compendium/weapons/unarmed.svg`,
-      system: { weaponType: "unarmed", weaponSkill: "Brawling", damage: "1d6", rof: 2, handsReq: 1, isRanged: false, unarmedAutomaticCalculation: true, equipped: "carried", usage: "equipped", source: { book: "Core", page: 176 } }
+      system: { weaponType: "unarmed", weaponSkill: "Brawling", damage: "1d6", rof: 2, handsReq: 1, isRanged: false, unarmedAutomaticCalculation: true, equipped: "carried", usage: "equipped", sources: [{ book: "Core", page: 176 }] }
     };
   },
 
@@ -303,6 +304,21 @@ export const Hands = {
     this._expect = actor ? { id: actor.id, until: Date.now() + 3000 } : null;
   },
 
+  /** A sheet's window, once: an Item from elsewhere dropped on it is a pickup. */
+  watchDrops(sheet, html) {
+    const el = sheet?.element ?? Compat.element(html);
+    if (!el?.addEventListener || el._ncmDrops) return;
+    el._ncmDrops = true;
+    el.addEventListener("drop", (event) => {
+      const actor = sheet.actor ?? sheet.document;
+      const data = Compat.TextEditor.getDragEventData(event);
+      if (data?.type !== "Item" || !this._picker(actor)) return;
+      // Sorting what's already theirs isn't picking up.
+      if (typeof data.uuid === "string" && data.uuid.startsWith(`${actor.uuid}.`)) return;
+      this.expect(actor);
+    }, { capture: true });
+  },
+
   /**
    * An item being made on a character: Carried if it was dropped before (by this module or Neon At
    * Home), or (without Item Piles) dropped on the sheet or the token just now.
@@ -343,9 +359,8 @@ export const Hands = {
     Hooks.on("item-piles-preTransferItems", (source, sourceUpdates, target, targetUpdates) => this.onPileTransfer(source, target, targetUpdates));
     Hooks.on("item-piles-preTransferAllItems", (source, sourceUpdates, target, targetUpdates) => this.onPileTransfer(source, target, targetUpdates));
     Hooks.on("preCreateItem", (item, data, options, userId) => this.onPreCreate(item, data, options, userId));
-    Hooks.on("dropActorSheetData", (actor, sheet, data) => {
-      if (data?.type === "Item" && this._picker(actor)) this.expect(actor);
-    });
+    // Cyberpunk RED's sheet takes a dropped Item itself, past Foundry's dropActorSheetData: watch the drop on the window.
+    Hooks.on("renderActorSheetV2", (sheet, html) => this.watchDrops(sheet, html));
     Hooks.on("dropCanvasData", (canvas, data) => this.onCanvasDrop(canvas, data));
   }
 };

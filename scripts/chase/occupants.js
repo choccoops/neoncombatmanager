@@ -3,11 +3,11 @@ import { Settings } from "../settings.js";
 import { Compat } from "../compat.js";
 import { Socket } from "../socket.js";
 import { Conditions } from "../conditions/engine.js";
-import { isVehicle, VAS } from "../cover/data.js";
+import { Vehicles } from "../vehicle-source.js";
 import { debounce, L, esc } from "../util.js";
 import { isSuit, LINK_DRIVE } from "./newdash.js";
 import { CPR } from "../cpr.js";
-import { concealedFrom, label, layout, linkKey, portraits, precedence, rowView, seated, targetHolds } from "./occupants-data.js";
+import { concealedFrom, label, layout, linkKey, portraits, precedence, rowView, targetHolds } from "./occupants-data.js";
 
 const ID = "ncm-occupants";
 /** User flag (under the module scope): the occupant this user targets, { scene, vehicleTokenId, actorUuid }. */
@@ -21,18 +21,10 @@ const MOVES = new Set(["_id", "x", "y", "elevation", "rotation", "sort"]);
 
 const tokens = () => globalThis.canvas?.tokens?.placeables ?? [];
 const sceneId = () => globalThis.canvas?.scene?.id ?? null;
-const resolve = (uuid) => {
-  try {
-    const doc = fromUuidSync(uuid);
-    return doc?.actor ?? doc ?? null;
-  } catch {
-    return null;
-  }
-};
 
 /**
  * The people aboard a vehicle, as small portraits on its token. People riding in a vehicle are
- * seats on its sheet (MMuton's vehicle sheet) and usually have no token of their own, so there's
+ * seats on its sheet and usually have no token of their own, so there's
  * nothing to target: hovering the vehicle's token (or controlling or targeting it) shows who's
  * aboard, and a click on a portrait makes that occupant the user's target. With a token of their
  * own on the scene that token is targeted, as Foundry does; without one, the pick is kept on the
@@ -108,18 +100,12 @@ export const Occupants = {
   /* ---------------------------------------- */
 
   isRide(actor) {
-    return !!actor && (isVehicle(actor) || Array.isArray(actor.flags?.[VAS]?.positions));
+    return Vehicles.isVehicle(actor);
   },
 
-  /** Everyone aboard a vehicle, the first seat first: [{ actor, uuid, seat, seatId, driver }] (the first one found drives). */
+  /** Everyone aboard a vehicle, the first seat first: [{ actor, uuid, seat, seatId, driver }]. No one has `driver` when the wheel is empty. */
   people(vehicle) {
-    const out = [];
-    for (const s of seated(vehicle?.flags?.[VAS]?.positions)) {
-      const actor = resolve(s.uuid);
-      if (!actor?.items || out.some((p) => p.actor === actor)) continue;
-      out.push({ actor, uuid: s.uuid, seat: s.seat, seatId: s.seatId, driver: !out.length });
-    }
-    return out;
+    return Vehicles.crew(vehicle).map((p) => ({ actor: p.actor, uuid: p.uuid, seat: p.seatName, seatId: p.seat, driver: p.driver }));
   },
 
   /** Someone's own token on this scene (never the vehicle's), or null. */
@@ -192,7 +178,7 @@ export const Occupants = {
         token: !!own
       };
     }), { view, gm, knows: this._knows(vehicle, people), picked: mine?.vehicleTokenId === token.id ? mine.actorUuid : null, pips });
-    return { id: token.id, view, list, more, suit: isSuit(vehicle, VAS), gm, concealed: this._concealedFor(token) };
+    return { id: token.id, view, list, more, suit: isSuit(vehicle), gm, concealed: this._concealedFor(token) };
   },
 
   /** For the GM's eye: would someone with no stake in this vehicle see less than its portraits? */
@@ -482,6 +468,7 @@ export const Occupants = {
     for (const id of [...this.rows.keys()]) if (!seen.has(id)) this._drop(id);
     if (!this.rows.size) return this.remove();
     this.place();
+    Hooks.callAll(`${MODULE_ID}.occupantsDrawn`);
     return this.el;
   },
 
@@ -538,7 +525,7 @@ export const Occupants = {
     const screen = { w: window.innerWidth, h: window.innerHeight };
     for (const [id, row] of this.rows) {
       const token = globalThis.canvas?.tokens?.get?.(id);
-      const rect = token ? this._rect(token) : null;
+      const rect = token ? Compat.tokenRect(token) : null;
       if (!rect) {
         row.el.hidden = true;
         continue;
@@ -551,22 +538,13 @@ export const Occupants = {
     }
   },
 
-  /** A token's box on the page, in pixels. */
-  _rect(token) {
-    const c = globalThis.canvas;
-    const scale = Number(c?.stage?.scale?.x) || 1;
-    const size = Number(c?.grid?.size) || 100;
-    const at = { x: Number(token.x ?? token.document?.x) || 0, y: Number(token.y ?? token.document?.y) || 0 };
-    const w = Number(token.w) || (Number(token.document?.width) || 1) * size;
-    const h = Number(token.h) || (Number(token.document?.height) || 1) * size;
-    let p = null;
-    if (typeof c?.clientCoordinatesFromCanvas === "function") p = c.clientCoordinatesFromCanvas(at);
-    else if (c?.stage?.worldTransform) {
-      const t = c.stage.worldTransform;
-      const view = c.app?.view?.getBoundingClientRect?.() ?? { left: 0, top: 0 };
-      p = { x: t.a * at.x + t.tx + view.left, y: t.d * at.y + t.ty + view.top };
-    }
-    return p ? { x: p.x, y: p.y, w: w * scale, h: h * scale } : null;
+  /** Where a token's row of portraits is on the page: { x, y, w, h }, or null without one. */
+  boxOf(token) {
+    const row = this.rows.get(token?.id);
+    const rect = row && typeof window !== "undefined" ? Compat.tokenRect(token) : null;
+    if (!rect) return null;
+    const at = layout({ count: row.count, rect, screen: { w: window.innerWidth, h: window.innerHeight } });
+    return { x: at.left, y: at.top, w: at.width, h: at.size };
   },
 
   _chip(ev) {

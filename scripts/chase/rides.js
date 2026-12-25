@@ -3,7 +3,7 @@ import { CPR } from "../cpr.js";
 import { Cards } from "../combat/cards.js";
 import { Hack } from "../hack/hack.js";
 import { Conditions } from "../conditions/engine.js";
-import { isVehicle, VAS } from "../cover/data.js";
+import { Vehicles } from "../vehicle-source.js";
 import { Compat } from "../compat.js";
 import { L, esc, debounce } from "../util.js";
 import * as Rules from "./rules.js";
@@ -52,8 +52,13 @@ export const Rides = {
   init() {
     const sync = debounce((prune) => this.sync({ prune }).catch((err) => console.error(`${MODULE_ID} | NewDash`, err)), 150);
     // Someone takes or leaves a seat, or a vehicle leaves the scene.
+    Vehicles.onChange(() => {
+      sync(true);
+      // What a seat allows is on the Action HUD of whoever's in it, not only of the vehicle.
+      Hooks.callAll(`${MODULE_ID}.refreshUI`);
+    });
     Hooks.on("updateActor", (actor, changed) => {
-      if (changed?.flags?.[VAS] || changed?.flags?.[MODULE_ID]?.newDash !== undefined) sync(true);
+      if (changed?.flags?.[MODULE_ID]?.newDash !== undefined) sync(true);
     });
     Hooks.on("deleteToken", (doc) => {
       if (this._isRide(doc?.actor)) sync(true);
@@ -63,7 +68,7 @@ export const Rides = {
   },
 
   _isRide(vehicle) {
-    return !!vehicle && (isVehicle(vehicle) || Array.isArray(vehicle.flags?.[VAS]?.positions));
+    return Vehicles.isVehicle(vehicle);
   },
 
   /** Does a vehicle have a NewDash? (Every one does, unless a flag or its entry's text says "No NewDash".) */
@@ -122,8 +127,8 @@ export const Rides = {
     const out = [];
     for (const token of globalThis.canvas?.tokens?.placeables ?? []) {
       const vehicle = token?.actor;
-      if (!vehicle || vehicle === actor || !(isVehicle(vehicle) || Array.isArray(vehicle.flags?.[VAS]?.positions))) continue;
-      const seat = Chase.seatOf(vehicle, actor);
+      if (vehicle === actor || !Vehicles.isVehicle(vehicle)) continue;
+      const seat = Vehicles.seatOf(vehicle, actor);
       if (seat) out.push({ token, vehicle, seat, driving: Hack.driver(vehicle) === actor });
     }
     return out;
@@ -132,7 +137,7 @@ export const Rides = {
   /** Who a user acts for when they pick a vehicle's token outside a chase: its driver if theirs, else the first of theirs aboard. */
   rider(token) {
     const vehicle = token?.actor;
-    if (!vehicle || !(isVehicle(vehicle) || Array.isArray(vehicle.flags?.[VAS]?.positions))) return null;
+    if (!Vehicles.isVehicle(vehicle)) return null;
     const mine = Hack.occupants(vehicle).filter((a) => a.isOwner);
     const driver = Hack.driver(vehicle);
     return (driver?.isOwner ? driver : null) ?? mine[0] ?? null;
@@ -144,17 +149,13 @@ export const Rides = {
   },
 
   _names(vehicle) {
-    return [...(vehicle?.items ?? [])].filter((i) => i.type === "itemUpgrade" && (i.flags?.[VAS]?.mounted ?? true)).map((i) => i.name);
+    return Vehicles.upgrades(vehicle).map((i) => i.name);
   },
 
   /** The guns on a seat: mounted on it, and for whoever controls a suit, the weapons in its installed cyberware. */
   guns(ride, actor) {
-    const items = [...(ride.vehicle.items ?? [])];
-    const mounted = items.filter((i) => i.type === "weapon" && i.flags?.[VAS]?.mountedPosition === ride.seat.id);
-    const built = ride.driving && !ride.vehicle.flags?.["cpr-neon-hub"]?.vehicle2070
-      ? items.filter((i) => i.type === "cyberware" && i.system?.isWeapon && (i.system?.isInstalled || i.flags?.[VAS]?.installed))
-      : [];
-    return [...mounted, ...built];
+    const built = ride.driving && !ride.vehicle.flags?.["cpr-neon-hub"]?.vehicle2070 ? Vehicles.builtIn(ride.vehicle) : [];
+    return [...Vehicles.guns(ride.vehicle, ride.seat.id), ...built];
   },
 
   _fail(key, data) {
@@ -239,6 +240,8 @@ export const Rides = {
     if (!item || typeof item.createRoll !== "function") return this._fail("NotYourGun");
     const { Run } = await import("../hud/run.js");
     const kind = ["attack", "autofire", "suppressive", "damage"].includes(mode) ? mode : "attack";
+    const fired = await Vehicles.fire(actor, item, { vehicle: ride.vehicle, mode: kind, event });
+    if (fired) return fired.ok ? fired.roll : Vehicles.tell(fired);
     return Run.roll(actor, item, () => (kind === "damage" ? item.createRoll("damage", actor, { damageType: "attack" }) : item.createRoll(kind, actor)), { event, token: ride.token });
   },
 
@@ -366,9 +369,9 @@ export const Rides = {
     return on;
   },
 
-  /** Is this ride a powered suit (ACPA): MMuton's sheet doubling as one, with its chrome built in, and not a Neon Hub 2070 vehicle? */
+  /** Is this ride a powered suit (ACPA): by its flags, its kind, or a hand-made one's chrome and name (scripts/chase/newdash.js)? */
   isSuit(vehicle) {
-    return isSuit(vehicle, VAS);
+    return isSuit(vehicle);
   },
 
   /** GM: say a ride is (true) or isn't (false) a powered suit, or (null) go back to working it out. */
@@ -403,7 +406,7 @@ export const Rides = {
       move: CPR.stat(vehicle, "move"),
       chase: p ? { speed: p.speed ?? null, dv: p.dv ?? null } : null,
       weapons: items.filter((i) => i.type === "weapon").map((w) => ({ name: w.name, rounds: rounds(w) })),
-      built: suit ? items.filter((i) => i.type === "cyberware" && i.system?.isWeapon && (i.system?.isInstalled || i.flags?.[VAS]?.installed)).map((w) => ({ name: w.name, rounds: rounds(w) })) : [],
+      built: suit ? Vehicles.builtIn(vehicle).map((w) => ({ name: w.name, rounds: rounds(w) })) : [],
       nos: t.tanks ? { left: t.left, tanks: t.tanks } : null,
       strips: kit.strips ? { left: stripsLeft(kit.strips, vehicle.flags?.[MODULE_ID]?.[STRIP_FLAG]?.used), total: kit.strips } : null,
       intruders: Hack.intruders(token).map((x) => x.runner.name),

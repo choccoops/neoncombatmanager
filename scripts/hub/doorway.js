@@ -159,7 +159,7 @@ export const Doorway = {
     if (existing) {
       const x = Math.round(point.x - half(existing.width));
       const y = Math.round(point.y - half(existing.height));
-      await existing.update({ x, y }, { animate: false, teleport: true });
+      await Compat.displace(existing, { x, y }, { animate: false, [MODULE_ID]: { free: true } });
       return existing;
     }
     const proto = typeof actor.getTokenDocument === "function" ? await actor.getTokenDocument() : null;

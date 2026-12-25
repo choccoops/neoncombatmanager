@@ -2,6 +2,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { makeActor, makeCombat, registerSettings, asGM, missingKeys, notes, chat } from "./helpers/foundry.mjs";
+import { damageRoll, attackRoll } from "./helpers/cpr-rolls.mjs";
 
 const M = "cpr-neon-combat-manager";
 const HUB = "cpr-neon-hub";
@@ -26,26 +27,6 @@ Hooks.on("createActiveEffect", (e, o, u) => Conditions.onCreate(e, o, u));
 Hooks.on("deleteActiveEffect", (e, o, u) => Conditions.onDelete(e, o, u));
 Registry.refresh();
 
-class CPRAttackRoll {
-  constructor(mods = []) {
-    this.mods = [...mods];
-    this.rollCardExtraArgs = {};
-    this.resultTotal = 14;
-  }
-  addMod(list) {
-    this.mods.push(...list);
-  }
-}
-class CPRAutofireRoll extends CPRAttackRoll {}
-class CPRDamageRoll {
-  constructor(formula, extra = {}) {
-    this.formula = formula;
-    this.mods = [];
-    this.rollCardExtraArgs = { ablationValue: 1 };
-    this.bonusDamage = 5;
-    Object.assign(this, extra);
-  }
-}
 
 const weapon = (id, name, system = {}, fitted = []) => ({ _id: id, name, type: "weapon", system: { isRanged: true, equipped: "equipped", handsReq: 1, quality: "standard", fireModes: { autoFire: 0 }, installedItems: { list: fitted }, ...system } });
 const upgrade = (id, name, variant = null, scope = HUB) => ({ _id: id, name, type: "itemUpgrade", system: { type: "weapon", modifiers: {}, installedItems: { list: [] } }, flags: variant ? { [scope]: { variant } } : {} });
@@ -109,10 +90,10 @@ test("Weapon Tuning: each row's choice is its own rule, and the +3 damage and th
 test("a tuned gun on the rolls: −1 to hit by its name, −3 after the multiplier, 1 more SP, and its weight on whoever holds it", async () => {
   const solo = crew("Tuner", [weapon("w1", "Copperhead", { weaponType: "assaultRifle", damage: "5d6", fireModes: { autoFire: 4 }, magazine: { value: 25, max: 25 } }, ["u1"]), upgrade("u1", TUNING, "dmgminus hitminus ablation heavy")]);
   const gun = solo.items.get("w1");
-  const atk = new CPRAttackRoll([]);
+  const atk = attackRoll([]);
   Arsenal.preDialog(gun, atk);
   assert.deepEqual(atk.mods.map((m) => [m.id, m.value]), [[`${M}-special`, -1]]);
-  const dmg = new CPRDamageRoll("5d6");
+  const dmg = damageRoll("5d6");
   await Arsenal.preRoll(gun, dmg);
   assert.deepEqual(dmg.mods.map((m) => [m.id, m.value, m.source]), [[`${M}-tuning`, -3, "Weapon Tuning"]]);
   assert.equal(dmg.rollCardExtraArgs.ablationValue, 2);
@@ -136,14 +117,14 @@ test("a Bladesmith's edge: Sharpened takes 1 more SP with the first hit each Rou
   const solo = crew("Edge", [weapon("w1", "Katana", { isRanged: false, weaponType: "heavyMelee", damage: "3d6" }, ["u1"]), upgrade("u1", BLADE, "sharpened")]);
   const blade = solo.items.get("w1");
   game.combat = makeCombat([solo], { round: 3 });
-  const first = new CPRDamageRoll("3d6");
+  const first = damageRoll("3d6");
   await Arsenal.preRoll(blade, first);
   assert.deepEqual([first.rollCardExtraArgs.ablationValue, Arsenal.pending.tag.firstAblate], [2, 1]);
-  const second = new CPRDamageRoll("3d6");
+  const second = damageRoll("3d6");
   await Arsenal.preRoll(blade, second);
   assert.deepEqual([second.rollCardExtraArgs.ablationValue, Arsenal.pending.tag.firstAblate], [1, undefined], "the second hit this Round: no more");
   game.combat.round = 4;
-  const next = new CPRDamageRoll("3d6");
+  const next = damageRoll("3d6");
   await Arsenal.preRoll(blade, next);
   assert.equal(next.rollCardExtraArgs.ablationValue, 2, "a new Round");
 });
@@ -155,27 +136,27 @@ test("Burst Mod Internals: a Burst Fire switch (Fixed is always on), three round
   const w = sel.items.get("w1");
   assert.deepEqual(Attachments.buttons(w, sel).map((b) => [b.key, b.on]), [["sw:w1:burst", false]]);
   assert.ok(catalog(sel).weapons[0].buttons.some((b) => b.key === "auto:w1"), "Autofire stays");
-  let atk = new CPRAttackRoll([]);
+  let atk = attackRoll([]);
   Arsenal.preDialog(w, atk);
   await Arsenal.preRoll(w, atk);
   assert.equal(Arsenal.pending.tag.burst, undefined, "switch off: a plain shot");
   assert.equal(await Arsenal.toggle(sel, w, "switch", { id: "burst" }), true);
   assert.equal(sel.flags[M].arsenal.w1.sw.burst, true, "a plain boolean, where Neon Hub reads it");
-  atk = new CPRAttackRoll([]);
+  atk = attackRoll([]);
   Arsenal.preDialog(w, atk);
   await Arsenal.preRoll(w, atk);
   assert.deepEqual(Arsenal.pending.tag.burst, { rounds: 3, short: false, damage: null });
-  let dmg = new CPRDamageRoll("3d6");
+  let dmg = damageRoll("3d6");
   await Arsenal.preRoll(w, dmg);
   assert.deepEqual([dmg.rollCardExtraArgs.ablationValue, Arsenal.pending.tag.ap], [2, true]);
   assert.equal(sel.flags[M].arsenal.w1.sw.burst, true, "it stays on until switched off");
   // Short of three rounds: a normal shot that empties the magazine, and not Armor-Piercing.
   w.system.magazine.value = 2;
-  atk = new CPRAttackRoll([]);
+  atk = attackRoll([]);
   Arsenal.preDialog(w, atk);
   await Arsenal.preRoll(w, atk);
   assert.deepEqual(Arsenal.pending.tag.burst, { rounds: 2, short: true, damage: null });
-  dmg = new CPRDamageRoll("3d6");
+  dmg = damageRoll("3d6");
   await Arsenal.preRoll(w, dmg);
   assert.equal(dmg.rollCardExtraArgs.ablationValue, 1);
   // Fixed: no switch, every Single Shot a burst, no Autofire. Bimodal: the switch, no Autofire. Not chosen: the switch.
@@ -183,7 +164,7 @@ test("Burst Mod Internals: a Burst Fire switch (Fixed is always on), three round
   const fw = fixed.items.get("w1");
   assert.deepEqual(Attachments.buttons(fw, fixed), []);
   assert.ok(!catalog(fixed).weapons[0].buttons.some((b) => b.key === "auto:w1"));
-  atk = new CPRAttackRoll([]);
+  atk = attackRoll([]);
   Arsenal.preDialog(fw, atk);
   await Arsenal.preRoll(fw, atk);
   assert.equal(Arsenal.pending.tag.burst.rounds, 3);
@@ -228,23 +209,23 @@ test("Limiter Removal: charged after a hit in the last 2 Rounds, once a fight, 3
   game.combat = makeCombat([borg], { round: 2 });
   assert.equal(await Arsenal.toggle(borg, fist, "switch", { id: "limiter" }), null);
   assert.match(notes.at(-1)[1], /only after a hit with it in the last 2 Rounds/);
-  await Arsenal.preRoll(fist, new CPRDamageRoll("3d6")); // a hit this Round
+  await Arsenal.preRoll(fist, damageRoll("3d6")); // a hit this Round
   game.combat.round = 4;
   assert.equal(await Arsenal.toggle(borg, fist, "switch", { id: "limiter" }), true);
   assert.match(chat.at(-1).content, /takes the limiters off Gorilla Arm/);
   assert.equal(Uses.plan(borg, fightKey("limiter"), FIGHT).ready, true, "not spent until the attack is made");
-  const atk = new CPRAttackRoll([]);
+  const atk = attackRoll([]);
   Arsenal.preDialog(fist, atk);
   await Arsenal.preRoll(fist, atk);
   assert.deepEqual(Arsenal.pending.tag.switches, ["limiter"]);
   assert.equal(Uses.plan(borg, fightKey("limiter"), FIGHT).ready, false);
-  const dmg = new CPRDamageRoll("3d6");
+  const dmg = damageRoll("3d6");
   await Arsenal.preRoll(fist, dmg);
-  assert.equal(dmg.formula, "6d6");
+  assert.equal(dmg.formula, "6d6dmg");
   assert.deepEqual(Arsenal.pending.tag.effect, { id: "prone", dv: 19, skill: "Athletics" });
-  const after = new CPRDamageRoll("3d6");
+  const after = damageRoll("3d6");
   await Arsenal.preRoll(fist, after);
-  assert.equal(after.formula, "3d6", "one attack's worth");
+  assert.equal(after.formula, "3d6dmg", "one attack's worth");
   assert.equal(await Arsenal.toggle(borg, fist, "switch", { id: "limiter" }), null);
   assert.match(notes.at(-1)[1], /has been used this fight/);
   assert.equal(Attachments.buttons(fist, borg)[0].off, true);
@@ -281,7 +262,7 @@ test("Launch Capacity Override: a reload an Action longer; with its chip and a f
   tube.system.magazine.value = 5;
   assert.equal(await Arsenal.toggle(borg, tube, "switch", { id: "volley" }), true);
   assert.match(chat.at(-1).content, /Barrage charges Projectile Launch System/);
-  const atk = new CPRAttackRoll([]);
+  const atk = attackRoll([]);
   Arsenal.preDialog(tube, atk);
   tube.system.magazine.value = 4; // Cyberpunk RED took the shot's round
   await Arsenal.preRoll(tube, atk);
@@ -289,13 +270,13 @@ test("Launch Capacity Override: a reload an Action longer; with its chip and a f
   assert.deepEqual(Arsenal.pending.tag.switches, ["volley"]);
   assert.equal(tube.system.magazine.value, 0, "the rest of the load went with it");
   assert.deepEqual(Attachments.buttons(tube, borg).map((b) => b.on), [false], "the charge is spent with the shot");
-  const dmg = new CPRDamageRoll("6d6");
+  const dmg = damageRoll("6d6");
   await Arsenal.preRoll(tube, dmg);
-  assert.equal(dmg.formula, "6d6", "the damage is the grenades' own, rolled for each target");
+  assert.equal(dmg.formula, "6d6dmg", "the damage is the grenades' own, rolled for each target");
   assert.match(JSON.stringify(Arsenal.pending.tag), /roll this damage again for each target/i);
   // The next shot is an ordinary one.
   tube.system.magazine.value = 5;
-  const next = new CPRAttackRoll([]);
+  const next = attackRoll([]);
   Arsenal.preDialog(tube, next);
   await Arsenal.preRoll(tube, next);
   assert.equal(Arsenal.pending.tag.volley, undefined);
@@ -325,13 +306,13 @@ test("Spatial Mapping, Data Tunnelling and Vulnerability Analytics: each behind 
   const gun = eye.items.get("w1");
   assert.deepEqual(Attachments.buttons(gun, eye).map((b) => b.key), ["sw:w1:weakSpot"]);
   assert.equal(await Arsenal.toggle(eye, gun, "switch", { id: "weakSpot" }), true);
-  const atk = new CPRAttackRoll([]);
+  const atk = attackRoll([]);
   Arsenal.preDialog(gun, atk);
   assert.deepEqual(atk.mods.map((m) => m.value), [-4]);
   await Arsenal.preRoll(gun, atk);
-  const dmg = new CPRDamageRoll("3d6");
+  const dmg = damageRoll("3d6");
   await Arsenal.preRoll(gun, dmg);
-  assert.deepEqual([dmg.formula, dmg.rollCardExtraArgs.ablationValue], ["5d6", 3]);
+  assert.deepEqual([dmg.formula, dmg.rollCardExtraArgs.ablationValue], ["5d6dmg", 3]);
   assert.ok(Arsenal.pending.tag.critFitted.some((t) => /three times/.test(t)));
 });
 
@@ -352,12 +333,12 @@ test("leftovers: a Tower Style shield weighs on whoever carries it; Blazing Fury
   assert.deepEqual(Attachments.buttons(fist, brawler).map((b) => b.key), ["sw:f1:fury"]);
   assert.deepEqual(Attachments.buttons(brawler.items.get("w2"), brawler), [], "not for a gun");
   await Arsenal.toggle(brawler, fist, "switch", { id: "fury" });
-  const atk = new CPRAttackRoll([]);
+  const atk = attackRoll([]);
   Arsenal.preDialog(fist, atk);
   assert.deepEqual(atk.mods.map((m) => m.value), [-4]);
   await Arsenal.preRoll(fist, atk);
   // No Evasion roll to read and nobody says the margin (the test's dialog answers nothing): the rule is said, the dice stand.
-  await Arsenal.preRoll(fist, new CPRDamageRoll("2d6"));
+  await Arsenal.preRoll(fist, damageRoll("2d6"));
   assert.ok(Arsenal.pending.tag.fitted.some((t) => /halve this damage/.test(t)));
 
   const twins = crew("Twins", [weapon("w1", "Ajax", {}, ["u1"]), weapon("w2", "Lexington", {}, ["u2"]), upgrade("u1", "Twin-Linked"), upgrade("u2", "Twin-Linked")]);

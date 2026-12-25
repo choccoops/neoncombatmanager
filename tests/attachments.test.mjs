@@ -2,6 +2,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { makeActor, registerSettings, settle, asGM, missingKeys } from "./helpers/foundry.mjs";
+import { damageRoll, attackRoll, CPRAutofireRoll, CPRSuppressiveFireRoll } from "./helpers/cpr-rolls.mjs";
 
 const M = "cpr-neon-combat-manager";
 const SYS = "cyberpunk-red-core";
@@ -22,27 +23,6 @@ Hooks.on("createActiveEffect", (e, o, u) => Conditions.onCreate(e, o, u));
 Hooks.on("deleteActiveEffect", (e, o, u) => Conditions.onDelete(e, o, u));
 Registry.refresh();
 
-class CPRAttackRoll {
-  constructor(mods = []) {
-    this.mods = [...mods];
-    this.rollCardExtraArgs = {};
-    this.resultTotal = 14;
-  }
-  addMod(list) {
-    this.mods.push(...list);
-  }
-}
-class CPRAutofireRoll extends CPRAttackRoll {}
-class CPRSuppressiveFireRoll extends CPRAttackRoll {}
-class CPRDamageRoll {
-  constructor(formula, extra = {}) {
-    this.formula = formula;
-    this.mods = [];
-    this.rollCardExtraArgs = { ablationValue: 1 };
-    this.bonusDamage = 5;
-    Object.assign(this, extra);
-  }
-}
 
 const desc = (rule) => ({ value: `<p>${rule}</p><p><strong>Class:</strong> x</p>` });
 const weapon = (id, name, system = {}, fitted = []) => ({ _id: id, name, type: "weapon", system: { isRanged: true, equipped: "equipped", handsReq: 1, quality: "standard", fireModes: { autoFire: 0 }, installedItems: { list: fitted }, ...system } });
@@ -210,34 +190,34 @@ test("on the rolls: an attachment's modifier by the weapon's name, its dice and 
   ]);
   fury.isOwner = true;
   const gun = fury.items.get("w1");
-  const single = new CPRAttackRoll([]);
+  const single = attackRoll([]);
   Arsenal.preDialog(gun, single);
   assert.equal(single.mods.length, 0, "a Single Shot: nothing");
   await Arsenal.preRoll(gun, single);
   assert.deepEqual(Arsenal.pending.tag.fitted, ["Improved Silencer: silenced. Hearing the shot takes −2 to Perception (−4 with Subsonic ammo)."]);
   fury.flags[SYS] = { "firetype-w1": "autofire" };
-  const auto = new CPRAutofireRoll([]);
+  const auto = attackRoll([], { Type: CPRAutofireRoll });
   Arsenal.preDialog(gun, auto);
   assert.deepEqual(auto.mods.map((m) => [m.id, m.value, m.source]), [[`${M}-special`, 1, "Ajax"]]);
   // Autofire damage: 2d6 as ever until the Two hands switch is on; then 3d6, the lowest dropped.
-  const d1 = new CPRDamageRoll("2d6", { isAutofire: true });
+  const d1 = damageRoll("2d6", { isAutofire: true });
   await Arsenal.preRoll(gun, d1);
-  assert.equal(d1.formula, "2d6");
+  assert.equal(d1.formula, "2d6dmg");
   const { catalog } = await import("../scripts/hud/catalog.js");
   assert.ok(catalog(fury).weapons[0].buttons.some((b) => b.key === "2h:w1"), "the switch is offered for the stock");
   assert.equal(await Arsenal.toggle(fury, gun, "twoHands"), true);
-  const d2 = new CPRDamageRoll("2d6", { isAutofire: true });
+  const d2 = damageRoll("2d6", { isAutofire: true });
   await Arsenal.preRoll(gun, d2);
-  assert.equal(d2.formula, "3d6dl1");
+  assert.equal(d2.formula, "3d6dl1dmg");
   assert.equal(Arsenal.pending.tag.dropLowest, "3d6dl1");
   // Suppressive Fire: the Oppressor's line. An Aimed Shot's damage: Headtoll's die.
   fury.flags[SYS] = { "firetype-w1": "suppressive" };
-  await Arsenal.preRoll(gun, new CPRSuppressiveFireRoll([]));
+  await Arsenal.preRoll(gun, attackRoll([], { Type: CPRSuppressiveFireRoll }));
   assert.ok(Arsenal.pending.tag.fitted.some((t) => t.startsWith("Oppressor:")));
   fury.flags[SYS] = { "firetype-w1": "aimed" };
-  const d3 = new CPRDamageRoll("5d6", { location: "head" });
+  const d3 = damageRoll("5d6", { location: "head" });
   await Arsenal.preRoll(gun, d3);
-  assert.equal(d3.formula, "6d6");
+  assert.equal(d3.formula, "6d6dmg");
   assert.equal(Arsenal.pending.tag.aimedDice, 1);
 
   // Chrome with enhancements: a Mantis Blade that's Spring Loaded and Serrated, with a K.O. and a Severance on it.
@@ -247,13 +227,13 @@ test("on the rolls: an attachment's modifier by the weapon's name, its dice and 
   ]);
   borg.isOwner = true;
   const blade = borg.items.get("c1");
-  const swing = new CPRAttackRoll([]);
+  const swing = attackRoll([]);
   Arsenal.preDialog(blade, swing);
   assert.equal(swing.mods[0].value, -2, "Haemocide");
   const { Run } = await import("../scripts/hud/run.js");
   assert.ok(!catalog(borg).weapons[0].buttons.some((b) => b.key === "aim:c1"), "and no Aimed Shots");
   assert.equal(await Run.action(borg, "aim:c1"), null);
-  const cut = new CPRDamageRoll("3d6");
+  const cut = damageRoll("3d6");
   await Arsenal.preRoll(blade, cut);
   assert.equal(cut.rollCardExtraArgs.ablationValue, 3, "1, and 1 more from each");
   assert.equal(Arsenal.pending.tag.effect, undefined, "not at the head: no K.O.");
@@ -261,7 +241,7 @@ test("on the rolls: an attachment's modifier by the weapon's name, its dice and 
   // (Haemocide rules out Aimed Shots; without it, an Aimed Shot at the head brings both up.)
   blade.system.installedItems.list = ["e1", "e2", "e3", "e4"];
   borg.flags[SYS] = { "firetype-c1": "aimed" };
-  const head = new CPRDamageRoll("3d6", { location: "head" });
+  const head = damageRoll("3d6", { location: "head" });
   await Arsenal.preRoll(blade, head);
   assert.deepEqual(Arsenal.pending.tag.effect, { id: "prone", dv: 13, skill: "Athletics", own: true });
   assert.equal(Arsenal.pending.tag.fitted.length, 2, "Severance on an Aimed Shot's damage, and the K.O.'s check");
@@ -276,12 +256,12 @@ test("Power Rebuild mods: Pyro and Swiss Cheese trade its +5 Bonus Damage away; 
     return a;
   };
   const plain = mk("Plain", []);
-  const d0 = new CPRDamageRoll("4d6");
+  const d0 = damageRoll("4d6");
   await Arsenal.preRoll(plain.items.get("w1"), d0);
   assert.equal(d0.bonusDamage, 10, "a Power gun's +5");
   const pyro = mk("Pyro", ["Pyro", "Critochet"]);
   const gun = pyro.items.get("w1");
-  const d1 = new CPRDamageRoll("4d6");
+  const d1 = damageRoll("4d6");
   await Arsenal.preRoll(gun, d1);
   assert.equal(d1.bonusDamage, 5, "given up");
   assert.equal(Arsenal.pending.tag.critBonus, 0, "so no Power crit on the card");
@@ -289,17 +269,17 @@ test("Power Rebuild mods: Pyro and Swiss Cheese trade its +5 Bonus Damage away; 
   assert.deepEqual(Arsenal.pending.tag.critFitted.map((t) => t.split(":")[0]), ["Pyro"], "no ricochet: Critochet keeps quiet");
   // A ricochet, then its damage.
   await Rebuilds.toggleRicochet(pyro, gun);
-  await Arsenal.preRoll(gun, new CPRAttackRoll([]));
+  await Arsenal.preRoll(gun, attackRoll([]));
   assert.equal(Arsenal.pending.tag.ricochet, true);
   assert.equal(Rebuilds.state(pyro, gun).ricochet, false, "the switch goes off");
-  await Arsenal.preRoll(gun, new CPRDamageRoll("4d6"));
+  await Arsenal.preRoll(gun, damageRoll("4d6"));
   assert.deepEqual(Arsenal.pending.tag.critFitted.map((t) => t.split(":")[0]), ["Pyro", "Critochet"]);
-  await Arsenal.preRoll(gun, new CPRAttackRoll([]));
-  await Arsenal.preRoll(gun, new CPRDamageRoll("4d6"));
+  await Arsenal.preRoll(gun, attackRoll([]));
+  await Arsenal.preRoll(gun, damageRoll("4d6"));
   assert.deepEqual(Arsenal.pending.tag.critFitted.map((t) => t.split(":")[0]), ["Pyro"], "the next, straight shot");
   // With the Rebuild traits switched off there's no +5 to give up, and nothing goes below the plain 5.
   await Settings.set("arsenalRebuilds", false);
-  const d2 = new CPRDamageRoll("4d6");
+  const d2 = damageRoll("4d6");
   await Arsenal.preRoll(mk("Swiss", ["Swiss Cheese"]).items.get("w1"), d2);
   assert.equal(d2.bonusDamage, 5);
 });
@@ -314,15 +294,15 @@ test("a link on the gun: a Smartgun Link or an Integrated Smartlink; the built-i
   };
   const port = { _id: "n1", name: "Neuroport", type: "cyberware", system: { isInstalled: true } };
   const linked = mk("Linked", "Integrated Smartlink", [port]);
-  await Arsenal.preRoll(linked.items.get("w1"), new CPRAttackRoll([]));
+  await Arsenal.preRoll(linked.items.get("w1"), attackRoll([]));
   assert.equal(Arsenal.pending.tag.smartLink, true);
   assert.equal(Arsenal.pending.tag.gunNoLink, undefined);
   const loose = mk("Loose", "Integrated Smartlink");
-  await Arsenal.preRoll(loose.items.get("w1"), new CPRAttackRoll([]));
+  await Arsenal.preRoll(loose.items.get("w1"), attackRoll([]));
   assert.equal(Arsenal.pending.tag.smartLink, false);
   assert.equal(Arsenal.pending.tag.gunNoLink, true);
   const old = mk("Old", "Smartgun Link");
-  await Arsenal.preRoll(old.items.get("w1"), new CPRAttackRoll([]));
+  await Arsenal.preRoll(old.items.get("w1"), attackRoll([]));
   assert.equal(Arsenal.pending.tag.smartLink, true, "as before");
   assert.equal(Arsenal.pending.tag.gunNoLink, undefined);
 });

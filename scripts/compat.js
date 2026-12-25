@@ -1,38 +1,17 @@
+import { MODULE_ID } from "./constants.js";
+
+/** What the ids of Neon Lights' own light sources start with. */
+export const LIGHT_SOURCE = `${MODULE_ID}.light.`;
+
 /**
- * Compatibility layer: Foundry VTT v12 (what Cyberpunk RED - CORE 0.92 runs on) and v13+.
+ * Compatibility layer: the one place this module reaches Foundry VTT v13's own API.
  *
- * Every Foundry API that moved, was renamed or changed shape between v12 and v13 is reached
- * through here, so the rest of the module never touches a deprecated global or guesses a
- * signature. Lookups prefer the v13 namespaced path and fall back to the v12 global.
+ * Every Foundry API that has moved or changed shape between generations is reached through here,
+ * so the next move means changing one file, and the rest of the module never touches a deprecated
+ * global. (The v12 fallbacks went with 1.87.0, which needs Foundry v13.)
  * `npm run check` fails the build if another file uses one of the moved globals directly.
  */
-const ns = (path) => foundry.utils.getProperty(globalThis, path);
-
-/**
- * Foundry v12 globals, by name. v12 declares its classes with top-level `class` statements:
- * global names a script can use, but not properties of globalThis, so `globalThis.TextEditor`
- * is undefined there. Each is read as a bare identifier instead.
- */
-const V12 = {
-  FilePicker: () => (typeof FilePicker === "undefined" ? undefined : FilePicker),
-  TextEditor: () => (typeof TextEditor === "undefined" ? undefined : TextEditor),
-  renderTemplate: () => (typeof renderTemplate === "undefined" ? undefined : renderTemplate),
-  loadTemplates: () => (typeof loadTemplates === "undefined" ? undefined : loadTemplates),
-  CombatTracker: () => (typeof CombatTracker === "undefined" ? undefined : CombatTracker),
-  PreciseText: () => (typeof PreciseText === "undefined" ? undefined : PreciseText)
-};
-const v12 = (name) => globalThis[name] ?? V12[name]?.();
-
 export const Compat = {
-  /** 12, 13, ... */
-  get generation() {
-    return Number(game.release?.generation ?? 12);
-  },
-
-  get isV13() {
-    return this.generation >= 13;
-  },
-
   get ApplicationV2() {
     return foundry.applications.api.ApplicationV2;
   },
@@ -46,39 +25,35 @@ export const Compat = {
   },
 
   get FilePicker() {
-    return ns("foundry.applications.apps.FilePicker.implementation") ?? v12("FilePicker");
+    return foundry.applications.apps.FilePicker.implementation;
   },
 
   get TextEditor() {
-    return ns("foundry.applications.ux.TextEditor.implementation") ?? v12("TextEditor");
+    return foundry.applications.ux.TextEditor.implementation;
   },
 
   renderTemplate(path, data) {
-    const fn = ns("foundry.applications.handlebars.renderTemplate") ?? v12("renderTemplate");
-    return fn(path, data);
+    return foundry.applications.handlebars.renderTemplate(path, data);
   },
 
   loadTemplates(paths) {
-    const fn = ns("foundry.applications.handlebars.loadTemplates") ?? v12("loadTemplates");
-    return fn(paths);
+    return foundry.applications.handlebars.loadTemplates(paths);
   },
 
-  /** Canvas text that stays sharp (v13 moved it under foundry.canvas.containers). */
+  /** Canvas text that stays sharp. */
   get PreciseText() {
-    return ns("foundry.canvas.containers.PreciseText") ?? v12("PreciseText");
+    return foundry.canvas.containers.PreciseText;
   },
 
-  /** Hooks hand AppV1 apps a jQuery object and AppV2 apps an HTMLElement: always get the element. */
+  /** Hooks hand AppV2 apps an HTMLElement and the few AppV1 apps left (other modules' too) a jQuery object: always get the element. */
   element(html) {
     if (!html) return null;
     if (html instanceof HTMLElement) return html;
     return html[0] ?? null;
   },
 
-  /** The chat message render hook: v13 renamed it and passes an HTMLElement. */
-  get chatRenderHook() {
-    return this.isV13 ? "renderChatMessageHTML" : "renderChatMessage";
-  },
+  /** The chat message render hook (it passes an HTMLElement). */
+  chatRenderHook: "renderChatMessageHTML",
 
   /* ---------------------------------------- */
   /*  Users                                   */
@@ -97,33 +72,29 @@ export const Compat = {
   /*  Scenes and lighting                     */
   /* ---------------------------------------- */
 
-  /** Scene darkness, 0 (day) to 1 (night). v12 moved it to scene.environment. */
+  /** Scene darkness, 0 (day) to 1 (night). */
   darkness(scene) {
-    if (!scene) return 0;
-    const env = scene.environment?.darknessLevel;
-    if (Number.isFinite(env)) return env;
-    return Number(scene.darkness ?? 0) || 0;
+    return Number(scene?.environment?.darknessLevel) || 0;
   },
 
   /**
    * Global illumination: { enabled, max } where max is the darkness at or below which the
-   * whole scene counts as lit. v12: scene.environment.globalLight; v11: globalLight(Threshold).
+   * whole scene counts as lit.
    */
   globalLight(scene) {
     const gl = scene?.environment?.globalLight;
-    if (gl) return { enabled: !!gl.enabled, max: Number.isFinite(gl.darkness?.max) ? gl.darkness.max : 1 };
-    return { enabled: !!scene?.globalLight, max: scene?.globalLightThreshold ?? 1 };
+    return { enabled: !!gl?.enabled, max: Number.isFinite(gl?.darkness?.max) ? gl.darkness.max : 1 };
   },
 
-  /** Active light sources on the canvas (ambient lights and token lights), excluding darkness sources. */
+  /** Active light sources on the canvas (ambient lights and token lights), excluding darkness sources and Neon Lights' own (a muzzle flash lights nobody's way). */
   lightSources() {
     const sources = canvas?.effects?.lightSources;
     if (!sources) return [];
     const list = typeof sources.values === "function" ? [...sources.values()] : [...sources];
-    return list.filter((s) => s && s.active !== false && !s.isDarkness && !s.isPreview);
+    return list.filter((s) => s && s.active !== false && !s.isDarkness && !s.isPreview && !String(s.sourceId ?? "").startsWith(LIGHT_SOURCE) && !s.object?.document?.flags?.[MODULE_ID]?.flash);
   },
 
-  /** Is a canvas point inside a darkness source (v12 darkness lights)? */
+  /** Is a canvas point inside a darkness source (a darkness light)? */
   insideDarkness(point, elevation = 0) {
     try {
       if (typeof canvas?.effects?.testInsideDarkness === "function") return !!canvas.effects.testInsideDarkness(point, elevation);
@@ -133,7 +104,7 @@ export const Compat = {
     return false;
   },
 
-  /** Regions of a scene (v12+), empty before. */
+  /** Regions of a scene. */
   regions(scene) {
     return scene?.regions ? [...scene.regions] : [];
   },
@@ -151,30 +122,28 @@ export const Compat = {
 
   /** Distance in grid units (m/yds) between two canvas points. */
   measure(a, b) {
+    return this.measurePath([a, b]);
+  },
+
+  /** Distance in grid units (m/yds) along a path of canvas points, corners and all. */
+  measurePath(points) {
+    const list = (points ?? []).filter(Boolean).map((p) => ({ x: p.x, y: p.y }));
+    if (list.length < 2) return 0;
     try {
       const grid = canvas?.grid;
-      if (typeof grid?.measurePath === "function") return Number(grid.measurePath([a, b]).distance) || 0;
-      if (typeof grid?.measureDistance === "function") return Number(grid.measureDistance(a, b, { gridSpaces: true })) || 0;
+      if (typeof grid?.measurePath === "function") return Number(grid.measurePath(list).distance) || 0;
     } catch {
-      /* fall through */
+      /* no grid yet: fall through */
     }
     const size = canvas?.dimensions?.size || 100;
     const per = canvas?.dimensions?.distance || 2;
-    return (Math.hypot(b.x - a.x, b.y - a.y) / size) * per;
+    return list.slice(1).reduce((sum, p, i) => sum + (Math.hypot(p.x - list[i].x, p.y - list[i].y) / size) * per, 0);
   },
 
   /** The middle of the grid square under a canvas point. */
   snapCenter(point) {
     const grid = canvas?.grid;
-    try {
-      if (typeof grid?.getSnappedPoint === "function") return grid.getSnappedPoint(point, { mode: CONST.GRID_SNAPPING_MODES.CENTER });
-      if (typeof grid?.getCenter === "function") {
-        const [x, y] = grid.getCenter(point.x, point.y);
-        return { x, y };
-      }
-    } catch {
-      /* fall through */
-    }
+    if (typeof grid?.getSnappedPoint === "function") return grid.getSnappedPoint(point, { mode: CONST.GRID_SNAPPING_MODES.CENTER });
     const size = canvas?.dimensions?.size || 100;
     return { x: (Math.floor(point.x / size) + 0.5) * size, y: (Math.floor(point.y / size) + 0.5) * size };
   },
@@ -183,6 +152,42 @@ export const Compat = {
   get mousePosition() {
     const p = canvas?.mousePosition ?? canvas?.app?.renderer?.events?.pointer?.getLocalPosition?.(canvas.stage);
     return p ? { x: p.x, y: p.y } : null;
+  },
+
+  /** A canvas point on the page, in pixels; null before there's a canvas. */
+  toClient(point) {
+    const c = globalThis.canvas;
+    if (typeof c?.clientCoordinatesFromCanvas === "function") return c.clientCoordinatesFromCanvas(point);
+    const t = c?.stage?.worldTransform;
+    if (!t) return null;
+    const view = c.app?.view?.getBoundingClientRect?.() ?? { left: 0, top: 0 };
+    return { x: t.a * point.x + t.tx + view.left, y: t.d * point.y + t.ty + view.top };
+  },
+
+  /** A token's box where it's drawn (a climber drawn apart is drawn smaller), in the canvas's own coordinates. */
+  tokenBox(token) {
+    const size = Number(globalThis.canvas?.grid?.size) || 100;
+    const drawn = Number(token.scale?.x) || 1;
+    return {
+      x: Number(token.x ?? token.document?.x) || 0,
+      y: Number(token.y ?? token.document?.y) || 0,
+      w: (Number(token.w) || (Number(token.document?.width) || 1) * size) * drawn,
+      h: (Number(token.h) || (Number(token.document?.height) || 1) * size) * drawn
+    };
+  },
+
+  /** The same box on the page, in pixels. */
+  tokenRect(token) {
+    const box = this.tokenBox(token);
+    const p = this.toClient({ x: box.x, y: box.y });
+    const zoom = Number(globalThis.canvas?.stage?.scale?.x) || 1;
+    return p ? { x: p.x, y: p.y, w: box.w * zoom, h: box.h * zoom } : null;
+  },
+
+  /** Is something being dragged or drawn on the map, or the token HUD open? */
+  get canvasBusy() {
+    const c = globalThis.canvas;
+    return !!(c?.tokens?.preview?.children?.length || c?.templates?.preview?.children?.length || c?.hud?.token?.rendered);
   },
 
   /**
@@ -204,59 +209,95 @@ export const Compat = {
 
   /** Target these tokens (by id) for this user, replacing the targets they had. */
   setTargets(ids) {
-    if (typeof canvas?.tokens?.setTargets === "function") return canvas.tokens.setTargets(ids, { mode: "replace" });
-    return game.user?.updateTokenTargets?.(ids);
+    return canvas?.tokens?.setTargets?.(ids, { mode: "replace" });
   },
 
   /* ---------------------------------------- */
-  /*  Status effects                          */
+  /*  Token movement                          */
   /* ---------------------------------------- */
 
-  /** Toggle a status on an actor (v12+: Actor#toggleStatusEffect), else through a token. */
-  async toggleStatus(actor, statusId, { active, overlay = false } = {}) {
-    if (typeof actor?.toggleStatusEffect === "function") return actor.toggleStatusEffect(statusId, { active, overlay });
-    const token = actor?.getActiveTokens?.()[0];
-    const status = CONFIG.statusEffects.find((s) => s.id === statusId);
-    if (token && status) return token.toggleEffect(status, { active, overlay });
-    return null;
+  /**
+   * Ask before a token moves (on the mover's own client; answer false to refuse). v13 plans a whole
+   * move, corners included, before any of it is made: the callback gets where it ends.
+   * @param {(doc, changes: {x, y}, options: object, userId: string, movement: object) => boolean|void} fn
+   *   changes: the end position; options: the update's own (this module's marks on it included),
+   *   with isUndo (Ctrl+Z) added
+   */
+  onPreMove(fn) {
+    return Hooks.on("preMoveToken", (doc, movement, operation) => {
+      // The rest of a move already asked about (it was cut in legs by a Region on the way).
+      if (movement?.chain?.length) return true;
+      const to = movement?.pending?.waypoints?.at?.(-1) ?? movement?.destination;
+      const from = movement?.origin ?? doc;
+      if (!to || (to.x === from.x && to.y === from.y)) return true;
+      return fn(doc, { x: to.x, y: to.y }, { ...(operation ?? {}), isUndo: movement.method === "undo" || !!operation?.isUndo }, game.user?.id, movement);
+    });
   },
 
-  /** Combatants marked defeated: v12 also uses the DEFEATED status. */
-  get defeatedStatus() {
-    return CONFIG.specialStatusEffects?.DEFEATED ?? "dead";
+  /**
+   * Hear of a token that has moved, on every client: the update's hook, which carries this module's
+   * marks in its options, with how the token went (v13 keeps that on the document).
+   * @param {(doc, changed: object, options: object, userId: string, movement: object|null) => void} fn
+   */
+  onMoved(fn) {
+    return Hooks.on("updateToken", (doc, changed, options, userId) => {
+      if (!("x" in (changed ?? {}) || "y" in (changed ?? {}))) return;
+      const m = doc?.movement ?? null;
+      const end = m?.passed?.waypoints?.at?.(-1) ?? m?.destination;
+      const movement = end && end.x === doc.x && end.y === doc.y ? m : null;
+      fn(doc, changed, { ...(options ?? {}), isUndo: movement?.method === "undo" || !!options?.isUndo }, userId, movement);
+    });
+  },
+
+  /**
+   * The middles of a token along a move: where it stood, each corner it turned, and where it is
+   * (`whole`: and where it is still to go). Null when the move doesn't say.
+   */
+  pathOf(doc, movement, { whole = false } = {}) {
+    if (!movement?.origin) return null;
+    const size = doc?.parent?.grid?.size ?? canvas?.dimensions?.size ?? 100;
+    const half = { x: ((Number(doc?.width) || 1) * size) / 2, y: ((Number(doc?.height) || 1) * size) / 2 };
+    const on = [movement.origin, ...(movement.passed?.waypoints ?? []), ...(whole ? movement.pending?.waypoints ?? [] : [])];
+    return on.length > 1 ? on.map((p) => ({ x: p.x + half.x, y: p.y + half.y })) : null;
+  },
+
+  /**
+   * Put a token somewhere without it walking there (a stair, a doorway): no path, no walls, nothing
+   * spent. `options` go on the update.
+   * @param {{ x: number, y: number, elevation?: number }} to
+   */
+  displace(doc, to, options = {}) {
+    if (typeof doc?.move === "function" && ("x" in to || "y" in to)) return doc.move({ ...to, action: "displace" }, { showRuler: false, ...options });
+    return doc.update(to, options);
   },
 
   /* ---------------------------------------- */
   /*  Interface                               */
   /* ---------------------------------------- */
 
-  /** Where top-of-screen overlays live (v12 and v13 both have #ui-top). */
+  /** Where top-of-screen overlays live (#ui-top). */
   get uiTop() {
     return document.getElementById("ui-top") ?? document.body;
   },
 
-  /** Where bottom-of-screen overlays live (v12 and v13 both have #ui-bottom, holding the hotbar). */
+  /** Where bottom-of-screen overlays live (#ui-bottom, holding the hotbar). */
   get uiBottom() {
     return document.getElementById("ui-bottom") ?? document.body;
   },
 
   /**
-   * Add buttons to the token controls (or the walls controls). v12 hands getSceneControlButtons an
-   * array of controls with tool arrays and onClick; v13 an object of controls ("tokens", "walls")
-   * with tool objects and onChange.
-   * @param {object[]|object} controls
-   * @param {object[]} tools - { name, title, icon, onClick, visible? }
-   * @param {"token"|"walls"} [layer]
+   * Add buttons to a set of scene controls. getSceneControlButtons hands over the controls by name
+   * ("tokens", "walls", "tiles"), each with its tools by name.
+   * @param {object} controls
+   * @param {object[]} tools - { name, title, icon, onClick, visible?, order? }
+   * @param {string} [layer]
    */
-  addSceneTools(controls, tools, layer = "token") {
-    const token = Array.isArray(controls)
-      ? controls.find((c) => c.name === layer)
-      : layer === "token" ? controls?.tokens ?? controls?.token : controls?.[layer];
-    if (!token) return;
+  addSceneTools(controls, tools, layer = "tokens") {
+    const set = controls?.[layer];
+    if (!set?.tools) return;
     tools.forEach((t, i) => {
-      const tool = { name: t.name, title: t.title, icon: t.icon, button: true, visible: t.visible ?? true, order: t.order ?? 100 + i, onClick: () => t.onClick(), onChange: () => t.onClick() };
-      if (Array.isArray(token.tools)) token.tools.push(tool);
-      else if (token.tools) token.tools[t.name] = tool;
+      // onChange only: with an onClick as well, v13 calls both.
+      set.tools[t.name] = { name: t.name, title: t.title, icon: t.icon, button: true, visible: t.visible ?? true, order: t.order ?? 100 + i, onChange: () => t.onClick() };
     });
   },
 

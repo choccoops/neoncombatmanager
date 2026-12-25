@@ -13,6 +13,8 @@ import { flightFor, squaresBetween, BLOOM_LEAD } from "./timing.js";
 import { Defense } from "./defense.js";
 import { Cover } from "../cover/cover.js";
 import { Dv } from "./dv.js";
+import { Flash } from "./flash.js";
+import { placePreview } from "./place.js";
 import { templateData, tokenInside, centerOf, sideOf, blownBack, blowBackMetres, ammoEffect, scatter } from "./area.js";
 import { L, esc } from "../util.js";
 
@@ -42,17 +44,6 @@ export function damageFromHtml(html) {
     ignoreBelowSP: num("ignore-below-sp"),
     lethal: !/^false$/i.test(attr("damage-lethal"))
   };
-}
-
-/**
- * How much to scale a square template's diagonal so it draws the side wanted, pure: 1 when it
- * already does (or can't be measured).
- * @param {number} drawn - the side Foundry drew, in pixels
- * @param {number} wanted - the side it should be, in pixels
- */
-export function squareFit(drawn, wanted) {
-  if (!(drawn > 0) || !(wanted > 0) || Math.abs(drawn - wanted) <= 1) return 1;
-  return wanted / drawn;
 }
 
 /** Has a blast gone off (so its template has done its job)? Pure: not a miss still to be moved, not smoke that stays. */
@@ -130,15 +121,7 @@ export const Blast = {
     const grid = this.grid();
     const origin = token.center;
     const target = [...(game.user.targets ?? [])][0]?.center ?? null;
-    // Foundry draws a square from its diagonal, and how long that diagonal must be depends on the
-    // scene's rule for diagonals (equidistant: a 10 m square came out 14 m, 7 squares for 5). So
-    // the preview is measured once it's drawn and the diagonal scaled until the square is right.
-    let fit = 1;
-    const at = (p) => {
-      const { side, ...d } = area.shape === "cone" ? templateData(area, { origin, toward: p }, grid) : templateData(area, { center: Compat.snapCenter(p) }, grid);
-      if (d.t === "rect") d.distance *= fit;
-      return d;
-    };
+    const at = (p) => (area.shape === "cone" ? templateData(area, { origin, toward: p }, grid) : templateData(area, { center: Compat.snapCenter(p) }, grid));
     const flags = {
       [MODULE_ID]: {
         blast: {
@@ -152,68 +135,14 @@ export const Blast = {
         }
       }
     };
-    const cls = CONFIG.MeasuredTemplate.documentClass;
-    const doc = new cls({ ...at(target ?? { x: origin.x + grid.size * 3, y: origin.y }), user: game.user.id, fillColor: game.user.color?.css ?? game.user.color ?? "#ff2a6d", flags }, { parent: canvas.scene });
-    const preview = new CONFIG.MeasuredTemplate.objectClass(doc);
-    await preview.draw();
-    const calibrate = () => {
-      if (fit !== 1 || area.shape !== "rect") return;
-      const f = squareFit(Number(preview.shape?.width), (area.size / grid.distance) * grid.size);
-      if (f === 1) return;
-      fit = f;
-      doc.updateSource({ distance: doc.distance * fit });
-    };
-    calibrate();
-    const layer = canvas.templates;
-    const before = canvas.activeLayer;
-    layer.activate?.();
-    layer.preview?.addChild(preview);
-    ui.notifications.info(L(`${LANG}.Arsenal.PlaceHint`, { size: area.size }));
-    return new Promise((resolve) => {
-      let done = false;
-      const refresh = () => {
-        if (typeof preview.refresh === "function") preview.refresh();
-        else preview.renderFlags?.set?.({ refreshShape: true, refreshPosition: true });
-      };
-      const move = () => {
-        const p = Compat.mousePosition;
-        if (!p) return;
-        calibrate();
-        doc.updateSource(at(p));
-        refresh();
-      };
-      const finish = async (ok) => {
-        if (done) return;
-        done = true;
-        canvas.stage.off("pointermove", move);
-        canvas.stage.off("pointerdown", down);
-        document.removeEventListener("keydown", key, true);
-        layer.preview?.removeChild(preview);
-        preview.destroy?.({ children: true });
-        before?.activate?.();
-        if (!ok) return resolve(null);
-        const [created] = await canvas.scene.createEmbeddedDocuments("MeasuredTemplate", [doc.toObject()]);
-        if (created) this.retarget(created);
-        resolve(created ?? null);
-      };
-      const down = (ev) => {
-        const b = ev.button ?? ev.data?.button;
-        if (b === 0) finish(true);
-        else if (b === 2) finish(false);
-      };
-      const key = (ev) => {
-        if (ev.key === "Escape") {
-          ev.stopPropagation();
-          finish(false);
-        }
-      };
-      canvas.stage.on("pointermove", move);
-      canvas.stage.on("pointerdown", down);
-      document.addEventListener("keydown", key, true);
-      refresh();
-      calibrate();
-      refresh();
+    const doc = await placePreview({
+      at, start: target ?? { x: origin.x + grid.size * 3, y: origin.y }, width: area.shape === "rect" ? (area.size / grid.distance) * grid.size : 0,
+      data: { flags }, hint: L(`${LANG}.Arsenal.PlaceHint`, { size: area.size })
     });
+    if (!doc) return null;
+    const [created] = await canvas.scene.createEmbeddedDocuments("MeasuredTemplate", [doc.toObject()]);
+    if (created) this.retarget(created);
+    return created ?? null;
   },
 
   /** Target everyone in the area (the attacker's client). */
@@ -245,10 +174,11 @@ export const Blast = {
    * area, draws the shot and the blast, and posts the result.
    */
   async onAttack(r, doc) {
-    const actor = game.actors.get(r.actorId);
-    const item = actor?.items.get(r.itemId);
     const b = doc.flags[MODULE_ID].blast;
     const token = canvas.tokens?.get(b.tokenId);
+    // The token's own actor: a mook's launcher may be on its token alone.
+    const actor = token?.actor?.id === r.actorId ? token.actor : game.actors.get(r.actorId);
+    const item = actor?.items.get(r.itemId);
     const grid = this.grid();
     const center = centerOf(doc, grid);
     let dv;
@@ -324,7 +254,7 @@ export const Blast = {
 
   /** Every client draws and hears the blast (Sequencer effects are shared; sounds are each player's). */
   detonate(doc, { launch = true, noBlast = false } = {}) {
-    const data = { template: doc.uuid, launch, noBlast };
+    const data = { template: doc.uuid, launch, noBlast, at: Date.now() };
     Socket.broadcast("arsenalDetonate", data);
     return this.local(data, doc);
   },
@@ -366,7 +296,7 @@ export const Blast = {
     return { ...flightFor(shot, squares), shot };
   },
 
-  async local({ template, launch = true, noBlast = false }, given = null) {
+  async local({ template, launch = true, noBlast = false, at = 0 }, given = null) {
     const doc = given ?? (await fromUuid(template));
     const b = doc?.flags?.[MODULE_ID]?.blast;
     if (!doc || !b || doc.parent?.id !== canvas?.scene?.id) return false;
@@ -374,7 +304,10 @@ export const Blast = {
     const center = centerOf(doc, grid);
     const token = canvas.tokens?.get(b.tokenId);
     const look = this.lookFor(b);
-    const { arrive: travel, shot } = this.times(doc, { launch });
+    const { launch: leaves, arrive: travel, shot } = this.times(doc, { launch });
+    // The launcher's flash and backblast as the round leaves, and the blast's own light where it lands.
+    if (launch && b.explosive && token) Flash.launch(token, center, b, { delay: leaves, key: `${doc.id}:${at}:launch` });
+    if (!noBlast && b.explosive) Flash.blast(center, b, { delay: travel, elevation: Number(doc.elevation) || 0, scene: doc.parent.id, key: `${doc.id}:${at}:blast` });
     // The template stays until the blast has been seen, then clears (veil).
     if (!noBlast) {
       const over = travel + 1200;

@@ -10,6 +10,7 @@
  *   - No NewDash: nothing to jack in to, no driving by Personal Link, and -2 to Drive Land Vehicle.
  */
 import { MODULE_ID } from "../constants.js";
+import { Vehicles } from "../vehicle-source.js";
 
 const HUB = "cpr-neon-hub";
 
@@ -54,21 +55,22 @@ const SUIT_TEXT = /\bacpa\b|\bpower(?:ed)?[ -]?armou?r\b|\bpowered suit\b|\bexo-
  * Is this ride a powered suit (an ACPA on the vehicle sheet)? In order:
  *  1. the GM's own word: flags.cpr-neon-combat-manager.suit (true or false);
  *  2. Neon Hub's marks: its suits carry `acpa2070`, its vehicles `vehicle2070` (never a suit);
- *  3. a hand-made one: a single seat with chrome the sheet has installed, or with a name or
+ *  3. what Neon Vehicles has it down as: a suit;
+ *  4. a hand-made one: a single seat with chrome the sheet has installed, or with a name or
  *     description that calls it a suit (ACPA, power armor, exo-suit, mech...); with more seats
  *     it takes both, the name and the chrome.
  * @param {object} vehicle - the actor
- * @param {string} [vas] - the vehicle sheet module's id, for its seats and installed flags
  */
-export function isSuit(vehicle, vas = "mmutons-cyberpunk-red-vas") {
+export function isSuit(vehicle) {
   if (!vehicle) return false;
   const own = vehicle.flags?.[MODULE_ID]?.suit;
   if (typeof own === "boolean") return own;
   const hub = vehicle.flags?.[HUB] ?? {};
   if (hub.acpa2070) return true;
   if (hub.vehicle2070) return false;
-  const seats = (vehicle.flags?.[vas]?.positions ?? []).length;
-  const chromed = [...(vehicle.items ?? [])].some((i) => i.type === "cyberware" && (i.system?.isInstalled || i.flags?.[vas]?.installed));
+  if (Vehicles.kind(vehicle) === "suit") return true;
+  const seats = Vehicles.seats(vehicle).length;
+  const chromed = [...(vehicle.items ?? [])].some((i) => i.type === "cyberware" && (i.system?.isInstalled || Vehicles.isFitted(i, vehicle, false)));
   const called = SUIT_TEXT.test(`${vehicle.name ?? ""} ${strip(vehicle.system?.information?.description)} ${strip(vehicle.system?.information?.notes)}`);
   return seats === 1 ? chromed || called : called && chromed;
 }

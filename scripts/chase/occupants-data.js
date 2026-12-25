@@ -45,22 +45,6 @@ export function parseLinkKey(key) {
 /*  Seats                                   */
 /* ---------------------------------------- */
 
-/**
- * Everyone seated on MMuton's vehicle sheet, the first seat first: [{ uuid, seat (its name),
- * seatId, index (among the occupants), driver (the first of them) }]. Someone listed twice counts once.
- */
-export function seated(positions = []) {
-  const seats = [...(Array.isArray(positions) ? positions : [])].sort((a, b) => (Number(a?.order) || 0) - (Number(b?.order) || 0));
-  const out = [];
-  for (const p of seats) {
-    for (const uuid of p?.occupants ?? []) {
-      if (!uuid || out.some((o) => o.uuid === uuid)) continue;
-      out.push({ uuid, seat: String(p.name ?? ""), seatId: p.id ?? null, index: out.length, driver: out.length === 0 });
-    }
-  }
-  return out;
-}
-
 /* ---------------------------------------- */
 /*  Who sees what                           */
 /* ---------------------------------------- */

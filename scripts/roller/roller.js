@@ -5,6 +5,7 @@ import { Cards } from "../combat/cards.js";
 import { Stakes } from "../stakes/stakes.js";
 import { plotResult } from "../stakes/plot-die.js";
 import { Bridge, CHECKS } from "./bridge.js";
+import { diceSettled } from "../arsenal/dice-wait.js";
 import { chainFrom, chainPayout, edgeOptions, EDGE, drawsTarot } from "./rules.js";
 import { L, esc } from "../util.js";
 
@@ -88,7 +89,7 @@ export const Roller = {
     if (n.push && actor) await Stakes.setLuck(actor, -EDGE.push);
     if (!CHECKS.includes(n.kind) || !Settings.get("chainReactions") || !roll.calculateCritical || !roll.criticalRoll) return;
     const kind = roll.wasCritFail?.() ? "implode" : roll.wasCritSuccess?.() ? "explode" : null;
-    if (kind) n.chain = await chainFrom(kind, roll.criticalRoll, d10);
+    if (kind) n.chain = await chainFrom(kind, Math.abs(roll.criticalRoll), d10);
   },
 
   /** What a roll card needs to remember about its roll (kept in the message's flags). */
@@ -97,7 +98,8 @@ export const Roller = {
     const kind = n.kind ?? Bridge.kindOf(roll);
     const critFail = !!roll.calculateCritical && !!roll.criticalRoll && !!roll.wasCritFail?.();
     const critSuccess = !!roll.calculateCritical && !!roll.criticalRoll && !critFail && !!roll.wasCritSuccess?.();
-    const crit = Number(roll.criticalRoll) || 0;
+    // An implosion comes as a negative number; the summary keeps the die's face, and critFail says which way it went.
+    const crit = Math.abs(Number(roll.criticalRoll) || 0);
     const total = Number(roll.resultTotal) || 0;
     const initial = Number(roll.initialRoll) || 0;
     const e = roll.entityData ?? {};
@@ -138,6 +140,7 @@ export const Roller = {
     if (userId !== game.user.id) return;
     const r = message.flags?.[MODULE_ID]?.roll;
     if (!r) return;
+    await diceSettled(message);
     if (r.chain) await this.chainCard(r);
     if (r.kind === "damage" && Settings.get("tarotCriticals") && drawsTarot(r.faces, { area: r.autofire || this.isArea(r) })) {
       const { Tarot } = await import("./tarot.js");
@@ -274,14 +277,14 @@ export const Roller = {
     }
     await Stakes.setLuck(actor, -EDGE.closeCall);
     await this._markEdge(message, "closeCall");
-    const total = r.total + r.crit;
+    const total = r.total + Math.abs(r.crit);
     await Cards.post({
       actor,
       kicker: L(`${LANG}.Roller.EdgeKicker`),
       title: L(`${LANG}.Roller.CloseCallTitle`, { name: esc(actor.name), total }),
       img: DIE_IMG,
       tone: "yellow",
-      body: `<p class="ncm-roll">${esc(r.title)}</p><p>${L(`${LANG}.Roller.CloseCallBody`, { crit: r.crit, was: r.total })}</p>`
+      body: `<p class="ncm-roll">${esc(r.title)}</p><p>${L(`${LANG}.Roller.CloseCallBody`, { crit: Math.abs(r.crit), was: r.total })}</p>`
     });
     return total;
   },
@@ -366,7 +369,9 @@ export const Roller = {
       this._barAction(app, actor, n, btn.dataset.bar).catch((err) => ui.notifications.warn(err.message));
     });
     bar.addEventListener("change", (ev) => {
-      if (ev.target.name !== "ncmPush") return;
+      // This bar isn't one of the dialog's fields: its form would redraw itself on every change.
+      ev.stopPropagation();
+      if (!("ncmPush" in ev.target.dataset)) return;
       n.push = ev.target.checked ? Stakes.luck(actor).max : 0;
     });
     app.setPosition?.({ height: "auto" });
@@ -388,7 +393,7 @@ export const Roller = {
       stakes = b("ask", "fa-hand", L(`${LANG}.Stakes.AskButton`));
     } else stakes = `<small>${esc(L(`${LANG}.Roller.NoStakes`))}</small>`;
     const edge = Settings.get("rideEdge")
-      ? `<label class="ncm-roll-push${luck.value < 2 ? " is-off" : ""}" data-tooltip="${esc(L(`${LANG}.Roller.PushHint`, { stat: luck.max }))}"><input type="checkbox" name="ncmPush" ${n.push ? "checked" : ""} ${luck.value < 2 ? "disabled" : ""}> ${esc(L(`${LANG}.Roller.PushLabel`, { stat: luck.max }))}</label>`
+      ? `<label class="ncm-roll-push${luck.value < 2 ? " is-off" : ""}" data-tooltip="${esc(L(`${LANG}.Roller.PushHint`, { stat: luck.max }))}"><input type="checkbox" data-ncm-push ${n.push ? "checked" : ""} ${luck.value < 2 ? "disabled" : ""}> ${esc(L(`${LANG}.Roller.PushLabel`, { stat: luck.max }))}</label>`
       : "";
     return `<div class="ncm-roll-row"><span class="ncm-kicker">// ${esc(L(`${LANG}.Stakes.Kicker`))}${raised && !n.plot ? ` · ${esc(L(`${LANG}.Roller.Raised`))}` : ""}</span>${stakes}</div>`
       + (edge ? `<div class="ncm-roll-row"><span class="ncm-kicker">// ${esc(L(`${LANG}.Roller.EdgeKicker`))} · LUCK ${luck.value}/${luck.max}</span>${edge}</div>` : "");

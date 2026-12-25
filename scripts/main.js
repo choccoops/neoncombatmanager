@@ -65,6 +65,13 @@ import { Cover } from "./cover/cover.js";
 import { AA } from "./arsenal/aa.js";
 import { Blast } from "./arsenal/blast.js";
 import { Dv } from "./arsenal/dv.js";
+import { DvDisplay, DV_HOOK } from "./arsenal/dv-display.js";
+import { Hover, HOVER_HOOK } from "./hover/hover.js";
+import { Flash } from "./arsenal/flash.js";
+import { SquareTool } from "./arsenal/place.js";
+import { Lights } from "./lights/lights.js";
+import { CreateCover } from "./cover/create.js";
+import { HitSounds } from "./apps/hit-sounds.js";
 import { RebuildRegistry } from "./arsenal/rebuilds.js";
 import { NeonRuler } from "./ruler/ruler.js";
 import { Uses } from "./neonfx/uses.js";
@@ -136,7 +143,9 @@ const api = {
     /** GM: tag walls (material "" untags): { ids, scope: "selected"|"untagged"|"all", material, thickness }. */
     tag: (opts) => Socket.request("coverTag", { scene: canvas?.scene?.id, ...opts }),
     /** Everything on a scene that's cover: { walls, pieces }. */
-    scan: (scene) => Cover.scan(scene)
+    scan: (scene) => Cover.scan(scene),
+    /** GM: the Create Cover window; or make a piece outright: { name, material, thickness, hp?, width, height, sight, hidden, at? }. */
+    create: (piece = null) => (piece ? CreateCover.create(piece) : CreateCover.open())
   },
   arsenal: {
     /** GM: put the profile into Automated Animations' menus (or bring it up to date). */
@@ -162,7 +171,54 @@ const api = {
     /** Why the DV display shows what it does for the token under the pointer (one of yours selected). */
     dvWhy: (token) => Dv.why(token),
     /** GM: apply an area (a template Neon Arsenal placed) to everyone in it. */
-    applyArea: (templateUuid) => Blast.askAndApply(templateUuid)
+    applyArea: (templateUuid) => Blast.askAndApply(templateUuid),
+    /** Put a square template on the map with the pointer, `size` m/yds a side (asked for without it). */
+    square: (size) => SquareTool.place(size)
+  },
+  /** The DV service: what someone's ranged weapons need to hit a token, and who this player is looking at. */
+  dv: {
+    /** The hook called as this player looks at a token, or away: (token, report|null, { hovered, targeted }). */
+    hook: DV_HOOK,
+    /** What each ranged weapon needs to hit `to` (a token): distance, height, and each weapon's DV; from: default the selected token. */
+    report: (to, options) => Dv.report(to, options),
+    /** The same as the display's own text ({ text, lines, right }), by this player's settings; null when it shows nothing. */
+    text: (report) => Dv.textOf(report),
+    /** Metres between two tokens (linked areas, chase bands, floors and heights counted), { distance, by, up, across }. */
+    measure: (from, to) => Dv.measure(from, to),
+    /** A range table's DV at a distance, or null. */
+    at: (table, distance) => Dv.hitAt(table, distance),
+    /** Show the DVs some other way: the built-in labels stay away until the function returned is called. */
+    claim: (id) => DvDisplay.claim(id),
+    release: (id) => DvDisplay.release(id)
+  },
+  /** Tactical hover info: what a player is told of a token they point at. */
+  hover: {
+    /** The hook called before it's drawn: (token, snapshot, { user, tier }); add lines to snapshot.extra. */
+    hook: HOVER_HOOK,
+    /** { on, reason: null | "off" | "thirdParty" | "system", features: { intel, range, line, dv } } */
+    get active() {
+      return Hover.active;
+    },
+    /** What a user would be told, as plain data, or null; from: default the token this player has selected. */
+    snapshot: (token, options) => Hover.snapshot(token, options),
+    /** Keep a token's info up for this player, or (null) let it go. */
+    pin: (token) => Hover.pin(token),
+    /** Each part, shown or not and why, for the console. */
+    why: (token) => Hover.why(token)
+  },
+  /** Neon Lights: animated lights, drawn on every client and never saved in the scene. */
+  lights: {
+    /** A muzzle flash: { token, target, item } (with ammo, upgrades), or { token, target, weapon: "smg", mode, rounds, ammoType, flavor, silenced }. */
+    flash: (options) => Flash.api(options),
+    /** Play a profile (an id, or a profile) at a token or point: { at, toward, rotation, life, delay, onlyHere }. Returns its id. */
+    play: (profile, options) => Lights.play(profile, options),
+    stop: (id) => Lights.stop(id),
+    /** End every light: for everyone when the GM calls it, else here. */
+    stopAll: () => Lights.stopAll(),
+    registerProfile: (id, profile) => Lights.registerProfile(id, profile),
+    profiles: () => Lights.profiles(),
+    /** GM: pick a profile and see it at the selected token. */
+    test: () => Lights.test()
   },
   /** The Alert that follows the Awareness Ladder (2070 ch.06): its countdown to the security response. */
   alert: {
@@ -587,6 +643,10 @@ const api = {
 
 Hooks.once("init", () => {
   Settings.register(SettingsMenu);
+  game.settings.registerMenu(MODULE_ID, "hitSounds", {
+    name: `${LANG}.Settings.Menu.hitSounds.name`, label: `${LANG}.Settings.Menu.hitSounds.label`, hint: `${LANG}.Settings.Menu.hitSounds.hint`,
+    icon: "fa-solid fa-volume-high", type: HitSounds, restricted: true
+  });
   Compat.loadTemplates([
     `${TEMPLATE_PATH}/carousel.hbs`,
     `${TEMPLATE_PATH}/dash-gauge.hbs`,
@@ -675,6 +735,7 @@ Hooks.once("init", () => {
   EncounterMode.init();
   TrackerHooks.init();
   NeonFX.init();
+  Lights.init();
   Arsenal.init();
   Hack.init();
   Alert.init();
@@ -697,6 +758,8 @@ Hooks.once("init", () => {
   Security.init();
   Hold.init();
   Blood.init();
+  // After the cloaks: they have the last word on who's drawn, and this asks.
+  Hover.init();
   Roller.isArea = (r) => Arsenal.isArea(r);
 
   game.modules.get(MODULE_ID).api = api;
@@ -760,11 +823,8 @@ Hooks.once("ready", async () => {
   Rides.sync({ prune: false }).catch((err) => console.error(`${MODULE_ID} | NewDash`, err));
   await NeonFX.ready().catch((err) => console.error(`${MODULE_ID} | Neon FX`, err));
   await Arsenal.ready().catch((err) => console.error(`${MODULE_ID} | Neon Arsenal`, err));
-  try {
-    NeonRuler.ready();
-  } catch (err) {
-    console.error(`${MODULE_ID} | movement ruler`, err);
-  }
+  // After Diwako's settings (Arsenal.ready): what came from there counts as chosen.
+  await Hover.ready().catch((err) => console.error(`${MODULE_ID} | hover info`, err));
   WeatherFx.syncAll().catch((err) => console.error(`${MODULE_ID} | scene weather`, err));
   WeatherFx.ambience();
   Hooks.callAll(HOOKS.ready, api);

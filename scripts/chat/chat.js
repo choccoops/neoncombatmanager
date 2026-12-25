@@ -15,7 +15,6 @@ import { L, esc } from "../util.js";
 const MERGE_GAP = 5 * 60 * 1000;
 /** Foundry's commands that send what you typed as a message. */
 const TALK = /^\/(ic|ooc|emote|em|me|w|whisper|reply|gm|players)\b/i;
-const PRIVACY = [["publicroll", "fa-solid fa-users"], ["gmroll", "fa-solid fa-user-secret"], ["blindroll", "fa-solid fa-eye-slash"], ["selfroll", "fa-solid fa-user"]];
 
 /** A message someone typed (not a roll, not a card): formatted, mergeable, editable. */
 export const isTyped = (m) => !!m?.flags?.[MODULE_ID]?.chat && !m.rolls?.length;
@@ -46,9 +45,8 @@ export const Chat = {
     Hooks.on("preCreateChatMessage", (message, data, options, userId) => this.onPreCreate(message, data, options, userId));
     Hooks.on(Compat.chatRenderHook, (message, html) => this.onRender(message, html));
     Hooks.on("renderChatLog", (app, html) => this.onRenderLog(html));
-    Hooks.on("clientSettingChanged", (key) => key === "core.rollMode" && this.markPrivacy());
-    for (const hook of ["getChatLogEntryContext", "getChatMessageContextOptions"]) Hooks.on(hook, (html, options) => this.contextMenu(options));
-    for (const hook of ["getActorDirectoryEntryContext", "getActorContextOptions"]) Hooks.on(hook, (html, options) => this.actorMenu(options));
+    Hooks.on("getChatMessageContextOptions", (app, options) => this.contextMenu(options));
+    Hooks.on("getActorContextOptions", (app, options) => this.actorMenu(options));
     game.keybindings.register(MODULE_ID, "editLastMessage", {
       name: `${LANG}.Chat.EditLast`,
       hint: `${LANG}.Chat.EditLastHint`,
@@ -144,7 +142,6 @@ export const Chat = {
   onRenderLog(html) {
     const root = Compat.element(html) ?? document;
     if (!Commands.external && Settings.get("chatCommandMenu")) CommandMenu.attach(root);
-    this.privacyButtons(root);
     for (const input of root.querySelectorAll?.("textarea#chat-message") ?? []) {
       if (input._ncmEdit) continue;
       input._ncmEdit = true;
@@ -157,31 +154,6 @@ export const Chat = {
       });
     }
     Stage.renderDock();
-  },
-
-  /** Roll privacy as four buttons instead of the dropdown (v12; v13 has its own). */
-  privacyButtons(root) {
-    if (Compat.isV13 || !Settings.get("rollPrivacyButtons")) return;
-    const select = root.querySelector?.("select[name=rollMode], select.roll-type-select");
-    if (!select || select.parentElement.querySelector(".ncm-privacy")) return;
-    const bar = document.createElement("div");
-    bar.className = "neon-combat ncm-privacy";
-    bar.innerHTML = PRIVACY.map(([mode, icon]) => `<button type="button" data-mode="${mode}" data-tooltip="${esc(L(`CHAT.Roll${{ publicroll: "Public", gmroll: "Private", blindroll: "Blind", selfroll: "Self" }[mode]}`))}"><i class="${icon}"></i></button>`).join("");
-    bar.addEventListener("click", (ev) => {
-      const b = ev.target.closest("[data-mode]");
-      if (!b) return;
-      select.value = b.dataset.mode;
-      game.settings.set("core", "rollMode", b.dataset.mode);
-      this.markPrivacy();
-    });
-    select.hidden = true;
-    select.after(bar);
-    this.markPrivacy();
-  },
-
-  markPrivacy() {
-    const mode = game.settings.get("core", "rollMode");
-    document.querySelectorAll(".ncm-privacy [data-mode]").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
   },
 
   /* ---------------------------------------- */

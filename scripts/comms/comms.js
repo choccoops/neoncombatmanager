@@ -28,13 +28,7 @@ export const Comms = {
 
     // Holocall straight from an actor: the Actors directory's menu, and the sheet header when the
     // GM turns that on (off by default: sheet headers get crowded; the Holocall macro does the same).
-    for (const hook of ["getActorDirectoryEntryContext", "getActorContextOptions"]) {
-      Hooks.on(hook, (html, options) => this.actorMenu(options));
-    }
-    Hooks.on("getActorSheetHeaderButtons", (sheet, buttons) => {
-      const b = this.sheetButton(sheet.actor ?? sheet.object);
-      if (b) buttons.unshift({ label: b.label, class: "ncm-holo-sheet", icon: b.icon, onclick: b.onClick });
-    });
+    Hooks.on("getActorContextOptions", (app, options) => this.actorMenu(options));
     Hooks.on("getHeaderControlsActorSheetV2", (sheet, controls) => {
       const b = this.sheetButton(sheet.actor ?? sheet.document);
       if (b) controls.unshift({ label: b.label, icon: b.icon, action: "ncmHolocall", onClick: b.onClick });

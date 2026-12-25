@@ -5,10 +5,12 @@ import { Socket } from "../socket.js";
 import { CPR } from "../cpr.js";
 import { Cards } from "../combat/cards.js";
 import { L, esc, debounce } from "../util.js";
+import { Vehicles } from "../vehicle-source.js";
 import { Levels } from "../senses/levels.js";
 import { Far } from "../senses/far.js";
+import { CreateCover } from "./create.js";
 import {
-  MATERIALS, THICKNESS, LEAN_METRES, VAS, coverHp, readWallCover, readPieceCover, readGlassCover, seatOf, coverFor, hitCover, splitAt, coverLabel, areaPlan, pieceWalls
+  MATERIALS, THICKNESS, LEAN_METRES, coverHp, readWallCover, readPieceCover, readGlassCover, coverFor, hitCover, splitAt, coverLabel, areaPlan, pieceWalls
 } from "./data.js";
 
 /**
@@ -37,6 +39,7 @@ const label = (cover) => coverLabel(cover, (k) => T(k));
  */
 export const Cover = {
   init() {
+    CreateCover.init();
     Hooks.on("renderWallConfig", (app, html) => this.wallConfig(app, html));
     Hooks.on("getSceneControlButtons", (controls) => {
       if (!game.user?.isGM) return;
@@ -46,7 +49,7 @@ export const Cover = {
     const soon = debounce(() => this.drawLabels(), 150);
     for (const h of ["canvasReady", "createWall", "updateWall", "deleteWall", `${MODULE_ID}.coverChanged`]) Hooks.on(h, () => soon());
     Hooks.on("canvasTearDown", () => this.clearLabels());
-    Hooks.on("preUpdateToken", (doc, changes, options, userId) => this.moveWarning(doc, changes, userId));
+    Compat.onPreMove((doc, changes, options, userId) => this.moveWarning(doc, changes, userId));
     // Cover pieces as barriers: the GM's client keeps each piece's walls in step with its token.
     const pieces = debounce(() => this.syncPieces(), 100);
     Hooks.on("canvasReady", () => pieces());
@@ -83,16 +86,15 @@ export const Cover = {
   },
 
   /**
-   * The ride someone sits in on this scene (MMuton's vehicle sheet seats them by actor UUID):
+   * The ride someone sits in on this scene:
    * { ride: its token id, glass: their seat's bulletproof glass as cover, or null } or {}.
    */
   riding(tok, scene = canvas?.scene) {
     const doc = tok?.document ?? tok;
-    const uuid = doc?.actor?.uuid;
-    if (!uuid) return {};
+    if (!doc?.actor?.uuid) return {};
     for (const t of scene?.tokens ?? []) {
       if (t.id === doc.id || !t.actor) continue;
-      const seat = seatOf(t.actor.flags?.[VAS]?.positions, uuid);
+      const seat = Vehicles.seatOf(t.actor, doc.actor);
       if (seat) return { ride: t.id, glass: readGlassCover(t, seat) };
     }
     return {};
@@ -149,7 +151,7 @@ export const Cover = {
     const shooterRide = this.riding(from, scene).ride;
     const ids = [(from.document ?? from).id, (to.document ?? to).id, ...(shooterRide ? [shooterRide] : [])];
     const toDoc = to.document ?? to;
-    const seat = rider ? seatOf(toDoc.actor?.flags?.[VAS]?.positions, rider) : null;
+    const seat = rider ? Vehicles.seatOf(toDoc.actor, rider) : null;
     const { ride, glass } = seat ? { ride: toDoc.id, glass: readGlassCover(toDoc, seat) } : this.riding(to, scene);
     const hit = coverFor(a, b, { walls, pieces, lean: (LEAN_METRES / grid.distance) * grid.size, exclude: ids, throughThin, throughThick, ride, glass });
     return hit ? this.ref(hit.cover, hit.section, scene) : null;
@@ -256,6 +258,25 @@ export const Cover = {
       return others;
     };
     proto.checkCollision._ncmCover = true;
+    // v13 stops a drag along its whole path here, where the walls can't be filtered from the answer.
+    const constrain = proto.constrainMovementPath;
+    if (typeof constrain !== "function") return;
+    proto.constrainMovementPath = function (...args) {
+      if (!cover.isPiece(this.document)) return constrain.apply(this, args);
+      return cover.withoutWalls(this.document.id, () => constrain.apply(this, args));
+    };
+  },
+
+  /** Run something (synchronous) as if a cover piece's own walls stopped nobody. */
+  withoutWalls(tokenId, fn) {
+    const own = [];
+    for (const edge of canvas?.edges?.values?.() ?? []) if (this.pieceOf(edge?.object)?.token === tokenId && edge.move) own.push([edge, edge.move]);
+    try {
+      for (const [edge] of own) edge.move = 0; // CONST.WALL_MOVEMENT_TYPES.NONE
+      return fn();
+    } finally {
+      for (const [edge, was] of own) edge.move = was;
+    }
   },
 
   /* ---------------------------------------- */
@@ -351,17 +372,15 @@ export const Cover = {
     return { before, after, taken: before - after, destroyed, soaks: !(destroyed && explosive), label: `${tok.name} (SP ${sp})` };
   },
 
-  /** A seat's bulletproof glass (MMuton's vehicle sheet keeps its HP on the seat). */
+  /** A seat's bulletproof glass: its HP is kept on the seat. */
   async damageGlass(scene, id, seatId, amount, opts) {
     const tok = scene.tokens.get(id);
     const actor = tok?.actor;
-    const positions = foundry.utils.deepClone(actor?.flags?.[VAS]?.positions ?? []);
-    const seat = positions.find((p) => p.id === seatId);
-    const cover = readGlassCover(tok, seat ? { position: seat } : null);
+    const cover = readGlassCover(tok, Vehicles.seats(actor).find((p) => p.id === seatId));
     if (!cover) return null;
     const r = hitCover(cover.hp[0], amount, opts);
-    seat.glassHp = r.after;
-    await actor.update({ [`flags.${VAS}.positions`]: positions });
+    const done = await Vehicles.setGlass(actor, seatId, r.after);
+    if (!done.ok) return Vehicles.tell(done);
     return { ...r, label: cover.name };
   },
 

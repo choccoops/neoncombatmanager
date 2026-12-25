@@ -2,6 +2,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { makeActor, makeCombat, registerSettings, settle, asGM, missingKeys, chat, dice } from "./helpers/foundry.mjs";
+import { damageRoll, attackRoll, CPRAimedAttackRoll, CPRAutofireRoll, CPRAttackRoll } from "./helpers/cpr-rolls.mjs";
 
 const M = "cpr-neon-combat-manager";
 const SYS = "cyberpunk-red-core";
@@ -33,27 +34,6 @@ Roll.prototype.toMessage ??= async function (data = {}) {
   return ChatMessage.create({ ...data, rolls: [this] });
 };
 
-class CPRAttackRoll {
-  constructor(mods = []) {
-    this.mods = [...mods];
-    this.rollCardExtraArgs = {};
-    this.resultTotal = 14;
-  }
-  addMod(list) {
-    this.mods.push(...list);
-  }
-}
-class CPRAimedAttackRoll extends CPRAttackRoll {}
-class CPRAutofireRoll extends CPRAttackRoll {}
-class CPRDamageRoll {
-  constructor(formula, extra = {}) {
-    this.formula = formula;
-    this.mods = [];
-    this.rollCardExtraArgs = { ablationValue: 1 };
-    this.bonusDamage = 5;
-    Object.assign(this, extra);
-  }
-}
 
 const desc = (rule) => ({ value: `<p>${rule}</p><p><strong>Class:</strong> x</p>` });
 const weapon = (id, name, system = {}, fitted = []) => ({ _id: id, name, type: "weapon", system: { isRanged: true, equipped: "equipped", handsReq: 1, quality: "standard", fireModes: { autoFire: 0 }, installedItems: { list: fitted }, ...system } });
@@ -78,7 +58,7 @@ const targetAt = (metres, actor = makeActor({ name: "Target" })) => {
 };
 const modOf = (roll, id) => roll.mods.find((m) => m.id === `${M}-${id}`)?.value ?? 0;
 const attack = (gun, Roll = CPRAttackRoll, mods = []) => {
-  const roll = new Roll(mods);
+  const roll = attackRoll(mods, { Type: Roll });
   Arsenal.preDialog(gun, roll);
   return roll;
 };
@@ -201,7 +181,7 @@ test("a Bipod: its switch on the HUD, +1 while deployed, mounted, and nowhere to
   const key = "sw:w1:deployed";
   assert.ok(catalog(actor).weapons[0].buttons.some((b) => b.key === key && !b.on));
   assert.equal(modOf(attack(gun), "special"), 0);
-  await Arsenal.preRoll(gun, new CPRAttackRoll([]));
+  await Arsenal.preRoll(gun, attackRoll([]));
   assert.deepEqual(Arsenal.pending.tag.bodyShort, { need: 11, have: 6 });
   assert.equal(Attachments.pinned(actor), false);
   const heard = [];
@@ -210,7 +190,7 @@ test("a Bipod: its switch on the HUD, +1 while deployed, mounted, and nowhere to
   assert.deepEqual(heard, [["w1", "deployed", true]], "others can follow a switch");
   assert.ok(catalog(actor).weapons[0].buttons.some((b) => b.key === key && b.on));
   assert.equal(modOf(attack(gun), "special"), 1);
-  await Arsenal.preRoll(gun, new CPRAttackRoll([]));
+  await Arsenal.preRoll(gun, attackRoll([]));
   assert.equal(Arsenal.pending.tag.bodyShort, undefined, "mounted");
   assert.deepEqual(Arsenal.pending.tag.switches, ["deployed"]);
   assert.equal(Attachments.pinned(actor), true);
@@ -219,7 +199,7 @@ test("a Bipod: its switch on the HUD, +1 while deployed, mounted, and nowhere to
   actor.system.stats.ref.value = 9;
   const other = armed([], { dvTable: "" });
   game.user.targets = new Set([{ id: "tb", name: "Shooter", actor, center: { x: 400, y: 0 } }]);
-  await Arsenal.preRoll(other.gun, new CPRAttackRoll([]));
+  await Arsenal.preRoll(other.gun, attackRoll([]));
   assert.equal(Arsenal.pending.tag.hits[0].dodge, false);
   game.user.targets = new Set();
   // It stays until folded; stowing the gun frees its holder too.
@@ -233,33 +213,33 @@ test("a Bipod: its switch on the HUD, +1 while deployed, mounted, and nowhere to
 test("one-shot switches go off with the roll: a cocked lever, an Airstrike, an Airburst, Pax, a thrown Javelin", async () => {
   // Cocking Lever: +1d6 and 1 more SP on the next shot's damage, once.
   const { actor, gun } = armed(["Cocking Lever"], { weaponType: "bow", damage: "4d6" });
-  const plain = new CPRDamageRoll("4d6");
+  const plain = damageRoll("4d6");
   await Arsenal.preRoll(gun, plain);
-  assert.equal(plain.formula, "4d6");
+  assert.equal(plain.formula, "4d6dmg");
   await Arsenal.toggle(actor, gun, "switch", { id: "cocked" });
-  await Arsenal.preRoll(gun, new CPRAttackRoll([]));
+  await Arsenal.preRoll(gun, attackRoll([]));
   assert.deepEqual(Arsenal.pending.tag.switches, ["cocked"]);
   assert.ok(!catalog(actor).weapons[0].buttons.find((b) => b.key === "sw:w1:cocked").on, "off again once the shot is away");
-  const loaded = new CPRDamageRoll("4d6");
+  const loaded = damageRoll("4d6");
   await Arsenal.preRoll(gun, loaded);
-  assert.equal(loaded.formula, "5d6");
+  assert.equal(loaded.formula, "5d6dmg");
   assert.equal(loaded.rollCardExtraArgs.ablationValue, 2);
   assert.equal(Arsenal.pending.tag.moreDice, 1);
-  const next = new CPRDamageRoll("4d6");
+  const next = damageRoll("4d6");
   await Arsenal.preRoll(gun, next);
-  assert.equal(next.formula, "4d6", "spent");
+  assert.equal(next.formula, "4d6dmg", "spent");
   // A miss: the cocked shot is gone with the attack, and the next attack's damage doesn't get it.
   await Arsenal.toggle(actor, gun, "switch", { id: "cocked" });
-  await Arsenal.preRoll(gun, new CPRAttackRoll([]));
-  await Arsenal.preRoll(gun, new CPRAttackRoll([]));
-  const later = new CPRDamageRoll("4d6");
+  await Arsenal.preRoll(gun, attackRoll([]));
+  await Arsenal.preRoll(gun, attackRoll([]));
+  const later = damageRoll("4d6");
   await Arsenal.preRoll(gun, later);
-  assert.equal(later.formula, "4d6");
+  assert.equal(later.formula, "4d6dmg");
   // Damage rolled straight from the HUD with the switch on: it counts, and goes.
   await Arsenal.toggle(actor, gun, "switch", { id: "cocked" });
-  const direct = new CPRDamageRoll("4d6");
+  const direct = damageRoll("4d6");
   await Arsenal.preRoll(gun, direct);
-  assert.equal(direct.formula, "5d6");
+  assert.equal(direct.formula, "5d6dmg");
   assert.equal(liveSwitches(Rebuilds.state(actor, gun)).length, 0);
 
   // Airstrike, on a blade: +1d6, and a Critical Injury brings the Prone check up.
@@ -267,21 +247,21 @@ test("one-shot switches go off with the roll: a cocked lever, an Airstrike, an A
   const sword = blade.items.get("w1");
   assert.deepEqual(catalog(blade).weapons[0].buttons.filter((b) => b.key.startsWith("sw:")).map((b) => b.key), ["sw:w1:airstrike", "sw:w1:thrown"]);
   await Arsenal.toggle(blade, sword, "switch", { id: "airstrike" });
-  await Arsenal.preRoll(sword, new CPRAttackRoll([]));
-  const leap = new CPRDamageRoll("3d6");
+  await Arsenal.preRoll(sword, attackRoll([]));
+  const leap = damageRoll("3d6");
   await Arsenal.preRoll(sword, leap);
-  assert.equal(leap.formula, "4d6");
+  assert.equal(leap.formula, "4d6dmg");
   assert.deepEqual(Arsenal.pending.tag.effect, { id: "prone", dv: 13, skill: "Athletics", crit: true });
   assert.ok(Arsenal.pending.tag.critFitted[0].startsWith("Airstrike:"));
   // Thrown: half the SP, once.
   await Arsenal.toggle(blade, sword, "switch", { id: "thrown" });
-  await Arsenal.preRoll(sword, new CPRAttackRoll([]));
+  await Arsenal.preRoll(sword, attackRoll([]));
   assert.ok(Arsenal.pending.tag.fitted[0].startsWith("Javelin:"));
-  const thrown = new CPRDamageRoll("3d6");
+  const thrown = damageRoll("3d6");
   await Arsenal.preRoll(sword, thrown);
   assert.equal(thrown.rollCardExtraArgs.ignoreArmorPercent, 50);
-  assert.equal(thrown.formula, "3d6", "the Airstrike was spent on the last one");
-  const held = new CPRDamageRoll("3d6");
+  assert.equal(thrown.formula, "3d6dmg", "the Airstrike was spent on the last one");
+  const held = damageRoll("3d6");
   await Arsenal.preRoll(sword, held);
   assert.equal(held.rollCardExtraArgs.ignoreArmorPercent ?? 0, 0);
 
@@ -291,21 +271,21 @@ test("one-shot switches go off with the roll: a cocked lever, an Airstrike, an A
   boom.actor.getActiveTokens = () => []; // nobody on the map: no blast to place
   await Arsenal.toggle(boom.actor, boom.gun, "switch", { id: "airburst" });
   assert.equal(modOf(attack(boom.gun), "special"), -4);
-  await Arsenal.preRoll(boom.gun, new CPRAttackRoll([]));
+  await Arsenal.preRoll(boom.gun, attackRoll([]));
   assert.equal(modOf(attack(boom.gun), "special"), 0, "that shot only");
-  await Arsenal.preRoll(boom.gun, new CPRDamageRoll("6d6"));
+  await Arsenal.preRoll(boom.gun, damageRoll("6d6"));
   assert.ok(Arsenal.pending.tag.critFitted[0].startsWith("Airburst Link:"));
 
   // Pax: the card goes by Rubber, and says the battery is spent.
   const pax = armed(["Pax"], { weaponType: "heavyPistol", damage: "3d6" });
   await Arsenal.toggle(pax.actor, pax.gun, "switch", { id: "pax" });
-  await Arsenal.preRoll(pax.gun, new CPRAttackRoll([]));
-  const soft = new CPRDamageRoll("3d6");
+  await Arsenal.preRoll(pax.gun, attackRoll([]));
+  const soft = damageRoll("3d6");
   await Arsenal.preRoll(pax.gun, soft);
   assert.equal(soft.rollCardExtraArgs.ammoType, "rubber");
   assert.equal(Arsenal.pending.tag.ammoAs, "rubber");
   assert.ok(Arsenal.pending.tag.fitted[0].startsWith("Pax:"));
-  const hard = new CPRDamageRoll("3d6");
+  const hard = damageRoll("3d6");
   await Arsenal.preRoll(pax.gun, hard);
   assert.equal(hard.rollCardExtraArgs.ammoType, undefined);
 });
@@ -314,7 +294,7 @@ test("switches that stay: a folded stock, a Heavy Barrel on Autofire, Recoil Pad
   const fold2 = armed(["Folding Structure"], { weaponType: "assaultRifle" });
   await Arsenal.toggle(fold2.actor, fold2.gun, "switch", { id: "folded" });
   assert.equal(modOf(attack(fold2.gun), "special"), -2);
-  await Arsenal.preRoll(fold2.gun, new CPRAttackRoll([]));
+  await Arsenal.preRoll(fold2.gun, attackRoll([]));
   assert.equal(modOf(attack(fold2.gun), "special"), -2, "until it's unfolded");
   assert.equal(Rebuilds.state(fold2.actor, fold2.gun).sw.folded, true, "where Neon Hub can read it");
 
@@ -324,16 +304,16 @@ test("switches that stay: a folded stock, a Heavy Barrel on Autofire, Recoil Pad
   assert.equal(modOf(attack(gun), "special"), 0, "a Single Shot: nothing");
   assert.equal(modOf(attack(gun, CPRAutofireRoll), "special"), -2);
   actor.flags[SYS] = { "firetype-w1": "autofire" };
-  await Arsenal.preRoll(gun, new CPRAutofireRoll([]));
+  await Arsenal.preRoll(gun, attackRoll([], { Type: CPRAutofireRoll }));
   assert.ok(Arsenal.pending.tag.fitted[0].startsWith("Heavy Barrel:"), "double the rounds, said");
-  const burst = new CPRDamageRoll("2d6", { isAutofire: true });
+  const burst = damageRoll("2d6", { isAutofire: true });
   await Arsenal.preRoll(gun, burst);
-  assert.equal(burst.formula, "1d6 + 1d10");
+  assert.equal(burst.formula, "1d6dmg + 1d10");
   assert.equal(Arsenal.pending.tag.heavyBarrel, "1d6 + 1d10");
   actor.flags[SYS] = {};
-  const single = new CPRDamageRoll("5d6");
+  const single = damageRoll("5d6");
   await Arsenal.preRoll(gun, single);
-  assert.equal(single.formula, "5d6");
+  assert.equal(single.formula, "5d6dmg");
 
   // Recoil Padding: only the Round after firing; +1 until their next Turn; a card says what it cost.
   const pad = armed(["Recoil Padding"], { weaponType: "sniperRifle" });
@@ -341,7 +321,7 @@ test("switches that stay: a folded stock, a Heavy Barrel on Autofire, Recoil Pad
   const combat = makeCombat([other, pad.actor], { round: 1, turn: 1 });
   game.combat = combat;
   assert.equal(await Arsenal.toggle(pad.actor, pad.gun, "switch", { id: "padded" }), null, "it hasn't fired yet");
-  await Arsenal.preRoll(pad.gun, new CPRAttackRoll([]));
+  await Arsenal.preRoll(pad.gun, attackRoll([]));
   combat.round = 2;
   assert.equal(await Arsenal.toggle(pad.actor, pad.gun, "switch", { id: "padded" }), true);
   assert.ok(chat.at(-1).content.includes("braces"), "the Move Action it cost, in chat");
@@ -437,7 +417,7 @@ test("Initiative while in hand: a Race Build, a Reflex Sight, Low Latency; the b
   assert.equal(Number(Conditions.effects(smart, EDGE)[0].changes[0].value), 2);
   const gun = smart.items.get("w1");
   assert.equal(modOf(attack(gun), "smart"), 0, "no +1 on the roll");
-  await Arsenal.preRoll(gun, new CPRAttackRoll([]));
+  await Arsenal.preRoll(gun, attackRoll([]));
   assert.equal(Arsenal.pending.tag.smartBonus, undefined);
   assert.equal(Arsenal.pending.tag.smartGivenUp, true);
   smart.items.get("u1").name = "Bleedout";
@@ -464,7 +444,7 @@ test("Improved Smart retries by the weapon: a Gambiteer's 10 with Armor-Piercing
     return { actor: a, gun: a.items.get("w1") };
   };
   const pan = mk("Panorama");
-  await Arsenal.preRoll(pan.gun, new CPRAttackRoll([]));
+  await Arsenal.preRoll(pan.gun, attackRoll([]));
   assert.deepEqual(Arsenal.pending.tag.retry, { base: null, within: 7, ap: false });
   const card = (tag, total, dv) => ({ ...tag, total, dv });
   assert.ok(Arsenal.canRetry(card(Arsenal.pending.tag, 8, 15)), "a miss by 7");
@@ -472,7 +452,7 @@ test("Improved Smart retries by the weapon: a Gambiteer's 10 with Armor-Piercing
   assert.ok(!Arsenal.canRetry(card({ ...Arsenal.pending.tag, retry: undefined }, 8, 15)), "a plain Smart gun: 5");
   // Gambiteer.
   const gam = mk("Gambiteer");
-  await Arsenal.preRoll(gam.gun, new CPRAttackRoll([]));
+  await Arsenal.preRoll(gam.gun, attackRoll([]));
   assert.deepEqual(Arsenal.pending.tag.retry, { base: 10, within: null, ap: true });
   const flags = { [M]: { arsenal: card(Arsenal.pending.tag, 12, 15) } };
   const message = { flags, async setFlag() {} };
@@ -480,11 +460,11 @@ test("Improved Smart retries by the weapon: a Gambiteer's 10 with Armor-Piercing
   await Arsenal.smartRetry(message);
   assert.ok(chat.at(-1).flavor.includes("Armor-Piercing"), "10 + 9 beats 15");
   assert.equal(Rebuilds.state(gam.actor, gam.gun).retryAp, true);
-  const d = new CPRDamageRoll("5d6");
+  const d = damageRoll("5d6");
   await Arsenal.preRoll(gam.gun, d);
   assert.equal(d.rollCardExtraArgs.ablationValue, 2);
   assert.equal(Arsenal.pending.tag.ap, true);
-  const d2 = new CPRDamageRoll("5d6");
+  const d2 = damageRoll("5d6");
   await Arsenal.preRoll(gam.gun, d2);
   assert.equal(d2.rollCardExtraArgs.ablationValue, 1, "the retried rounds only");
   // A retry that misses, or a hit followed by a fresh attack: no Armor-Piercing left over.
@@ -493,19 +473,19 @@ test("Improved Smart retries by the weapon: a Gambiteer's 10 with Armor-Piercing
   await Arsenal.smartRetry(again);
   assert.ok(!Rebuilds.state(gam.actor, gam.gun).retryAp);
   await Rebuilds.setState(gam.actor, gam.gun, { retryAp: true });
-  await Arsenal.preRoll(gam.gun, new CPRAttackRoll([]));
+  await Arsenal.preRoll(gam.gun, attackRoll([]));
   assert.equal(Rebuilds.state(gam.actor, gam.gun).retryAp, false);
 });
 
 test("Tech charges: a Spinetickler trades the Bonus Damage for EMP, a Wallpuncher adds a die, ablation, a layer of Thick cover and a point of Autofire", async () => {
   const tech = (mods, system = {}) => armed(mods, { name: "Rail (Tech)", weaponType: "assaultRifle", damage: "5d6", fireModes: { autoFire: 4 }, ...system });
   const spine = tech(["Spinetickler"]);
-  const cold = new CPRDamageRoll("5d6");
+  const cold = damageRoll("5d6");
   await Arsenal.preRoll(spine.gun, cold);
   assert.equal(cold.bonusDamage, 5, "uncharged: nothing");
   assert.equal(Arsenal.pending.tag.critSwap, undefined);
   await Rebuilds.setState(spine.actor, spine.gun, { fired: true });
-  const hot = new CPRDamageRoll("5d6");
+  const hot = damageRoll("5d6");
   await Arsenal.preRoll(spine.gun, hot);
   assert.equal(hot.bonusDamage, 0);
   assert.equal(Arsenal.pending.tag.critSwap, "emp");
@@ -513,24 +493,24 @@ test("Tech charges: a Spinetickler trades the Bonus Damage for EMP, a Wallpunche
   assert.ok(Arsenal.pending.tag.critFitted[0].startsWith("Spinetickler:"));
 
   const wall = tech(["Wallpuncher"], { description: desc("Ablates 1 extra SP (3 charged).") });
-  const w0 = new CPRDamageRoll("5d6");
+  const w0 = damageRoll("5d6");
   await Arsenal.preRoll(wall.gun, w0);
-  assert.deepEqual([w0.formula, w0.rollCardExtraArgs.ablationValue], ["5d6", 2]);
+  assert.deepEqual([w0.formula, w0.rollCardExtraArgs.ablationValue], ["5d6dmg", 2]);
   await Rebuilds.setState(wall.actor, wall.gun, { fired: true });
-  const w1 = new CPRDamageRoll("5d6");
+  const w1 = damageRoll("5d6");
   await Arsenal.preRoll(wall.gun, w1);
-  assert.deepEqual([w1.formula, w1.rollCardExtraArgs.ablationValue], ["6d6", 6], "a die more; 1 + the card's 3 + its 2");
+  assert.deepEqual([w1.formula, w1.rollCardExtraArgs.ablationValue], ["6d6dmg", 6], "a die more; 1 + the card's 3 + its 2");
   // Charged Autofire: no die, one more on the multiplier.
   await Rebuilds.setState(wall.actor, wall.gun, { fired: true });
   wall.actor.flags[SYS] = { "firetype-w1": "autofire" };
-  const w2 = new CPRDamageRoll("2d6", { isAutofire: true, autofireMultiplierMax: 4 });
+  const w2 = damageRoll("2d6", { isAutofire: true, autofireMultiplierMax: 4 });
   await Arsenal.preRoll(wall.gun, w2);
-  assert.deepEqual([w2.formula, w2.autofireMultiplierMax], ["2d6", 5]);
+  assert.deepEqual([w2.formula, w2.autofireMultiplierMax], ["2d6dmg", 5]);
   // On the attack, the hit check counts it too.
   await Rebuilds.setState(wall.actor, wall.gun, { chargedUntil: 99999, fired: false });
   game.tables = { getName: () => ({ results: [{ range: [0, 100], text: "15" }] }) };
   targetAt(10);
-  await Arsenal.preRoll(wall.gun, new CPRAutofireRoll([]));
+  await Arsenal.preRoll(wall.gun, attackRoll([], { Type: CPRAutofireRoll }));
   assert.equal(Arsenal.pending.tag.cap, 5);
   delete game.tables;
   // Cover: Thin as any charged shot, and the first Thick layer; a second stops it, and so does a vehicle.
@@ -568,7 +548,7 @@ test("grips and stocks on the roll: an Angled Foregrip, a Rubber Grip, a Precisi
   // Precision Stock: Prone (or on a Bipod), a Single Shot's 2 counts +1 and its 1 counts +2, after the fumble.
   const stock = armed(["Precision Stock", "Bipod"], { weaponType: "sniperRifle" });
   const shot = async (die, total) => {
-    const roll = new CPRAttackRoll([]);
+    const roll = attackRoll([]);
     roll.initialRoll = die;
     roll.resultTotal = total;
     await Arsenal.preRoll(stock.gun, roll);
@@ -592,7 +572,7 @@ test("grips and stocks on the roll: an Angled Foregrip, a Rubber Grip, a Precisi
 
   // Equalizer: offered on the damage card; its die is rolled in the open and the sum said, nothing applied.
   const eq = armed(["Equalizer"], { weaponType: "heavyPistol", damage: "3d6" });
-  await Arsenal.preRoll(eq.gun, new CPRDamageRoll("3d6"));
+  await Arsenal.preRoll(eq.gun, damageRoll("3d6"));
   assert.equal(Arsenal.pending.tag.equalizer, true);
   const tag = { ...Arsenal.pending.tag };
   const msg = { content: '<div class="rollcard"><span class="total">9</span></div>', flags: { [M]: { arsenal: tag } }, async setFlag() {} };
@@ -698,7 +678,7 @@ test("enhancements with a rule of their own: Rage Governor, Defenzikov, Soft Lan
   ]);
   game.combat = makeCombat([frame], { round: 1 });
   const hit = async (id) => {
-    const r = new CPRDamageRoll("3d6");
+    const r = damageRoll("3d6");
     await Arsenal.preRoll(frame.items.get(id), r);
     return r.rollCardExtraArgs.ablationValue;
   };
@@ -739,12 +719,12 @@ test("an attachment set up as a second weapon (an underbarrel) is read as a weap
   const tag = Arsenal.pending.tag;
   assert.deepEqual([tag.itemId, tag.weapon, tag.flavor, tag.explosive, tag.area], ["u1", "missileLauncher", "smart", true, true]);
   // Its damage roll is tagged too.
-  await Arsenal.preRoll(tube, new CPRDamageRoll("5d6"));
+  await Arsenal.preRoll(tube, damageRoll("5d6"));
   assert.deepEqual([Arsenal.pending.tag.kind, Arsenal.pending.tag.itemId], ["damage", "u1"]);
   // A plain attachment is still nothing to roll.
   Arsenal.pending = null;
-  assert.equal(Arsenal.preDialog(actor.items.get("u2"), new CPRAttackRoll([])), null);
-  await Arsenal.preRoll(actor.items.get("u2"), new CPRAttackRoll([]));
+  assert.equal(Arsenal.preDialog(actor.items.get("u2"), attackRoll([])), null);
+  await Arsenal.preRoll(actor.items.get("u2"), attackRoll([]));
   assert.equal(Arsenal.pending, null);
   actor.items.get("w1").system.equipped = "carried";
   assert.deepEqual(catalog(actor).weapons.filter((w) => w.buttons).map((w) => w.label), []);

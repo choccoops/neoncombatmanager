@@ -15,7 +15,7 @@
 import { LABEL_PREFIX } from "./kinds.js";
 import { flightFor, contactFor, SOUND_LEAD } from "./timing.js";
 
-/** The AA Global Automatic Recognition menu version these entries are written for (AA 5.x). */
+/** The AA Global Automatic Recognition menu version these entries are written for (AA 5.x to 6.x). */
 export const AUTOREC_VERSION = 5;
 
 /**
