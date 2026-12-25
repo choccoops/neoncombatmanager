@@ -146,7 +146,15 @@ test("picking up: out of an Item Piles pile, onto a dropped mark, or (no Item Pi
   assert.equal(made({ type: "weapon", system: { equipped: "owned" }, flags: { "cpr-neon-at-home": { dropped: true } } }).system.equipped, "carried");
   assert.equal(made({ type: "gear", system: { equipped: "owned" } }).system.equipped, "owned", "a plain new item keeps the system's default");
   // No Item Piles: an item dropped on the character's sheet is a pickup.
-  Hooks.call("dropActorSheetData", kade, {}, { type: "Item", uuid: "Item.x" });
+  const heard = {};
+  const savedElement = globalThis.HTMLElement;
+  globalThis.HTMLElement = Object;
+  const sheet = { actor: kade };
+  const html = { dataset: {}, addEventListener: (type, fn, capture) => (heard[type] = { fn, capture }), querySelector: () => null, querySelectorAll: () => [], closest: () => null };
+  Hooks.call("renderActorSheetV2", sheet, html);
+  assert.equal(heard.drop.capture?.capture ?? heard.drop.capture, true, "heard before the sheet's own drop handler");
+  heard.drop.fn({ data: { type: "Item", uuid: "Item.x" }, dataTransfer: {} });
+  globalThis.HTMLElement = savedElement;
   assert.equal(made({ type: "gear", system: { equipped: "owned" } }).system.equipped, "carried");
   Hands.expect(null);
 });

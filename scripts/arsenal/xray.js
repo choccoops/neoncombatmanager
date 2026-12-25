@@ -298,7 +298,7 @@ export const Xray = {
       if (lib && typeof lib.register === "function") {
         // Through libWrapper where it's installed, so other modules wrapping the same click chain with this one.
         try {
-          lib.register(MODULE_ID, "TokenLayer.prototype._onClickLeft", handle, "MIXED");
+          lib.register(MODULE_ID, "foundry.canvas.layers.TokenLayer.prototype._onClickLeft", handle, "MIXED");
           this._clicks = "libWrapper";
         } catch (err) {
           console.warn(`${MODULE_ID} | libWrapper wouldn't take the token layer's click; wrapping it directly`, err);

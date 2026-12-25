@@ -1,11 +1,11 @@
-/** The movement ruler: Move and Run bands, the path walked this Turn, Drag Ruler, Foundry v13's ruler, waypoints. */
+/** The movement ruler: Move and Run bands, the path walked this Turn, Foundry's token ruler in the bands' colours. */
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { makeActor, makeCombat, registerSettings, settle, asGM, missingKeys, notes } from "./helpers/foundry.mjs";
 
 const M = "cpr-neon-combat-manager";
 const Settings = await registerSettings();
-const { reach, bandOf, legs, squaresAlong, label, COLORS } = await import("../scripts/ruler/ruler-core.js");
+const { reach, bandOf, COLORS } = await import("../scripts/ruler/ruler-core.js");
 const { NeonRuler } = await import("../scripts/ruler/ruler.js");
 const { Turns } = await import("../scripts/combat/turns.js");
 const { Registry } = await import("../scripts/conditions/registry.js");
@@ -29,21 +29,6 @@ test("a Move Action is MOVE × 2 m/yds and a Run as much again; Prone and Grappl
   assert.equal(bandOf(10, reach(5)), "move");
   assert.equal(bandOf(10.5, reach(5)), "run");
   assert.equal(bandOf(21, reach(5)), "over");
-});
-
-test("legs and squares count what was already walked", () => {
-  const r = reach(3); // 6 m Move, 12 m Run
-  const path = [{ x: 50, y: 50 }, { x: 250, y: 50 }, { x: 250, y: 450 }];
-  const l = legs(path, metres, r, 2);
-  assert.deepEqual(l.map((x) => [x.distance, x.end, x.band]), [[4, 6, "move"], [8, 14, "over"]]);
-  const sq = squaresAlong(path, metres, r, { size: 100 }, 2);
-  assert.deepEqual(sq.map((s) => `${s.x},${s.y}:${s.distance}:${s.band}`), [
-    "150,50:4:move", "250,50:6:move", "250,150:8:run", "250,250:10:run", "250,350:12:run", "250,450:14:over"
-  ]);
-  // A diagonal lights the squares it crosses, one per step.
-  assert.equal(squaresAlong([{ x: 50, y: 50 }, { x: 350, y: 350 }], metres, r, { size: 100 }).length, 3);
-  assert.equal(label(6, r), "6 m · Move");
-  assert.equal(label(14, r), "14 m · out of reach (12 m)");
 });
 
 test("a character's reach follows MOVE now and their conditions", async () => {
@@ -85,20 +70,7 @@ test("the path walked this Turn is recorded on the combatant, for every client's
   assert.equal(NeonRuler.reachFor({ id: "tok1", actor, document: { id: "tok1", parent: { id: null }, actor } }).why, "noMove");
 });
 
-test("with Drag Ruler running, Drag Ruler gets the Move and Run bands", () => {
-  let registered = null;
-  globalThis.dragRuler = { registerModule: (id, cls) => (registered = { id, cls }) };
-  class SpeedProvider {}
-  NeonRuler.registerSpeedProvider(SpeedProvider);
-  assert.equal(registered.id, M);
-  const sp = new registered.cls();
-  assert.deepEqual(sp.colors.map((c) => c.id), ["move", "run"]);
-  const actor = makeActor({ system: { stats: { move: { value: 4 } } } });
-  assert.deepEqual(sp.getRanges({ actor, document: { id: "x", parent: null } }), [{ range: 8, color: "move" }, { range: 16, color: "run" }]);
-  delete globalThis.dragRuler;
-});
-
-test("on Foundry v13, its own token ruler is coloured by the bands", () => {
+test("Foundry's own token ruler is coloured by the bands, counting from where the token stands", async () => {
   class TokenRuler {
     _getGridHighlightStyle() {
       return { color: 0x123456, alpha: 0.5 };
@@ -106,46 +78,49 @@ test("on Foundry v13, its own token ruler is coloured by the bands", () => {
     _getSegmentStyle() {
       return { width: 4, color: 0x123456 };
     }
+    _getWaypointLabelContext(waypoint) {
+      return waypoint.hidden ? undefined : { cssClass: "secondary" };
+    }
   }
   globalThis.CONFIG.Token = { rulerClass: TokenRuler };
-  assert.ok(NeonRuler.installV13());
-  assert.ok(!NeonRuler.installV13(), "once");
+  assert.ok(NeonRuler.install());
+  assert.ok(!NeonRuler.install(), "once");
   const ruler = new CONFIG.Token.rulerClass();
   ruler.token = { actor: makeActor({ system: { stats: { move: { value: 5 } } } }), document: { id: "x", parent: null } };
-  assert.deepEqual(ruler._getGridHighlightStyle({ measurement: { distance: 8 } }), { color: COLORS.move, alpha: 0.5 });
-  assert.equal(ruler._getGridHighlightStyle({ measurement: { distance: 16 } }).color, COLORS.run);
-  assert.equal(ruler._getSegmentStyle({ measurement: { distance: 30 } }).color, COLORS.over);
-  assert.equal(ruler._getGridHighlightStyle({ stage: "passed", measurement: { distance: 2 } }).color, 0x123456, "the walked part keeps Foundry's look");
+  const at = (distance, more = {}) => ({ measurement: { distance }, ...more });
+  assert.deepEqual(ruler._getGridHighlightStyle(at(8)), { color: COLORS.move, alpha: 0.5 });
+  assert.equal(ruler._getGridHighlightStyle(at(16)).color, COLORS.run);
+  assert.equal(ruler._getSegmentStyle(at(30)).color, COLORS.over);
+  assert.equal(ruler._getGridHighlightStyle(at(2, { stage: "passed" })).color, 0x123456, "the walked part keeps Foundry's look");
+  assert.equal(ruler._getWaypointLabelContext(at(16)).cssClass, "secondary ncm-band-run");
+  assert.equal(ruler._getWaypointLabelContext(at(16, { hidden: true })), undefined, "a waypoint without a label stays without");
+  // 12 m of the drawn path is already walked: Foundry counts it in, the band doesn't count it twice.
+  const passed = at(12, { stage: "passed" });
+  assert.equal(NeonRuler.bandAt(ruler.token, at(20, { stage: "planned", previous: passed })), "move");
   delete globalThis.CONFIG.Token;
 });
 
-test("waypoints: Space or right-click drops one, Backspace takes it back", () => {
-  NeonRuler.state = { token: {}, origin: { x: 50, y: 50 }, waypoints: [], end: { x: 250, y: 50 }, history: { points: [], metres: 0 }, reach: reach(5) };
-  const ev = (code) => ({ code, preventDefault() {}, stopPropagation() {} });
-  NeonRuler.key(ev("Space"));
-  NeonRuler.key(ev("Space"));
-  assert.deepEqual(NeonRuler.state.waypoints, [{ x: 250, y: 50 }], "not twice on the same square");
-  NeonRuler.state.end = { x: 250, y: 250 };
-  NeonRuler.addWaypoint();
-  NeonRuler.key(ev("Backspace"));
-  assert.equal(NeonRuler.state.waypoints.length, 1);
-  NeonRuler.state = null;
-});
-
-test("on release the token walks its waypoints, and a wall stops a player's", async () => {
-  const moves = [];
-  const doc = { x: 0, y: 0, width: 1, height: 1, parent: { grid: { size: 100 } }, object: null, async update(u) {
-    moves.push([u.x, u.y]);
-    Object.assign(this, u);
-  } };
-  assert.ok(await NeonRuler.walk(doc, [{ x: 250, y: 50 }, { x: 250, y: 250 }]));
-  assert.deepEqual(moves, [[200, 0], [200, 200]]);
+test("a drag with corners is measured along them, and a move being undone is never held", async () => {
+  const actor = makeActor({ name: "Fury", system: { stats: { move: { value: 3 } } } });
+  const combat = makeCombat([actor]);
+  const cb = [...combat.combatants][0];
+  const doc = { id: cb.tokenId, name: "Fury", actor, x: 0, y: 0, width: 1, height: 1, parent: { id: "sc", grid: { size: 100 } } };
+  const saved = { of: NeonRuler.combatantOf, run: Object.getOwnPropertyDescriptor(NeonRuler, "runTaken") };
+  NeonRuler.combatantOf = () => ({ id: cb.id, parent: { started: true, combatant: { id: cb.id }, round: 1 }, flags: {} });
+  Object.defineProperty(NeonRuler, "runTaken", { value: false, configurable: true });
+  await Settings.set("trackMovement", true);
+  await Settings.set("movementLimit", "block");
   asGM(false);
-  moves.length = 0;
-  doc.object = { checkCollision: (dest) => dest.y > 100 };
-  assert.equal(await NeonRuler.walk(doc, [{ x: 450, y: 250 }, { x: 450, y: 50 }]), false);
-  assert.deepEqual(moves, []);
-  assert.ok(notes.some(([kind]) => kind === "warn"));
+  // Two squares away as the crow flies, sixteen metres round the corner: MOVE 3 runs 12.
+  const round = { origin: { x: 0, y: 0 }, destination: { x: 200, y: 0 }, passed: { waypoints: [{ x: 0, y: 400 }, { x: 200, y: 400 }, { x: 200, y: 0 }] }, pending: { waypoints: [] }, chain: [] };
+  assert.equal(NeonRuler.limit(doc, { x: 200, y: 0 }, {}, null), true, "straight there");
+  const setting = Settings.get("movementLimit");
+  assert.equal(NeonRuler.limit(doc, { x: 200, y: 0 }, {}, round), setting === "off" ? true : false, "round the corner");
+  assert.equal(NeonRuler.limit(doc, { x: 200, y: 0 }, { isUndo: true }, round), true);
+  asGM(true);
+  assert.equal(NeonRuler.limit(doc, { x: 200, y: 0 }, {}, round), true, "a GM's always goes");
+  NeonRuler.combatantOf = saved.of;
+  Object.defineProperty(NeonRuler, "runTaken", saved.run);
 });
 
 test("the ruler's text is all in the language file", () => {

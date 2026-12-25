@@ -15,6 +15,7 @@ import { Conditions } from "../conditions/engine.js";
 import { softLanding } from "../neonfx/enhancements.js";
 import { Cards } from "../combat/cards.js";
 import { Dv } from "../arsenal/dv.js";
+import { DvDisplay } from "../arsenal/dv-display.js";
 import { L, esc, debounce, countsAs } from "../util.js";
 
 /**
@@ -49,7 +50,7 @@ export const Climb = {
     Socket.on("climbDrop", (data, userId) => this._drop(data, userId));
     Socket.on("climbDive", (data, userId) => this._dive(data, userId));
     // A climber dragged off the climb is held where it is, and whoever moved it is asked first.
-    Hooks.on("preUpdateToken", (doc, changes, options, userId) => this.hold(doc, changes, options, userId));
+    Compat.onPreMove((doc, changes, options, userId) => this.hold(doc, changes, options, userId));
     // Falling characters fall at the end of their own Turn; a fight that ends lands them.
     Hooks.on(HOOKS.turnEnd, (combat, combatant) => {
       if (Compat.isActiveGM) this.fallOn(combatant?.token ?? null).catch((err) => console.error(`${MODULE_ID} | fall`, err));
@@ -66,7 +67,7 @@ export const Climb = {
     ], "walls"));
     for (const h of ["canvasReady", "updateToken", "deleteToken", "createTile", "updateTile", "deleteTile", "updateWall", "deleteWall", "updateScene", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => soon());
     Hooks.on("canvasTearDown", () => this.clear());
-    Hooks.on("updateToken", (doc, changed, options) => {
+    Compat.onMoved((doc, changed, options) => {
       this.onMove(doc, changed, options).catch((err) => console.error(`${MODULE_ID} | climb`, err));
     });
   },
@@ -679,7 +680,7 @@ export const Climb = {
     const y = step.y > 0 ? tdoc.y + theirs.h : step.y < 0 ? tdoc.y - mine.h : tdoc.y;
     const base = Number(tdoc.elevation) || 0;
     if (this.state(doc)) await doc.unsetFlag(MODULE_ID, CLIMB_FLAG);
-    await doc.update({ x, y, elevation: Math.round((base + b.up) * 10) / 10 }, this.opts());
+    await Compat.displace(doc, { x, y, elevation: Math.round((base + b.up) * 10) / 10 }, this.opts());
     const height = await this.fall(doc, { drop: b.up, base }, { why: L(`${LANG}.Climb.Dfa.Dive`, { name: esc(doc.name ?? ""), target: esc(tdoc.name ?? ""), height: b.up, unit: this.unit(doc) }), target: tdoc.id });
     return { height };
   },
@@ -860,7 +861,7 @@ export const Climb = {
         else {
           // From the head: onto the ladder at its top, which is drawn at its foot.
           st = { kind: "tile", id: ladder.id, at: ladder.height, height: ladder.height, total: ladder.height, base: Math.round((elevation + (floorHead - floorFoot) - ladder.height) * 10) / 10, to: ladder.head.id };
-          await doc.update({ ...landing(ladder.foot, size.w, size.h), elevation: st.base + st.at }, this.opts());
+          await Compat.displace(doc, { ...landing(ladder.foot, size.w, size.h), elevation: st.base + st.at }, this.opts());
         }
       } else if (wall) {
         const here = Stairs.centre(doc);
@@ -868,7 +869,7 @@ export const Climb = {
         if (this.upAt(doc, wall)) {
           const base = Math.round((elevation + (this.floorAt(here, sc) - this.floorAt(there, sc)) - wall.height) * 10) / 10;
           st = { kind: "wall", id: wall.id, at: wall.height, height: wall.height, total: wall.height, base, over: false, crossed: true, from: here };
-          await doc.update({ x: there.x - size.w / 2, y: there.y - size.h / 2, elevation: base + wall.height }, this.opts());
+          await Compat.displace(doc, { x: there.x - size.w / 2, y: there.y - size.h / 2, elevation: base + wall.height }, this.opts());
         } else st = { kind: "wall", id: wall.id, at: 0, height: wall.height, total: wall.over ? wall.height * 2 : wall.height, base: elevation, over: wall.over, crossed: false, to: there };
       } else return null;
     }
@@ -883,12 +884,12 @@ export const Climb = {
     // A wall climbed over: across the top to the far side.
     if (st.kind === "wall" && st.over && !st.crossed && res.at >= st.height && st.to) {
       next.crossed = true;
-      await doc.update({ x: st.to.x - size.w / 2, y: st.to.y - size.h / 2 }, this.opts());
+      await Compat.displace(doc, { x: st.to.x - size.w / 2, y: st.to.y - size.h / 2 }, this.opts());
     } else if (st.kind === "wall" && st.over && st.crossed && res.at < st.height && dir === "down") {
       // And back again, for someone who turns round on the far side.
       const back = across(Stairs.centre(doc), ...this.wallEnds(sc, st.id));
       next.crossed = false;
-      await doc.update({ x: back.x - size.w / 2, y: back.y - size.h / 2 }, this.opts());
+      await Compat.displace(doc, { x: back.x - size.w / 2, y: back.y - size.h / 2 }, this.opts());
     }
     const atTop = dir !== "down" && res.done;
     const atFoot = dir === "down" && res.done;
@@ -899,12 +900,12 @@ export const Climb = {
         const head = sc.tiles?.get(st.to);
         const foot = sc.tiles?.get(st.id);
         const elevation = elevationAfter({ base: st.base, height: st.height, floorFrom: foot ? this.floorAt(this.mid(foot), sc) : 0, floorTo: head ? this.floorAt(this.mid(head), sc) : 0 });
-        await doc.update({ ...(head ? landing(head, size.w, size.h) : {}), elevation }, this.opts());
+        await Compat.displace(doc, { ...(head ? landing(head, size.w, size.h) : {}), elevation }, this.opts());
       } else {
         const here = Stairs.centre(doc);
         const there = st.to ?? across(here, ...this.wallEnds(sc, st.id));
         const elevation = elevationAfter({ base: st.base, height: st.height, floorFrom: this.floorAt(here, sc), floorTo: this.floorAt(there, sc) });
-        await doc.update({ x: there.x - size.w / 2, y: there.y - size.h / 2, elevation }, this.opts());
+        await Compat.displace(doc, { x: there.x - size.w / 2, y: there.y - size.h / 2, elevation }, this.opts());
       }
       return { at: res.at, total: st.total, done: true, cost: res.cost, note: L(`${LANG}.Climb.Note.${atTop ? "top" : "foot"}`, { name: esc(name), cost: res.cost, unit }) };
     }
@@ -1170,7 +1171,7 @@ export const Climb = {
   },
 
   /**
-   * The DV display for a climber drawn apart: Diwako's words and settings, our distances, drawn
+   * The DV display for a climber drawn apart: the display's words and settings, drawn
    * on the map beside the shrunk token, not inside it. on: false takes it away.
    */
   async tip(pad, on) {
@@ -1183,7 +1184,7 @@ export const Climb = {
         if (!old.destroyed) old.destroy();
       }
     };
-    if (!on || !layer || !Dv.diwako || !Settings.get("arsenalDvDisplay")) return drop();
+    if (!on || !layer || DvDisplay.claims.size || !DvDisplay.allows(pad.token) || !Settings.get("arsenalDvDisplay")) return drop();
     let info = null;
     try {
       info = await Dv.textFor(pad.token);

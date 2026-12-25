@@ -1,5 +1,80 @@
 # Changelog
 
+## 1.90.0
+
+- **Hover info.** Point at a token: how far it is, its health, armor, weapons and conditions, and what your weapons need
+  to hit it. Owners and the GM see everything. Everyone else sees what their character's Weaponstech and Basic Tech
+  tell them, and never SP or ammo. Hidden, secret, unseen and cloaked tokens tell players nothing. Each player sets the
+  parts, size, delay and colors.
+- **DVs show in the hover info** now, not as labels on the map. *Where DVs show* brings the labels back, or shows both.
+  The labels no longer show on a token its player may not be told about.
+- **Pin it** with a key (unassigned: *Show or hide info on my target*).
+- **Never mention an item**: a list of words or names, or a weapon or armor sheet's header menu.
+- **MMuton's Hover Info isn't needed any more.** While it's on, its parts show in place of ours. Turned off, its settings
+  come over once.
+- **Fumble Recovery spares attacks** is now on by default: a temporary fix for a Cyberpunk RED 0.93.2 bug. A world that
+  never changed the setting gets it. Turn it off once a system update fixes the bug.
+- For other modules: `ncm.hover`; DV reports say what the distance goes by, and which weapons are empty (docs/API.md).
+
+## 1.89.0
+
+**Diwako's Core Additions and DF Active Lights aren't needed any more: turn them off.** What they did is part of this
+module now. Your settings for the DV display, poor weapons, hit sounds and cover come over by themselves, once.
+
+- **Neon Lights.** Muzzle flashes are animated lights drawn on each player's own screen: nothing is added to the scene,
+  nothing can be left behind in it, and no GM has to be online. Each gun has its own, by fire mode and ammo; silenced
+  guns barely flash, and launchers have a backblast. Shots flash without Automated Animations too.
+- **Blasts light the scene**, and leave embers glowing, longer from Incendiary ammo (two settings).
+- **Photosensitivity.** Never more than three flashes a second on a screen, all lights together, with brightness
+  capped. Each player can soften them or turn them off (*Flashing lights*).
+- **The DV display is our own**, with its settings for each player: Autofire on each gun's own table, underbarrels,
+  height, and an unlinked token's own weapons.
+- **Poor weapons** jam or break on a natural 1, read from the roll itself: a 10 that explodes into a 1 doesn't count.
+- **Fumble Recovery.** Cyberpunk RED 0.93.2 takes the second d10 off a Solo's attack all the same. An optional setting,
+  off by default, works around it.
+- **Create Cover**, a **square area** tool, **your own hit sounds** and **MISS** on the map.
+- An area attack from an unlinked token's own weapon faces that weapon's DV.
+- For other modules: `ncm.dv` and `ncm.lights` (docs/API.md). Three new macros.
+
+## 1.88.0
+
+- **Looks like trouble.** With Night City: Style Over All active, a Facedown rolled from the Action HUD carries its +1 for
+  a look that reads as a high or extreme threat, as a named modifier in the roll. Nothing changes without that module, and
+  a Facedown rolled from the character sheet doesn't have it.
+- Night City: Style Over All and Neon Style 2070 are in the recommended modules.
+
+## 1.87.0
+
+**For Foundry v13 and Cyberpunk RED - CORE 0.93.** This version needs both; on Foundry v12, stay on 1.86.1. Your
+world's settings and flags are read as they are: nothing to convert.
+
+- **Damage rolls.** Cyberpunk RED 0.93 makes its rolls a new way, and a changed formula was ignored without a word. Short
+  bursts, extra Aimed Shot dice, drop-the-lowest, Heavy Barrel, Linked Attacks, rerolled 1s and the shells of an
+  Autofire shotgun change the dice again. A Heavy Barrel's die and a Linked Attack's bonus are still multiplied with
+  Autofire's 2d6.
+- **Weapons whose 5s count as 6s** show the Critical Injury on the damage card itself, with its Bonus Damage added.
+- **Damage and Death Save cards of ours** show their dice and work with Dice So Nice. A roll kept secret sends no
+  dice, so nobody sees that something was rolled.
+- **After the dice land.** With Dice So Nice, an attack's animation, sounds, areas, defence prompt, Chain Reaction and
+  Tarot offer wait for the dice instead of giving the result away.
+- **Fumbles.** Close Call, Second Chance and Chain Reactions read 0.93's fumbles (a negative second die) correctly.
+- **The movement ruler is Foundry's own**, coloured by Move, Run and out of reach, on the squares, the line and the
+  waypoint labels. A path with corners is measured along them, for the bands, the hold and the distance walked. The
+  v12 ruler, its waypoint keys and the Drag Ruler hand-over are gone, with their settings.
+- **Stairs, ladders and doorways** displace a token instead of walking it, so walls and the movement hold don't
+  interfere. Pushes and dodges still glide.
+- **Cover pieces** can be dragged through their own walls under v13's movement.
+- **Muzzle flashes are Neon Arsenal's own light.** DF Active Lights has no v13 release, and Diwako's flashes need it.
+  Same setting, for the GM's and the players' shots; Tech guns flash blue. A flash doesn't lift a darkness penalty.
+- **Automated Animations 6.8** (it supports Cyberpunk RED itself). Neon Arsenal no longer writes over the entry AA
+  found, reads the fire mode off the card (a hotbar macro has already put the sheet's back), and follows an unlinked
+  token's own copy.
+- **Diwako's DV display** lists an underbarrel's DV again, and sits beside the token.
+- **Picked-up items** dropped on Cyberpunk RED's new sheet are Carried again; the sheet notes, the effects check and the
+  combat tracker follow the new windows.
+- The chat's completion popup no longer restyles Night City Messenger's cards.
+- Gone, since v13 has its own: the roll privacy buttons.
+
 ## 1.86.1
 
 - **Biomon Link: characters can be dragged in.** The Biomon window took no drops, and its "Link up" list only offered characters a player owns, so a GM with no player-owned characters had no way to set a link up. Now: drag a character from the Actors sidebar onto a link to join it, or anywhere else in the window to start one; or select tokens on the map and press **Link selected tokens** (a link's header has the same button for that link). The GM can link and unlink any character of the world. The implant rule still applies when its setting is on.

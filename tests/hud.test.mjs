@@ -194,6 +194,36 @@ test("skills, STATs and LUCK; conditions toggle; a roll card is posted", async (
   assert.equal(Conditions.has("prone", vee), false);
 });
 
+test("a Facedown carries Style Over All's bonus for looking like trouble, and nothing without it", async () => {
+  const vee = solo();
+  const SOA = "night-city-style-over-all";
+  const facedown = async () => {
+    const mods = [];
+    vee.createRoll = (type) => (assert.equal(type, "facedown"), Object.assign(fakeRoll([], type), { addMod: (m) => mods.push(...m) }));
+    assert.ok(await Run.action(vee, "turn:facedown"));
+    return mods;
+  };
+  const soa = (active, getStyleSummary) => game.modules.set(SOA, { id: SOA, active, api: { getStyleSummary } });
+  try {
+    assert.deepEqual(await facedown(), [], "not installed");
+    soa(true, (actor) => ({ threat: { band: "high", plus: actor === vee ? 1 : 0 } }));
+    assert.deepEqual(await facedown(), [{ value: 1, source: "Looks like trouble" }]);
+    soa(false, () => ({ threat: { plus: 1 } }));
+    assert.deepEqual(await facedown(), [], "installed, not active");
+    soa(true, () => ({ threat: { band: "low", plus: 0 } }));
+    assert.deepEqual(await facedown(), [], "looks harmless");
+    soa(true, () => null);
+    assert.deepEqual(await facedown(), [], "no read of this actor");
+    const warn = console.warn;
+    console.warn = () => {};
+    soa(true, () => { throw new Error("no config"); });
+    assert.deepEqual(await facedown(), [], "an error there doesn't stop the roll");
+    console.warn = warn;
+  } finally {
+    game.modules.delete(SOA);
+  }
+});
+
 test("turn actions: Initiative needs an encounter; End Turn only on your turn", async () => {
   const vee = solo();
   game.combat = null;

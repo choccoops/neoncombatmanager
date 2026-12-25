@@ -487,7 +487,7 @@ export const Conditions = {
   formula(expr, actor) {
     const text = String(expr ?? "0").replace(/@(\w+)/g, (m, stat) => String(CPR.stat(actor, stat)));
     if (/d/i.test(text)) {
-      // Foundry v12 won't roll dice without waiting ("cannot be synchronously evaluated"): where
+      // Foundry won't roll dice without waiting ("cannot be synchronously evaluated"): where
       // there's no waiting, the dice are thrown here. Anything that can wait uses roll() below.
       try {
         const roll = new Roll(text);

@@ -31,7 +31,7 @@ export const Turns = {
   init() {
     Hooks.on("updateCombat", (combat, changed, options) => this.onUpdate(combat, changed, options));
     Hooks.on("deleteCombat", (combat) => this.last.delete(combat.id));
-    Hooks.on("updateToken", (token, changed, options) => this.onMove(token, changed, options));
+    Compat.onMoved((token, changed, options, userId, movement) => this.onMove(token, changed, options, movement));
     // Where every token stands, as this client last saw it: a move is measured from there.
     Hooks.on("canvasReady", () => this.seeAll());
     Hooks.on("createToken", (token) => this.see(token));
@@ -197,10 +197,10 @@ export const Turns = {
   /**
    * A token moved. Whoever it is, where it stands is noted (the next move is measured from
    * there). For the current combatant's (active GM) the distance is added up: every move costs
-   * what it measures, whichever way; only Foundry's undo (Ctrl+Z) gives one back; a move that
+   * what it measures along its corners, whichever way; only Foundry's undo (Ctrl+Z) gives one back; a move that
    * wasn't theirs to make (thrown, pushed, dodging out of a blast) costs nothing.
    */
-  onMove(token, changed, options = {}) {
+  onMove(token, changed, options = {}, movement = null) {
     if (!("x" in changed || "y" in changed)) return;
     const stood = this.pos.get(token.id) ?? null;
     this.see(token);
@@ -214,7 +214,7 @@ export const Turns = {
     if (!Array.isArray(entry.points)) entry.points = Array.isArray(path.points) ? path.points : [];
     const to = this.centre(token);
     const from = stood ? this.centre({ ...stood, parent: token.parent }) : entry.points.at(-1) ?? null;
-    const next = stepPath(entry, { from, to, distance: from ? Compat.measure(from, to) : 0, undo: !!options?.isUndo, forced: !!options?.[MODULE_ID]?.free });
+    const next = stepPath(entry, { from, to, distance: from ? Compat.measurePath(Compat.pathOf(token, movement) ?? [from, to]) : 0, undo: !!options?.isUndo, forced: !!options?.[MODULE_ID]?.free });
     this.moved.set(cb.id, { metres: next.metres, points: next.points });
     // A Chameleon Coating drops once its wearer has moved 2 m in the Round.
     if (next.metres >= 2 && token.actor) import("../neonfx/gear.js").then(({ Gear }) => Gear.moved(token.actor, next.metres)).catch(() => null);

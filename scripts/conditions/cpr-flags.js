@@ -1,5 +1,5 @@
 /**
- * Cyberpunk RED - CORE's bookkeeping for Active Effect changes (verified against 0.92.4).
+ * Cyberpunk RED - CORE's bookkeeping for Active Effect changes (verified against 0.93.2).
  *
  * CPR turns every change of every effect on an actor into a CPRMod, and reads two flags while
  * doing it: flags["cyberpunk-red-core"].changes.cats[i] (the change's category, shown on the

@@ -13,15 +13,13 @@ import { sheetNote } from "./describe.js";
  */
 export const SheetNotes = {
   init() {
-    for (const hook of ["renderActorSheet", "renderActorSheetV2"]) {
-      Hooks.on(hook, (sheet, html) => {
-        try {
-          this.annotate(sheet, html);
-        } catch (err) {
-          console.error(`${MODULE_ID} | condition notes on the sheet`, err);
-        }
-      });
-    }
+    Hooks.on("renderActorSheetV2", (sheet, html) => {
+      try {
+        this.annotate(sheet, html);
+      } catch (err) {
+        console.error(`${MODULE_ID} | condition notes on the sheet`, err);
+      }
+    });
   },
 
   annotate(sheet, html) {

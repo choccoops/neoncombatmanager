@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeActor, makeCombat, registerSettings, settle, asGM, missingKeys, chat, lang } from "./helpers/foundry.mjs";
+import { damageRoll } from "./helpers/cpr-rolls.mjs";
 
 const M = "cpr-neon-combat-manager";
 await registerSettings();
@@ -207,25 +208,17 @@ test("a weapon's card: claws under SP11, an arc that stuns, blades both out, a n
   assert.equal(d("Hit: the net grapples (one net per target).").net, true);
   assert.ok(lang.NEONCOMBAT.Arsenal.Switch.bothOut);
 
-  class CPRDamageRoll {
-    constructor(formula) {
-      this.formula = formula;
-      this.mods = [];
-      this.rollCardExtraArgs = { ablationValue: 1 };
-      this.bonusDamage = 5;
-    }
-  }
   const desc = (t) => ({ value: `<p>${t}</p>` });
   const paw = { _id: "w1", name: "Hello Cutie Mono-Paw", type: "cyberware", system: { isInstalled: true, isWeapon: true, isRanged: false, weaponType: "medMelee", weaponSkill: "Melee Weapon", installedItems: { list: [] }, description: desc("Ignores armor entirely if it's below SP11.") } };
   const thrower = { _id: "w2", name: "Radline Blitzkrieg Arc-Thrower Cyberarm", type: "cyberware", system: { isInstalled: true, isWeapon: true, isRanged: true, weaponType: "shotgun", installedItems: { list: [] }, description: desc("No crits, no ablation; a target that would drop below 1 HP is Unconscious at 1.") } };
   const fist = { _id: "w3", name: "Unarmed", type: "weapon", system: { isRanged: false, equipped: "equipped", weaponType: "unarmed", weaponSkill: "Brawling", installedItems: { list: [] } } };
   const cat = crew("Cat", [paw, thrower, fist, chrome("m", "Dense Marrow"), chrome("s", "Shock Tip Cyberfinger")]);
   game.user.targets = new Set();
-  let r = new CPRDamageRoll("1d6");
+  let r = damageRoll("1d6");
   await Arsenal.preRoll(cat.items.get("w1"), r);
   assert.equal(r.rollCardExtraArgs.ignoreBelowSP, 11);
   assert.ok(Arsenal.pending.tag.marrow && !Arsenal.pending.tag.shockTip, "Dense Marrow in melee; the Shock Tip only on Brawling");
-  r = new CPRDamageRoll("4d6");
+  r = damageRoll("4d6");
   await Arsenal.preRoll(cat.items.get("w2"), r);
   assert.equal(r.bonusDamage, 0);
   assert.equal(r.rollCardExtraArgs.ablationValue, 0);
@@ -233,11 +226,11 @@ test("a weapon's card: claws under SP11, an arc that stuns, blades both out, a n
   assert.deepEqual(Arsenal.pending.tag.effect, { id: "unconscious", own: true });
   assert.ok(!Arsenal.pending.tag.marrow);
   // Rocket Boosters: the Brawling attack halves SP and floors.
-  r = new CPRDamageRoll("2d6");
+  r = damageRoll("2d6");
   await Arsenal.preRoll(cat.items.get("w3"), r);
   assert.ok(Arsenal.pending.tag.shockTip && !Arsenal.pending.tag.rocket);
   await Conditions.add(ROCKET, cat);
-  r = new CPRDamageRoll("2d6");
+  r = damageRoll("2d6");
   await Arsenal.preRoll(cat.items.get("w3"), r);
   assert.equal(r.rollCardExtraArgs.ignoreArmorPercent, 50);
   assert.deepEqual(Arsenal.pending.tag.effect, { id: "prone", own: true });

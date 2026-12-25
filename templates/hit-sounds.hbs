@@ -1,0 +1,20 @@
+<section class="ncm-settings-wrap">
+  <p class="ncm-hint">{{localize "NEONCOMBAT.HitSounds.Hint"}}</p>
+  <ol class="ncm-settings-list">
+    {{#each this.sounds}}
+    <li class="ncm-setting">
+      <div class="ncm-setting-text"><label>{{this.name}}</label><p class="ncm-hint">{{this.src}}</p></div>
+      <div class="ncm-setting-input">
+        <button type="button" data-action="listen" data-index="{{this.index}}" aria-label="{{localize "NEONCOMBAT.HitSounds.Listen"}}" data-tooltip><i class="fa-solid fa-play" inert></i></button>
+        <button type="button" data-action="remove" data-index="{{this.index}}" aria-label="{{localize "NEONCOMBAT.HitSounds.Remove"}}" data-tooltip><i class="fa-solid fa-trash" inert></i></button>
+      </div>
+    </li>
+    {{else}}
+    <li class="ncm-setting"><p class="ncm-hint">{{localize "NEONCOMBAT.HitSounds.None"}}</p></li>
+    {{/each}}
+  </ol>
+  <footer class="ncm-foot">
+    <button type="button" data-action="add"><i class="fa-solid fa-plus" inert></i> {{localize "NEONCOMBAT.HitSounds.Add"}}</button>
+    <button type="submit" class="ncm-cta"><i class="fa-solid fa-floppy-disk" inert></i> {{localize "NEONCOMBAT.Common.Save"}}</button>
+  </footer>
+</section>

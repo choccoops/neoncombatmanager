@@ -7,6 +7,7 @@ import { Cards } from "../combat/cards.js";
 import { L, esc, debounce } from "../util.js";
 import { Levels } from "../senses/levels.js";
 import { Far } from "../senses/far.js";
+import { CreateCover } from "./create.js";
 import {
   MATERIALS, THICKNESS, LEAN_METRES, VAS, coverHp, readWallCover, readPieceCover, readGlassCover, seatOf, coverFor, hitCover, splitAt, coverLabel, areaPlan, pieceWalls
 } from "./data.js";
@@ -37,6 +38,7 @@ const label = (cover) => coverLabel(cover, (k) => T(k));
  */
 export const Cover = {
   init() {
+    CreateCover.init();
     Hooks.on("renderWallConfig", (app, html) => this.wallConfig(app, html));
     Hooks.on("getSceneControlButtons", (controls) => {
       if (!game.user?.isGM) return;
@@ -46,7 +48,7 @@ export const Cover = {
     const soon = debounce(() => this.drawLabels(), 150);
     for (const h of ["canvasReady", "createWall", "updateWall", "deleteWall", `${MODULE_ID}.coverChanged`]) Hooks.on(h, () => soon());
     Hooks.on("canvasTearDown", () => this.clearLabels());
-    Hooks.on("preUpdateToken", (doc, changes, options, userId) => this.moveWarning(doc, changes, userId));
+    Compat.onPreMove((doc, changes, options, userId) => this.moveWarning(doc, changes, userId));
     // Cover pieces as barriers: the GM's client keeps each piece's walls in step with its token.
     const pieces = debounce(() => this.syncPieces(), 100);
     Hooks.on("canvasReady", () => pieces());
@@ -256,6 +258,25 @@ export const Cover = {
       return others;
     };
     proto.checkCollision._ncmCover = true;
+    // v13 stops a drag along its whole path here, where the walls can't be filtered from the answer.
+    const constrain = proto.constrainMovementPath;
+    if (typeof constrain !== "function") return;
+    proto.constrainMovementPath = function (...args) {
+      if (!cover.isPiece(this.document)) return constrain.apply(this, args);
+      return cover.withoutWalls(this.document.id, () => constrain.apply(this, args));
+    };
+  },
+
+  /** Run something (synchronous) as if a cover piece's own walls stopped nobody. */
+  withoutWalls(tokenId, fn) {
+    const own = [];
+    for (const edge of canvas?.edges?.values?.() ?? []) if (this.pieceOf(edge?.object)?.token === tokenId && edge.move) own.push([edge, edge.move]);
+    try {
+      for (const [edge] of own) edge.move = 0; // CONST.WALL_MOVEMENT_TYPES.NONE
+      return fn();
+    } finally {
+      for (const [edge, was] of own) edge.move = was;
+    }
   },
 
   /* ---------------------------------------- */

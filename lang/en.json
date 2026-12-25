@@ -1089,7 +1089,17 @@
         "arsenal": {
           "name": "Neon Arsenal",
           "label": "Neon Arsenal",
-          "hint": "Automated Animations for 2070 weapons and ammo (JB2A), weapon sounds, area attacks that place their template, Diwako's DV display and muzzle flashes, and the weapon traits of Power, Smart and Tech guns and Rebuilds."
+          "hint": "Automated Animations for 2070 weapons and ammo (JB2A), weapon sounds, area attacks that place their template, a DV display, muzzle flashes and blasts that light the scene, and the weapon traits of Power, Smart and Tech guns and Rebuilds."
+        },
+        "hitSounds": {
+          "name": "Hit sounds",
+          "label": "Choose sounds",
+          "hint": "Audio files of your own for when an attack hits."
+        },
+        "hover": {
+          "name": "Hover info",
+          "label": "Hover info",
+          "hint": "What players are told of a token they point at: Skill, and what's never mentioned."
         }
       },
       "Placement": {
@@ -1252,10 +1262,6 @@
         "notch": "Notched",
         "circle": "Round",
         "square": "Square"
-      },
-      "rollPrivacyButtons": {
-        "name": "Roll privacy buttons",
-        "hint": "Four buttons (Public, GM, Blind, Self) instead of the roll mode dropdown under the chat box (Foundry v12)."
       },
       "chatCommandMenu": {
         "name": "Chat command menu",
@@ -1423,12 +1429,12 @@
         "hint": "Power guns add 5 to a Critical Injury's Bonus Damage and can ricochet; Smart guns get +1 to hit (with a Neuroport, Personal Link or Subdermal Grip), and Improved Smart rounds a retry; Tech guns charge. Rebuilds other modules register (Neon At Home's Melee Rebuilds) apply on every attack."
       },
       "arsenalDvDisplay": {
-        "name": "Diwako's DV display: 2070 tables",
-        "hint": "Diwako's DV display shows the 2070 range tables (Neon Hub's, or whichever CPR is set to), and each gun's own Autofire table as its card names it. Reload to change."
+        "name": "DV display",
+        "hint": "Players see what their weapons need to hit someone (2070 range tables, each gun's own Autofire table, underbarrels, height counted) beside whoever they point at or target. Each player has settings of their own for it."
       },
       "arsenalPlayerFlashes": {
-        "name": "Muzzle flashes for players' shots",
-        "hint": "Diwako's muzzle flash (with DF Active Lights) only lights the GM's own shots; this sends players' shots to the GM's client so theirs flash too. The GM must be viewing the scene."
+        "name": "Muzzle flashes",
+        "hint": "Each shot lights its muzzle for a moment, for everyone who can see the spot: by the gun, its fire mode and its ammo (a Tech gun's is blue, a silenced one's almost nothing, a launcher's has a backblast). Bows, thrown weapons and paintballs don't flash. Nothing is added to the scene."
       },
       "arsenalRebuildConditions": {
         "name": "Weapon conditions",
@@ -1476,19 +1482,15 @@
       },
       "arsenalHideDiwakoHit": {
         "name": "Hide Diwako's \"Does it hit?\" message",
-        "hint": "Diwako's module posts its own hit message, read off \"<table> (Autofire)\" tables the 2070 guns don't have, and it has no setting of its own. With Does it hit? above on, this keeps that message out of the chat. Diwako's hit sounds and animations are its own settings."
+        "hint": "Only while Diwako's module is still on: it posts its own hit message, read off \"<table> (Autofire)\" tables the 2070 guns don't have. With Does it hit? above on, this keeps that message out of the chat."
       },
       "movementRuler": {
         "name": "Movement ruler",
-        "hint": "While a token is dragged, its path in Cyberpunk RED's bands: within the Move Action (MOVE × 2 m/yds, cyan), with a Run (yellow), out of reach (red), from MOVE now and counting what was walked this Turn. Space or right-click drops a waypoint, Backspace takes it back. On Foundry v13 it colours Foundry's own ruler; with Drag Ruler running, Drag Ruler gets the bands. Reload to change."
+        "hint": "While a token is dragged, its path in Cyberpunk RED's bands: within the Move Action (MOVE × 2 m/yds, cyan), with a Run (yellow), out of reach (red), from MOVE now and counting what was walked this Turn. This is Foundry's own token ruler (its waypoints and keys), in those colours. Reload to change."
       },
       "MovementRuler": {
         "auto": "On",
         "off": "Off"
-      },
-      "movementRulerWaypoints": {
-        "name": "Tokens walk their waypoints",
-        "hint": "With waypoints dropped while dragging, the token walks them one leg at a time on release (a wall stops a player's token), rather than straight to the end (Foundry v12)."
       },
       "arsenalDefense": {
         "name": "Defense: Evade or Tank",
@@ -1701,6 +1703,121 @@
       "dashGaugeShow": {
         "name": "Show the NewDash gauge",
         "hint": "The gauge of the vehicle your character drives, or rides in with a Neuroport, at the right edge of the map. Its arrow folds it to a strip; its title posts the full readout as a card. Off hides it on this screen only."
+      },
+      "dvShow": {
+        "name": "Show DVs",
+        "hint": "With one of your tokens selected, point at someone: what each of your equipped ranged weapons needs to hit them."
+      },
+      "dvOnlyInCombat": {
+        "name": "DVs only in combat",
+        "hint": "DVs show only while a combat is under way."
+      },
+      "dvPosition": {
+        "name": "Side for DVs on the map",
+        "hint": "Which side of the token the labels on the map go. The hover info's panel moves to the other side."
+      },
+      "DvPosition": {
+        "right": "Right of the token",
+        "left": "Left of the token"
+      },
+      "dvWeaponNames": {
+        "name": "Weapon names with DVs",
+        "hint": "On: each weapon by its name. Off: one line for each type of weapon."
+      },
+      "arsenalPoorCheck": {
+        "name": "Poor weapons malfunction",
+        "hint": "When an attack with a Poor Quality weapon comes up a natural 1, a card says what happens to it: jammed, destroyed, or a coin toss, as the weapon's Critical Attack Failure Effect is set. Not for a 10 that explodes into a 1, and not for a Solo with Fumble Recovery."
+      },
+      "fumbleRecoveryFix": {
+        "name": "Fumble Recovery spares attacks (works around a system bug)",
+        "hint": "A temporary fix for a bug in Cyberpunk RED 0.93.2, on by default: a Solo with Fumble Recovery (Combat Awareness) still loses a second d10 on an attack's natural 1. On, that second die isn't rolled for them, and the 1 counts as a 1. Turn it off once a system update fixes this."
+      },
+      "blastLights": {
+        "name": "Blasts light the scene",
+        "hint": "Grenades, rockets and missiles light up what's around them as they go off: a fireball, an EMP's blue, a flashbang's white. Smoke and gas don't."
+      },
+      "blastGlow": {
+        "name": "Blasts leave a glow",
+        "hint": "After the fireball, embers glow for a couple of seconds, longer from Incendiary ammo."
+      },
+      "lightsMode": {
+        "name": "Flashing lights",
+        "hint": "Muzzle flashes and blasts on your screen. None ever flash more than three times a second. Softened: dimmer, each a slow swell of light, about one a second at most. Off: none. If your system asks for reduced motion, you get Softened."
+      },
+      "LightsMode": {
+        "full": "Full",
+        "reduced": "Softened",
+        "off": "Off"
+      },
+      "arsenalHitSoundsOn": {
+        "name": "Your own hit sounds",
+        "hint": "A hit also plays one of the sounds in the Hit sounds list (its window is in these settings), at random, as the round arrives. Nothing extra plays while the list is empty."
+      },
+      "arsenalMissMark": {
+        "name": "Mark misses on the map",
+        "hint": "MISS over a target as a shot misses them (JB2A's where it's installed)."
+      },
+      "coverPlaceHidden": {
+        "name": "Create Cover places it hidden",
+        "hint": "Cover made with the Create Cover tool starts hidden from the players. Each piece can still be set in the window."
+      },
+      "hoverEnabled": {
+        "name": "Hover info",
+        "hint": "Point at a token to see how far it is, its health, armor and weapons, as far as each player may know them, and what your weapons need to hit it. Owners and the GM see everything. A hidden, secret, unseen or cloaked token tells players nothing."
+      },
+      "hoverSkill": {
+        "name": "Skill decides what strangers' gear is",
+        "hint": "Players tell weapons apart by Weaponstech and armor by Basic Tech (TECH + Skill): 14 or more names an item, 10 to 13 gives its type or class, less only its size. Off: everyone gets the names. SP and ammo are never shown to those it doesn't belong to."
+      },
+      "hoverNever": {
+        "name": "Never mention items with these words",
+        "hint": "Separated by commas. A weapon or armor whose name contains one of these isn't shown to those it doesn't belong to. For a single item, use its sheet's header menu."
+      },
+      "hoverNeverExact": {
+        "name": "Never mention these items",
+        "hint": "Separated by commas: whole names."
+      },
+      "hoverIntel": {
+        "name": "Hover info: who and what",
+        "hint": "The panel with a token's health, armor, weapons and conditions."
+      },
+      "hoverRange": {
+        "name": "Hover info: distance",
+        "hint": "How far the token you point at is from the one you have selected, with height and cover."
+      },
+      "hoverLine": {
+        "name": "Hover info: line",
+        "hint": "A dashed line from the token you have selected to the one you point at."
+      },
+      "hoverScale": {
+        "name": "Hover info: size",
+        "hint": "How large the panels are."
+      },
+      "hoverDelay": {
+        "name": "Hover info: delay",
+        "hint": "How long the pointer rests on a token before anything shows, in milliseconds."
+      },
+      "hoverPalette": {
+        "name": "Hover info: DV colors",
+        "hint": "The colors DVs are shown in. Each has its word beside it either way."
+      },
+      "dvWhere": {
+        "name": "Where DVs show",
+        "hint": "In the hover info's panel, as labels on the map beside the token, or both. Labels on the map stay up on whoever you target; the panel shows whoever you point at or pin."
+      },
+      "HoverMode": {
+        "always": "Always",
+        "combat": "Only in combat",
+        "off": "Never"
+      },
+      "HoverPalette": {
+        "neon": "Neon",
+        "safe": "Easier to tell apart"
+      },
+      "DvWhere": {
+        "panel": "In the hover info",
+        "canvas": "On the map",
+        "both": "Both"
       }
     },
     "SceneWeather": {
@@ -2483,6 +2600,7 @@
       "EndTurn": "End Turn",
       "DeathSave": "Death Save",
       "Facedown": "Facedown",
+      "LooksLikeTrouble": "Looks like trouble",
       "Attack": "Attack",
       "Aimed": "Aimed Shot",
       "Autofire": "Autofire",
@@ -3499,6 +3617,7 @@
         "fury": "Blazing Fury: {rolled} halved to {half}, ×{mult} (it beat the Evasion by {margin}; ×{cap} at most, half the Skill) = {total}.",
         "furyDodged": "This Blazing Fury was dodged: the damage doesn't land.",
         "damageMod": "Its tuning changes the damage by {value}, after any multiplier and before armor.",
+        "critByRule": "A Critical Injury by this weapon's rule: its {face}s count as 6s.",
         "ruleCrit": "A Critical Injury by this weapon's rule ({face}s count as 6s): roll the injury and add its {bonus} Bonus Damage, which the total above doesn't include.",
         "remind": "This weapon's own rule: {text}",
         "critRemind": "On this Critical Injury, this weapon's own rule: {text}",
@@ -3845,20 +3964,31 @@
       },
       "MarrowButton": "Dense Marrow: −2 to their next Evasion",
       "ShockTipButton": "Shock Tip (DV13)",
-      "ChargeBodyRecycled": "Electromag Recycler: after last Turn's charged hit, this charge takes only your MOVE (given up before you move), not the Move Action. It holds for 20 Rounds or until fired: the next non-explosive attack is ROF1, goes through Thin cover without damaging it, and ignores half the target's SP (2070 Core Rules, Ch07)."
+      "ChargeBodyRecycled": "Electromag Recycler: after last Turn's charged hit, this charge takes only your MOVE (given up before you move), not the Move Action. It holds for 20 Rounds or until fired: the next non-explosive attack is ROF1, goes through Thin cover without damaging it, and ignores half the target's SP (2070 Core Rules, Ch07).",
+      "MissMark": "MISS",
+      "DvDisplay": {
+        "Line": "DV {dv}: {weapon}",
+        "Autofire": "(Autofire)"
+      },
+      "Poor": {
+        "Kicker": "Poor Quality",
+        "Title": "{name}'s {weapon} malfunctions",
+        "Jammed": "The {weapon} jams. It takes an Action to clear.",
+        "Destroyed": "The {weapon} breaks and can't be used until it's repaired.",
+        "BeyondRepair": "The {weapon} breaks beyond repair.",
+        "CoinToss": "The {weapon} malfunctions: toss a coin, and its card says what each side means.",
+        "Toss": "Toss the coin",
+        "Heads": "Heads",
+        "Tails": "Tails",
+        "Tossed": "{side} for the {weapon}"
+      }
     },
     "Ruler": {
-      "move": "Move",
-      "run": "Run",
-      "over": "out of reach",
       "why": {
         "prone": "Prone: Get Up before you can move.",
         "grappled": "Grappled: no Move Action.",
         "noMove": "No Move Action this Turn: a Run (your Action) only."
       },
-      "walked": "{metres} {unit} already walked this Turn",
-      "Blocked": "A wall is in the way: the token stopped at the last waypoint it could reach.",
-      "DragRulerNotice": "Neon Combat Manager has its own movement ruler, with Cyberpunk RED's Move and Run (and what was already walked this Turn). Drag Ruler is running, so for now Drag Ruler shows those bands instead. To use Neon Combat Manager's ruler, disable Drag Ruler.",
       "Held": "{name} can't go that far this Turn: {left} {unit} left.",
       "PastReach": "{name} has gone past what they can cover this Turn ({left} {unit} was left).",
       "NeedRun": "{name} has {left} {unit} of their Move Action left. To go further, take a Run first (Action HUD, Turn).",
@@ -3913,7 +4043,27 @@
       "BreachButton": "Breach: double damage to {cover} (within {metres}m)",
       "Shielded": "shielded by {cover}",
       "Through": "the blast goes through {cover}",
-      "AreaHint": "Cover in the area, and cover between it and anyone inside, takes the damage (a rocket's double). Untick what it doesn't reach."
+      "AreaHint": "Cover in the area, and cover between it and anyone inside, takes the damage (a rocket's double). Untick what it doesn't reach.",
+      "Create": {
+        "Tool": "Create cover",
+        "Hint": "HP is the 2070 Cover HP table's unless you give your own.",
+        "Preset": "What it is",
+        "Custom": "Something else (set below)",
+        "Name": "Name",
+        "Material": "Material",
+        "Thickness": "Thickness",
+        "Hp": "HP",
+        "HpBook": "by the table",
+        "Width": "Width (squares)",
+        "Height": "Height (squares)",
+        "Sight": "Blocks sight",
+        "Hidden": "Hidden from the players",
+        "Place": "Place it",
+        "PlaceHint": "Left-click to place the cover, right-click or Escape to give up.",
+        "GmOnly": "Creating cover is for the GM.",
+        "NoHp": "That has 0 HP: it's no cover.",
+        "NoPack": "The Neon Cover compendium has no piece for that."
+      }
     },
     "Interrupt": {
       "Kicker": "Apogee",
@@ -4680,6 +4830,109 @@
         "siegeActuators": "Siege Actuators: Brawling and Martial Arts deal +1d6 to cover.",
         "magBoots": "Mag Boots: can't be pushed or thrown back; Brawling to Grapple them, or to escape their Grapple, is at −2."
       }
+    },
+    "HitSounds": {
+      "Title": "Hit sounds",
+      "Hint": "One of these plays, at random, when an attack hits. Each player hears it at their own Neon FX volume.",
+      "None": "No sounds yet.",
+      "Add": "Add a sound",
+      "Listen": "Listen",
+      "Remove": "Remove"
+    },
+    "Lights": {
+      "Test": "Neon Lights: test",
+      "TestHint": "Plays at the selected token, toward your target (or the way the token faces), for everyone on this scene.",
+      "Profile": "Light",
+      "Play": "Play",
+      "SelectToken": "Select a token to play the light at.",
+      "Softened": "Your Flashing lights setting is {mode}: that's how you see it."
+    },
+    "Square": {
+      "Tool": "Place a square area",
+      "Size": "Side (m/yds)",
+      "Place": "Place"
+    },
+    "Diwako": {
+      "Carried": "Neon Combat Manager took over {count} of your settings from Diwako's Core Additions.",
+      "TurnOff": "Neon Combat Manager now does everything Diwako's Cyberpunk Red - Core Additions does. Turn that module off: while it's on, its own DV display and weapon checks run in place of ours.",
+      "TurnOffBoth": "Neon Combat Manager now does everything Diwako's Cyberpunk Red - Core Additions and DF Active Lights do for it. Turn both off: while they're on, their DV display, weapon checks and muzzle flashes run in place of ours.",
+      "TurnOffLights": "Neon Combat Manager lights muzzle flashes itself and doesn't need DF Active Lights. If nothing else of yours uses it, turn it off."
+    },
+    "HoverInfo": {
+      "Key": "Show or hide info on my target",
+      "KeyHint": "Opens the hover info on your target (or the token you point at) and keeps it up. Press again to close it. Held, it closes when you let go.",
+      "NoTarget": "Target a token first, or point at one.",
+      "Region": "Info: {name}",
+      "Unpin": "Close",
+      "Conceal": "Never mention to others",
+      "Reveal": "Mention to others again",
+      "Carried": "Neon Combat Manager took over these hover info settings: {list}.",
+      "OtherOn": "{module} is on, so its hover info shows in place of Neon Combat Manager's. Turn it off to use ours: its settings come over.",
+      "Tag": {
+        "hidden": "Hidden",
+        "secret": "Secret",
+        "cloaked": "Cloaked"
+      },
+      "Hp": "HP {value}/{max}",
+      "Sdp": "SDP {value}/{max}",
+      "Sp": "SP {sp}/{max}",
+      "Move": "MOVE",
+      "Vehicle": "A vehicle",
+      "Ammo": "{value}/{max}",
+      "Times": "{name} ×{count}",
+      "More": "+{count} more",
+      "WithChrome": "with chrome",
+      "Where": {
+        "body": "body",
+        "head": "head",
+        "both": "body and head",
+        "shield": "in hand"
+      },
+      "Kind": {
+        "ranged": "Ranged",
+        "melee": "Melee",
+        "both": "Ranged and melee"
+      },
+      "Word": {
+        "sidearm": "Sidearm",
+        "longGun": "Long gun",
+        "heavy": "Heavy weapon",
+        "melee": "Melee weapon",
+        "armored": "Armored",
+        "worn": "Armor",
+        "chrome": "Chrome armor",
+        "shield": "Shield",
+        "metalgear": "Metalgear-grade",
+        "medium": "Medium armor",
+        "light": "Light armor",
+        "padded": "Padded clothing",
+        "heavyArmor": "Heavy armor"
+      },
+      "Condition": {
+        "intact": "Intact",
+        "marked": "Marked",
+        "damaged": "Damaged",
+        "failing": "Failing",
+        "gone": "Gone"
+      },
+      "Dv": "DV",
+      "DvFrom": "DV from {name}",
+      "Autofire": "{name} (Autofire)",
+      "OutOfRange": "out of range",
+      "Empty": "empty",
+      "Step": {
+        "easy": "Easy",
+        "fair": "Fair",
+        "hard": "Hard",
+        "veryHard": "Very hard"
+      },
+      "TableOnly": "The range table's DV. Cover, darkness and other modifiers are in the roll dialog.",
+      "Range": "{value} {units}",
+      "Higher": "+{value} {units}",
+      "Lower": "−{value} {units}",
+      "Linked": "Linked area",
+      "Band": "Range band",
+      "Cover": "{cover}, {hp}/{max}"
     }
   }
 }

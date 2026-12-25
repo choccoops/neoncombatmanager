@@ -3,11 +3,12 @@ import { Compat } from "./compat.js";
 import { slug, esc, countsAs } from "./util.js";
 import { unnamed } from "./chase/occupants-data.js";
 import { Bridge } from "./roller/bridge.js";
+import { thresholdOf, setCrit, replaceLowest } from "./roller/formula.js";
 
 const { getProperty } = foundry.utils;
 
 /**
- * The Cyberpunk RED - CORE behaviour this module relies on, verified against the v0.92.4 source.
+ * The Cyberpunk RED - CORE behaviour this module relies on, verified against the v0.93.2 source.
  * Each check guards its call so a system update that renames something degrades instead of
  * throwing.
  */
@@ -33,7 +34,9 @@ export const CPR = {
    * @param {object} [o] - secret: the GM's and the actor's players' alone (no second card: they all know them)
    */
   async say(actor, data, { secret = false } = {}) {
-    if (secret) return ChatMessage.create({ ...data, whisper: this._privy(actor) });
+    // A whisper with dice in it shows everyone else that something was rolled: a kept roll carries its card only.
+    const { rolls, ...quiet } = data;
+    if (secret) return ChatMessage.create({ ...quiet, whisper: this._privy(actor) });
     let mask = null;
     try {
       mask = this.masker?.(actor) ?? null;
@@ -42,8 +45,8 @@ export const CPR = {
     }
     if (!mask?.hide?.length) return ChatMessage.create(data);
     const flags = { ...(data.flags ?? {}), [MODULE_ID]: { ...(data.flags?.[MODULE_ID] ?? {}) } };
-    const twin = { ...data, content: unnamed(data.content, actor?.name, mask.alias), speaker: { alias: mask.alias }, flags: { ...flags, [MODULE_ID]: { ...flags[MODULE_ID], maskedRoll: "alias" } } };
-    const real = { ...data, whisper: [...mask.show], flags: { ...flags, [MODULE_ID]: { ...flags[MODULE_ID], maskedRoll: "real" } } };
+    const twin = { ...quiet, content: unnamed(data.content, actor?.name, mask.alias), speaker: { alias: mask.alias }, flags: { ...flags, [MODULE_ID]: { ...flags[MODULE_ID], maskedRoll: "alias" } } };
+    const real = { ...quiet, whisper: [...mask.show], flags: { ...flags, [MODULE_ID]: { ...flags[MODULE_ID], maskedRoll: "real" } } };
     let posted = null;
     if (!mask.hide.includes(game.user?.id)) posted = await ChatMessage.create(real);
     else {
@@ -111,8 +114,9 @@ export const CPR = {
    * upgrades add (Carbon Plated's +1...). The system counts an upgrade's SP when it soaks damage
    * (CPRActorUtils.calculateArmorSP) but not in the value it tracks on the actor, so it's worked
    * out here the same way: the armor's SP, plus or overridden by its upgrades, less its ablation.
+   * @param {object} [o] - chrome: false for what's worn alone, chrome armor left out
    */
-  armor(actor) {
+  armor(actor, { chrome = true } = {}) {
     const read = (loc, key) => {
       const cur = getProperty(actor, `system.externalData.${key}`) ?? {};
       const tracked = Number(cur.value) || 0;
@@ -130,6 +134,7 @@ export const CPR = {
       return ablation < 0 ? Math.min(sp - ablation, sp) : Math.max(sp - ablation, 0);
     };
     const worn = { head: read("head", "currentArmorHead"), body: read("body", "currentArmorBody") };
+    if (!chrome) return worn;
     // Skin armor (Neon Hub's chrome armor): the higher of the two counts, per location.
     let skin = null;
     try {
@@ -144,8 +149,8 @@ export const CPR = {
    * Worn armor SP with nothing ablated: { head, body }. The armor's own SP with what its upgrades
    * add, else what the system tracks as the location's maximum; never less than what it has now.
    */
-  armorFull(actor) {
-    const now = this.armor(actor);
+  armorFull(actor, { chrome = true } = {}) {
+    const now = this.armor(actor, { chrome });
     const read = (loc, key) => {
       const cur = getProperty(actor, `system.externalData.${key}`) ?? {};
       const item = cur.id ? actor?.items?.get?.(cur.id) : null;
@@ -299,11 +304,7 @@ export const CPR = {
     if (typeof actor.processDeathSave === "function") result = actor.processDeathSave(roll);
     roll.saveResult = result;
     roll.entityData = { actor: actor.id, token: actor.token?.id ?? null };
-    roll.criticalCard = typeof roll.wasCritical === "function" ? roll.wasCritical() : false;
-    if (roll.rollCard) {
-      const content = await Compat.renderTemplate(roll.rollCard, roll);
-      await this.say(actor, { content, speaker: ChatMessage.getSpeaker({ actor }) });
-    }
+    if (roll.rollCard) await this.say(actor, { ...(await this.rollCard(roll)), speaker: ChatMessage.getSpeaker({ actor }) });
     const failed = game.i18n.localize("CPR.rolls.failed");
     const passed = result ? result !== failed : Number(roll.resultTotal) < this.stat(actor, "body") && roll.initialRoll !== 10;
     return { passed };
@@ -344,6 +345,18 @@ export const CPR = {
   },
 
   /**
+   * A made roll's card, as Cyberpunk RED's own chat code builds it: Foundry's dice drawn into the
+   * card, and the roll with the message (for Dice So Nice and for whoever reads the message).
+   * @returns {Promise<{ content: string, rolls: object[] }>}
+   */
+  async rollCard(roll, { crit = false } = {}) {
+    roll.criticalCard = crit || (typeof roll.wasCritical === "function" ? roll.wasCritical() : false);
+    const made = !!roll._evaluated;
+    if (made && typeof roll.render === "function") roll.diceHTML = await roll.render();
+    return { content: await Compat.renderTemplate(roll.rollCard, roll), rolls: made ? [roll] : [] };
+  },
+
+  /**
    * Put a roll that's been made in chat as Cyberpunk RED's own roll card: the dice, the modifiers,
    * the criticals. Whispered to the GM and the actor's players when it's a secret; for someone aboard
    * a vehicle and concealed, see `say`.
@@ -353,9 +366,7 @@ export const CPR = {
   async showRoll(actor, roll, { item = null, token = null, tokens = [], secret = false, crit = false } = {}) {
     if (!roll?.rollCard) return null;
     roll.entityData = { actor: actor?.id ?? null, token: token?.id ?? null, item: item?.id ?? null, tokens };
-    roll.criticalCard = crit || (typeof roll.wasCritical === "function" ? roll.wasCritical() : false);
-    const content = await Compat.renderTemplate(roll.rollCard, roll);
-    return this.say(actor, { content, speaker: ChatMessage.getSpeaker({ actor }) }, { secret });
+    return this.say(actor, { ...(await this.rollCard(roll, { crit })), speaker: ChatMessage.getSpeaker({ actor }) }, { secret });
   },
 
   /**
@@ -397,31 +408,24 @@ export const CPR = {
         /* a token the user can't target */
       }
       // NET damage is the "brain" card (no armor); anything else is the ordinary one, soaked by armor.
-      const roll = new Damage(title, formula, net ? "program" : "weapon");
-      if (net) {
-        roll.setNetCombat(title);
-        roll.bonusDamage = 0;
-      }
+      // Its Critical Injuries: two 6s on ordinary damage, none on NET damage, unless the attack has a rule of its own.
+      const sides = Number(/d(\d+)/i.exec(formula)?.[1]) || 6;
+      const own = Array.isArray(critOn) && critOn.length ? critOn.map(Number) : critFace ? [Number(critFace), sides] : null;
+      const threshold = own ? thresholdOf(own, sides) : null;
+      const config = own ? { threshold: threshold ?? 0, count: 2, bonus: 5 } : { threshold: 0, count: net ? 0 : 2, bonus: net ? 0 : 5 };
+      const roll = Damage.create(title, formula, net ? "program" : "weapon", config);
+      if (net) roll.setNetCombat(title);
       if (extra.length) roll.addMod(extra.map((m) => ({ value: Number(m.value), source: String(m.source ?? "") })));
       await roll.roll();
       let rerolled = null;
       if (rerollLowest && roll.faces?.length) {
-        const was = Math.min(...roll.faces);
-        const sides = Number(/d(\d+)/.exec(formula)?.[1]) || 6;
-        const now = Number((await new Roll(`1d${sides}`).evaluate()).total) || was;
-        roll.faces[roll.faces.indexOf(was)] = now;
-        roll.initialRoll += now - was;
-        roll.resultTotal += now - was;
-        rerolled = { was, now };
+        rerolled = replaceLowest(roll, Number((await new Roll(`1d${sides}`).evaluate()).total) || 1);
       }
       if (halfArmor) (roll.rollCardExtraArgs ??= {}).ignoreArmorPercent = 50;
-      // Dice that make a Critical Injury by a rule of the attack's own (two that show a 6 or that face).
-      const faces = (roll.faces ?? []).map(Number);
-      const asked = Array.isArray(critOn) && critOn.length ? faces.filter((f) => critOn.map(Number).includes(f)).length >= 2 : false;
-      const ruled = asked || (!!critFace && faces.filter((f) => f === 6).length < 2 && faces.filter((f) => f === 6 || f === Number(critFace)).length >= 2);
-      if (ruled && !Number(roll.bonusDamage)) roll.bonusDamage = 5;
-      await this.showRoll(actor, roll, { tokens: targets, secret, crit: ruled });
-      return { total: Number(roll.resultTotal) || 0, faces: roll.faces ?? [], rerolled, crit: ruled };
+      // Faces that don't run up to the die's top one are more than the marker can say: counted here.
+      if (own && threshold === null) setCrit(roll, (roll.faces ?? []).filter((f) => own.includes(Number(f))).length >= 2, own);
+      await this.showRoll(actor, roll, { tokens: targets, secret });
+      return { total: Number(roll.resultTotal) || 0, faces: roll.faces ?? [], rerolled, crit: !!roll.wasCritSuccess?.() };
     }
     // Another system build: the dice in a message of our own, and an Apply card per target.
     const [, n, sides] = /^(\d+)d(\d+)$/.exec(String(formula).trim()) ?? [null, 1, 6];

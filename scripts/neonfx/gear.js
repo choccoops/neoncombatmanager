@@ -1,3 +1,4 @@
+import { diceSettled } from "../arsenal/dice-wait.js";
 import { MODULE_ID, LANG, HOOKS } from "../constants.js";
 import { Compat } from "../compat.js";
 import { CPR } from "../cpr.js";
@@ -512,6 +513,7 @@ export const Gear = {
     const r = message.flags?.[MODULE_ID]?.roll;
     const actor = r?.actorId ? game.actors?.get?.(r.actorId) : null;
     if (!actor) return null;
+    await diceSettled(message);
     if (r.kind === "deathSave" && deathSaveFailed(r, CPR.stat(actor, "body"))) return this.secondHeart(actor);
     const items = this.items(actor);
     const again = hasChrome(items, /^synaptic accelerator\b/i) ? synapticRoll(r, r.itemId ? actor.items.get(r.itemId)?.name : "") : null;

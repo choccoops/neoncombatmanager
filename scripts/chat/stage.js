@@ -368,7 +368,7 @@ export const Stage = {
    * all come back after.
    */
   stowWindows(on) {
-    const windows = document.querySelectorAll("body > :is(.app, .application, .window-app)");
+    const windows = document.querySelectorAll("body > :is(.app, .application)");
     for (const el of windows) {
       if (!on) delete el.dataset.ncmStageHidden;
       else if (!el.matches(STAGE_KEEP)) el.dataset.ncmStageHidden = "";
@@ -496,10 +496,8 @@ export const Stage = {
         const root = dialog?.element ?? event?.target?.element ?? document;
         for (const b of root.querySelectorAll?.("[data-pick]") ?? []) {
           b.addEventListener("click", () => {
-            const FP = foundry.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker;
-            if (!FP) return;
             const input = b.previousElementSibling;
-            new FP({ type: "image", current: input.value, callback: (path) => (input.value = path) }).render(true);
+            new Compat.FilePicker({ type: "image", current: input.value, callback: (path) => (input.value = path) }).render(true);
           });
         }
       },

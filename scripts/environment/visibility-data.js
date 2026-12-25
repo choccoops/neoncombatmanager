@@ -14,7 +14,7 @@ export const LEVEL_PENALTY = { bright: 0, dim: -1, dark: -4 };
  * @param {number} p.darkness - the scene's darkness, 0-1 (SmallTime moves it with the clock)
  * @param {object} [p.global] - { enabled, max }: global illumination lights everything while darkness <= max
  * @param {string|null} [p.lit] - the brightest light source reaching the spot: "bright", "dim" or null
- * @param {boolean} [p.unlit] - inside a darkness source (v12 darkness lights)
+ * @param {boolean} [p.unlit] - inside a darkness source (darkness lights)
  * @param {number} [p.lowAt] - darkness from which it counts as low light
  * @param {number} [p.darkAt] - darkness from which it counts as dark
  */

@@ -1,0 +1,19 @@
+{
+  "_id": "ObtzH1w5oEK8MWR8",
+  "_key": "!macros!ObtzH1w5oEK8MWR8",
+  "name": "Neon Combat: Test Neon Lights",
+  "type": "script",
+  "scope": "global",
+  "img": "modules/cpr-neon-combat-manager/assets/macros/lights.svg",
+  "command": "// Neon Combat Manager: pick a muzzle flash, blast or glow and see it at the selected token.\n// Works from the hotbar, the Action HUD's Macros group, a Neon Hub page button or an active tile.\nconst ncm = game.modules.get(\"cpr-neon-combat-manager\")?.api;\nif (!ncm) return ui.notifications.warn(\"Neon Combat Manager isn't active in this world.\");\nif (!game.user.isGM) return ui.notifications.warn(\"Testing the lights is for the GM.\");\nconst who = (typeof actor !== \"undefined\" && actor) || (typeof character !== \"undefined\" && character) || null;\nreturn ncm.lights.test();\n",
+  "folder": null,
+  "sort": 1100,
+  "ownership": {
+    "default": 0
+  },
+  "flags": {
+    "cpr-neon-combat-manager": {
+      "macro": "lights"
+    }
+  }
+}

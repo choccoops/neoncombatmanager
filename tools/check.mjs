@@ -85,6 +85,25 @@ for (const file of scripts) {
   }
 }
 
+// Foundry v12 and Cyberpunk RED 0.92 ways that fail without a word on v13 / 0.93.
+const RETIRED = [
+  [/\broll\.formula\s*=(?!=)/i, "a roll's formula can only be read: use setFormula (scripts/roller/formula.js)"],
+  [/\bnew\s+[\w.]*(?:Damage|Attack|Stat|Skill|Autofire)(?:Roll)?\(\s*title/, "Cyberpunk RED 0.93 makes its rolls with create()"],
+  [/["'`](?:renderActorSheet|renderItemSheet|dropActorSheetData|renderChatMessage|getSceneControlButtonsV1|get\w+EntryContext|getChatLogEntryContext)["'`]/, "a hook v13 or the V2 sheets don't call"],
+  [/\.window-app\b/, "v13's windows are .application"],
+  [/\bteleport:\s*true/, "a displacement: use Compat.displace"],
+  [/\bcanvas\.grid\.(?:measureDistances?|getSnappedPosition|getCenter)\(/, "gone in v13: use Compat.measure or Compat.snapCenter"],
+  [/\bnew\s+Dialog\(|\bDialog\.(?:confirm|prompt|wait)\(/, "use Compat.DialogV2"]
+];
+const styles = await files("styles", ".css");
+for (const file of [...scripts, ...styles]) {
+  const text = (await readFile(file, "utf8")).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  for (const [re, why] of RETIRED) {
+    const m = text.match(re);
+    if (m) fail(`${path.relative(root, file)}: ${m[0]} (${why})`);
+  }
+}
+
 console.log(`${scripts.length} scripts, ${json.length} JSON files, ${templates.length} templates, ${used.size} localization keys, ${ids.length} conditions checked`);
 if (failed) {
   console.error(`${failed} problem(s)`);

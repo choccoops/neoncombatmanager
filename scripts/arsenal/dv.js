@@ -1,12 +1,14 @@
-import { MODULE_ID, SYSTEM_ID, NEON_HUB_ID } from "../constants.js";
+import { MODULE_ID, SYSTEM_ID, NEON_HUB_ID, LANG } from "../constants.js";
 import { Compat } from "../compat.js";
 import { Far } from "../senses/far.js";
 import { Levels } from "../senses/levels.js";
 import { Settings } from "../settings.js";
 import { autofireTable } from "./kinds.js";
 import { rangeBetween } from "../chase/rules.js";
+import { Diwako, DIWAKO_ID } from "./diwako.js";
+import { L } from "../util.js";
 
-export const DIWAKO_ID = "diwako-cpred-additions";
+export { DIWAKO_ID };
 /** Neon Hub's 2070 range tables (2070 Core Rules Ch07). */
 export const HUB_DV_PACK = `${NEON_HUB_ID}.dv-tables-2070`;
 
@@ -23,8 +25,8 @@ export function dvFromResults(results, distance) {
   return Number.isFinite(n) ? n : null;
 }
 
-/** CPR's words for weapon types (what Diwako's display shows with weapon names off). */
-const TYPE_KEYS = {
+/** CPR's words for weapon types (what the DV display shows with weapon names off). */
+export const TYPE_KEYS = {
   assaultRifle: "assaultRifle", bow: "bowsAndCrossbows", grenadeLauncher: "grenadeLauncher", heavyMelee: "heavyMeleeWeapon",
   heavyPistol: "heavyPistol", heavySmg: "heavySmg", lightMelee: "lightMeleeWeapon", martialArts: "martialArts", medMelee: "mediumMeleeWeapon",
   medPistol: "mediumPistol", rocketLauncher: "rocketLauncher", shotgun: "shotgun", smg: "smg", sniperRifle: "sniperRifle",
@@ -33,8 +35,8 @@ const TYPE_KEYS = {
 
 /**
  * The lines of a DV display, pure: each ranged weapon's DV at this distance, its underbarrel
- * weapons, and its Autofire table when it can fire one. One line per name (or per type, with
- * names off), as Diwako's display has it.
+ * weapons (with theirs), and its Autofire table when it can fire one. One line per name (or per
+ * type, with names off).
  * @param {object[]} weapons - { name, weaponType, table, autofire, upgrades: [same] }
  * @param {(table: string) => number|null} dvAt - the DV of a table at this distance
  */
@@ -54,7 +56,10 @@ export function dvLines(weapons, dvAt, { names = true, typeLabel = (t) => t, aut
   };
   for (const w of weapons) {
     add(w, w.table);
-    for (const u of w.upgrades ?? []) add(u, u.table);
+    for (const u of w.upgrades ?? []) {
+      add(u, u.table);
+      if (u.autofire) add(u, u.autofire, true);
+    }
     if (w.autofire) add(w, w.autofire, true);
   }
   return out;
@@ -63,8 +68,9 @@ export function dvLines(weapons, dvAt, { names = true, typeLabel = (t) => t, aut
 /**
  * DV tables, read the way Cyberpunk RED reads them (a world table by name first, then the
  * compendium set in CPR's settings), with Neon Hub's 2070 tables and CPR's own as fallbacks.
- * Diwako's DV display gets its numbers from here, so it shows the 2070 tables, and each gun's own
- * Autofire table (a 2070 card names it: "Autofire (Machine Pistol 4)").
+ * The DV service: what someone's weapons need to hit a token (report), for the DV display
+ * (dv-display.js) and whatever else shows it. A gun's Autofire goes by its own table (a 2070 card
+ * names it: "Autofire (Machine Pistol 4)").
  */
 export const Dv = {
   cache: new Map(),
@@ -103,22 +109,33 @@ export const Dv = {
 
   /** Metres between two tokens, as CPR measures for range tables. */
   distance(a, b) {
-    const ca = a?.center ?? a;
-    const cb = b?.center ?? b;
-    if (!ca || !cb) return 0;
+    return this.source(a, b).value;
+  },
+
+  /** The distance, and what it goes by: { value, by: "link" (linked areas) | "band" (a chase) | "levels" (floors, heights) | "grid" }. */
+  source(a, b) {
+    const ca = Levels.centre(a) ?? a;
+    const cb = Levels.centre(b) ?? b;
+    if (!ca || !cb) return { value: 0, by: "grid" };
     // Between two linked areas (a rooftop and the plaza it overlooks, drawn side by side): the
     // distance the GM gave the link, not the squares between where they were drawn.
     const linked = Far.distance(a, b);
-    if (linked !== null) return linked;
+    if (linked !== null) return { value: linked, by: "link" };
     // Two vehicles in a chase: the range band between them, not the squares their tokens are
     // drawn apart (a band on the map is five squares, whatever its range).
     const chase = game.combat?.flags?.[MODULE_ID]?.chase;
     const band = chase && a?.id && b?.id ? rangeBetween(chase, a.id, b.id) : null;
-    if (band !== null) return band;
+    if (band !== null) return { value: band, by: "band" };
     // Floors and heights: across the plan and up, together (scripts/senses/levels.js).
     const real = Levels.distance(a, b);
-    if (real !== null) return real;
-    return Compat.measure(ca, cb);
+    if (real !== null) return { value: real, by: "levels" };
+    return { value: Compat.measure(ca, cb), by: "grid" };
+  },
+
+  /** A token's elevation (a clone's from another floor: the real one's), or a point's. */
+  height(thing) {
+    const real = Levels.real(thing);
+    return Number((real?.document ?? real)?.elevation) || 0;
   },
 
   /** The DV a weapon's attack faces at a distance (Autofire uses its Autofire table). */
@@ -134,19 +151,27 @@ export const Dv = {
   },
 
   /* ---------------------------------------- */
-  /*  Diwako's DV display                     */
+  /*  The DV service                          */
   /* ---------------------------------------- */
 
+  /** Does Diwako's module still run its own display? Ours stands back, and hands it our numbers. */
   get diwako() {
-    return !!game.modules.get(DIWAKO_ID)?.active;
+    return Diwako.owns("dv");
   },
 
   diwakoSetting(key, fallback) {
-    try {
-      return game.settings.get(DIWAKO_ID, key);
-    } catch {
-      return fallback;
+    return Diwako.setting(key, fallback);
+  },
+
+  /** This player's choices for the display: Diwako's while its display runs, else ours. */
+  prefs() {
+    if (this.diwako) {
+      return {
+        show: !!this.diwakoSetting("showDVDisplay", true), onlyInCombat: !!this.diwakoSetting("dvDisplayOnlyInCombat", true),
+        right: this.diwakoSetting("dvDisplayPosition", "left") === "right", names: this.diwakoSetting("showWeaponNamesInDvDisplay", true) !== false
+      };
     }
+    return { show: !!Settings.get("dvShow"), onlyInCombat: !!Settings.get("dvOnlyInCombat"), right: Settings.get("dvPosition") !== "left", names: Settings.get("dvWeaponNames") !== false };
   },
 
   /**
@@ -169,47 +194,117 @@ export const Dv = {
     };
     show[`${MODULE_ID}DV`] = true;
     proto.showDVDisplay = show;
-    for (const h of ["createRollTable", "updateRollTable", "deleteRollTable", "updateSetting"]) Hooks.on(h, () => this.clear());
     return true;
   },
 
-  /** What one weapon shows: { name, weaponType, table, autofire, upgrades }. */
+  /** The Autofire table a weapon can fire on, or "" when it can't. */
+  autoOf(item) {
+    const m = item.system?.fireModes;
+    return Number(m?.autoFire) > 0 || !!m?.suppressiveFire ? autofireTable(item) : "";
+  },
+
+  /** Is there a magazine with nothing in it? */
+  isEmpty(item) {
+    const mag = item.system?.magazine;
+    return Number(mag?.max) > 0 && !(Number(mag.value) > 0);
+  },
+
+  /** What one weapon shows: { id, name, weaponType, table, autofire, empty, upgrades: [the same] }. */
   rowOf(item, actor) {
     const s = item.system ?? {};
-    const upgrades = [...(s.upgrades ?? [])]
-      .map((u) => actor.items.get(u._id ?? u.id))
-      .filter((u) => u?.system?.isRanged && u.system?.isInstalled && u.system?.dvTable)
-      .map((u) => ({ name: u.name, weaponType: u.system.weaponType, table: u.system.dvTable }));
-    const af = Number(s.fireModes?.autoFire) > 0 || !!s.fireModes?.suppressiveFire;
-    return { name: item.name, weaponType: s.weaponType, table: s.dvTable, autofire: af ? autofireTable(item) : "", upgrades };
+    // CPR's own reader where it answers; it asks the item's actor, so a mook's token has its own.
+    let fitted = [];
+    try {
+      fitted = [...(item.getInstalledItems?.("itemUpgrade") ?? [])];
+    } catch {
+      /* it takes nothing */
+    }
+    if (!fitted.length) fitted = [...(s.installedItems?.list ?? [])].map((id) => actor?.items?.get(id)).filter((u) => u?.type === "itemUpgrade");
+    const upgrades = fitted
+      .filter((u) => u?.system?.isRanged && u.system?.dvTable)
+      .map((u) => ({ id: u.id, name: u.name, weaponType: u.system.weaponType, table: u.system.dvTable, autofire: this.autoOf(u), empty: this.isEmpty(u) }));
+    return { id: item.id, name: item.name, weaponType: s.weaponType, table: s.dvTable, autofire: this.autoOf(item), empty: this.isEmpty(item), upgrades };
+  },
+
+  /** The ranged weapons an actor has to hand: equipped, or installed chrome, with a range table. */
+  weaponsOf(actor) {
+    return [...(actor?.items ?? [])].filter((i) => i.system?.isRanged && i.system?.dvTable
+      && (i.system.equipped === "equipped" || (i.type === "cyberware" && i.system.isInstalled)));
+  },
+
+  /** The token this player is measuring from: the first they have selected. */
+  shooter() {
+    return canvas?.tokens?.controlled?.[0] ?? null;
+  },
+
+  /** Metres between two tokens, their difference in height (floors counted), what the map alone says, and what the distance goes by. */
+  measure(from, to) {
+    const { value, by } = this.source(from, to);
+    const scene = (to?.document ?? to)?.parent ?? canvas?.scene;
+    const height = (t) => (Levels.on ? Levels.place(Levels.real(t), scene)?.height : null) ?? this.height(t);
+    return { distance: value, by, up: height(to) - height(from), across: Compat.measure(Levels.centre(from), Levels.centre(to)) };
   },
 
   /**
-   * What the DV display says about a token, for whoever this player has selected: { text, right },
-   * or null when it shows nothing (switched off, out of combat with that setting on, nobody
-   * selected, no ranged weapon in reach of its table).
+   * What each ranged weapon of `from` needs to hit `to`, whatever the display's settings say:
+   * { from, to, distance, by, up, across, units, weapons: [{ id, name, weaponType, empty, table, dv, found, autofire: { table, dv, found } | null, upgrades: [the same] }] }
+   * (dv: null past the table's reach; found: there is such a table; empty: nothing in the magazine), or null with nobody to measure between. Both are read off
+   * the tokens themselves, so an unlinked token is asked what it carries, not the actor it came from.
+   * @param {object} to - a token, or its document
+   * @param {object} [o] - from: a token (default: this player's selected one)
    */
-  async textFor(token) {
-    if (!this.diwakoSetting("showDVDisplay", true)) return null;
-    if (this.diwakoSetting("dvDisplayOnlyInCombat", true) && !game.combat?.started) return null;
-    const from = canvas.tokens?.controlled?.[0];
-    if (!from || from === token || !from.actor) return null;
-    const dist = this.distance(from, token);
-    const items = [...(from.actor.items ?? [])].filter((i) => i.system?.isRanged && i.system?.dvTable
-      && (i.system.equipped === "equipped" || (i.type === "cyberware" && i.system.isInstalled)));
-    const rows = items.map((i) => this.rowOf(i, from.actor));
-    const tables = new Set(rows.flatMap((r) => [r.table, r.autofire, ...r.upgrades.map((u) => u.table)]).filter(Boolean));
+  async report(to, { from = this.shooter() } = {}) {
+    const idOf = (t) => (t?.document ?? t)?.id ?? null;
+    const actor = from?.actor;
+    if (!to || !actor || idOf(from) === idOf(to)) return null;
+    const m = this.measure(from, to);
+    const at = async (table) => ({ table, dv: await this.hitAt(table, m.distance), found: !!(await this.results(table)) });
+    const read = async (w) => ({
+      id: w.id, name: w.name, weaponType: w.weaponType, empty: w.empty, ...(await at(w.table)),
+      autofire: w.autofire ? await at(w.autofire) : null
+    });
+    const weapons = [];
+    for (const item of this.weaponsOf(actor)) {
+      const row = this.rowOf(item, actor);
+      const upgrades = [];
+      for (const u of row.upgrades) upgrades.push(await read(u));
+      weapons.push({ ...(await read(row)), upgrades });
+    }
+    const units = String((from.document ?? from)?.parent?.grid?.units || canvas?.scene?.grid?.units || "m");
+    return { from: { id: idOf(from), name: (from.document ?? from).name ?? "" }, to: { id: idOf(to), name: (to.document ?? to).name ?? "" }, ...m, units, weapons };
+  },
+
+  /** A table's DV at a distance, or null where it has none (CPR's tables say -1 out of range). */
+  async hitAt(table, distance) {
+    const dv = await this.at(table, distance);
+    return dv === null || dv < 0 ? null : dv;
+  },
+
+  /** A report as this player's display words it: { text, lines, right }, or null when there's nothing to show. */
+  textOf(report) {
+    const { show, onlyInCombat, names, right } = this.prefs();
+    if (!report || !show || (onlyInCombat && !game.combat?.started)) return null;
     const dvs = new Map();
-    for (const t of tables) dvs.set(t, await this.at(t, dist));
-    const names = this.diwakoSetting("showWeaponNamesInDvDisplay", true) !== false;
+    const plain = (w) => {
+      dvs.set(w.table, w.dv);
+      if (w.autofire) dvs.set(w.autofire.table, w.autofire.dv);
+      return { name: w.name, weaponType: w.weaponType, table: w.table, autofire: w.autofire?.table ?? "" };
+    };
+    const rows = report.weapons.map((w) => ({ ...plain(w), upgrades: w.upgrades.map(plain) }));
     const lines = dvLines(rows, (t) => dvs.get(t), {
       names,
       typeLabel: (t) => game.i18n.localize(`CPR.global.weaponType.${TYPE_KEYS[t] ?? t}`),
-      autofireLabel: "(Autofire)"
+      autofireLabel: L(`${LANG}.Arsenal.DvDisplay.Autofire`)
     });
     if (!lines.length) return null;
-    const text = lines.map((l) => game.i18n.format(`${DIWAKO_ID}.dv-display.dv-text`, { "weapon-name": l.label, "dv-value": l.dv })).join("");
-    return { text, lines, right: this.diwakoSetting("dvDisplayPosition", "left") === "right" };
+    return { text: lines.map((l) => L(`${LANG}.Arsenal.DvDisplay.Line`, { dv: l.dv, weapon: l.label })).join("\n"), lines, right };
+  },
+
+  /** What the DV display says about a token, for whoever this player has selected; null when it shows nothing. */
+  async textFor(token) {
+    const { show, onlyInCombat } = this.prefs();
+    if (!show || (onlyInCombat && !game.combat?.started)) return null;
+    return this.textOf(await this.report(token));
   },
 
   /**
@@ -219,30 +314,28 @@ export const Dv = {
    */
   async why(token = canvas?.tokens?.hover ?? [...(game.user?.targets ?? [])][0] ?? null) {
     const proto = CONFIG.Token?.objectClass?.prototype;
-    const from = canvas?.tokens?.controlled?.[0] ?? null;
+    const from = this.shooter();
+    const prefs = this.prefs();
     const out = {
       diwakoActive: this.diwako,
       ourSetting: !!Settings.get("arsenalDvDisplay"),
-      ours: !!proto?.showDVDisplay?.[`${MODULE_ID}DV`],
-      showDVDisplay: this.diwakoSetting("showDVDisplay", true),
-      onlyInCombat: this.diwakoSetting("dvDisplayOnlyInCombat", true),
+      ours: !this.diwako || !!proto?.showDVDisplay?.[`${MODULE_ID}DV`],
+      showDVDisplay: prefs.show,
+      onlyInCombat: prefs.onlyInCombat,
       combatStarted: !!game.combat?.started,
       selected: from?.name ?? null,
       token: token?.name ?? null,
-      hasBox: !!token?.dvDisplay,
-      tokenScale: token?.scale?.x ?? null,
       drawnApart: !!token?._ncmFan
     };
     if (!from || !token || from === token) return out;
     try {
-      out.distance = this.distance(from, token);
-      out.mapDistance = Compat.measure(from.center, token.center);
-      out.elevations = [from.document?.elevation ?? 0, token.document?.elevation ?? 0];
-      const items = [...(from.actor?.items ?? [])].filter((i) => i.system?.isRanged && i.system?.dvTable
-        && (i.system.equipped === "equipped" || (i.type === "cyberware" && i.system.isInstalled)));
+      const report = await this.report(token);
+      out.distance = report?.distance;
+      out.mapDistance = report?.across;
+      out.elevations = [this.height(from), this.height(token)];
       out.weapons = [];
-      for (const i of items) out.weapons.push({ name: i.name, table: i.system.dvTable, found: !!(await this.results(i.system.dvTable)), dv: await this.at(i.system.dvTable, out.distance) });
-      out.text = (await this.textFor(token))?.text ?? null;
+      for (const w of report?.weapons ?? []) out.weapons.push({ name: w.name, table: w.table, found: !!(await this.results(w.table)), dv: w.dv, autofire: w.autofire, upgrades: w.upgrades });
+      out.text = this.textOf(report)?.text ?? null;
     } catch (err) {
       out.error = String(err?.stack ?? err);
     }
@@ -250,11 +343,13 @@ export const Dv = {
   },
 
   async showOn(token, original) {
-    if (!this.diwakoSetting("showDVDisplay", true)) return null;
-    if (this.diwakoSetting("dvDisplayOnlyInCombat", true) && !game.combat?.started) return null;
+    const prefs = this.prefs();
+    if (!prefs.show || (prefs.onlyInCombat && !game.combat?.started)) return null;
     const box = token.dvDisplay;
     if (!box) return original.call(token);
-    if (!box.parent) token.addChild(box);
+    // Diwako hangs it on the canvas controls (over the tokens and the lighting), placed in the canvas's coordinates.
+    const layer = canvas.controls ?? token;
+    if (box.parent !== layer) layer.addChild(box);
     // A climber drawn apart on a ladder has its DVs drawn beside where it's drawn (scripts/senses/climb.js).
     if (token._ncmFan) {
       box.removeChildren().forEach((c) => c.destroy());
@@ -272,8 +367,9 @@ export const Dv = {
     box.scale?.set?.(1);
     box.visible = true;
     box.alpha = 1;
-    if (info.right) box.position.set(token.w + box.width + 15, 0);
-    else box.position.set(-15, 0);
+    const at = layer === token ? { x: 0, y: 0 } : { x: token.x, y: token.y };
+    if (info.right) box.position.set(at.x + token.w + box.width + 15, at.y);
+    else box.position.set(at.x - 15, at.y);
     return info.lines;
   }
 };

@@ -1013,22 +1013,18 @@
 #chat-log .chat-message.ncm-narration-msg .message-sender { font-family: var(--ncm-display); letter-spacing: 0.18em; text-transform: uppercase; color: var(--ncm-yellow); }
 #chat-log .chat-message.ncm-narration-msg .message-content { font-style: italic; }
 
-/* Roll privacy buttons */
-.ncm-privacy { display: flex; gap: 2px; flex: 1; }
-.ncm-privacy button { flex: 1; padding: 3px 0; font-size: 12px; }
-
 /* The command menu */
-.ncm-cc { position: fixed; z-index: 1000; max-height: 50vh; overflow-y: auto; background: rgba(7, 7, 11, 0.97); border: 1px solid var(--ncm-line-2); border-bottom: 2px solid var(--ncm-pink); box-shadow: 0 0 16px rgba(255, 42, 109, 0.22), 0 -6px 16px rgba(0, 0, 0, 0.6); }
-.ncm-cc .ncm-cc-entry { display: flex; align-items: baseline; gap: 6px; padding: 4px 8px; font-size: 12px; color: var(--ncm-text); }
-.ncm-cc .ncm-cc-entry.command { cursor: pointer; }
-.ncm-cc .ncm-cc-entry.command:hover, .ncm-cc .ncm-cc-entry.is-active { background: rgba(255, 42, 109, 0.16); }
-.ncm-cc .ncm-cc-entry.info { color: var(--ncm-dim); font-style: italic; }
-.ncm-cc .ncm-cc-entry.separator { padding: 0; border-top: 1px dashed var(--ncm-line-2); }
-.ncm-cc .ncm-cc-icon { width: 16px; text-align: center; color: var(--ncm-pink); }
-.ncm-cc .ncm-cc-entry b { font-family: var(--ncm-display); font-weight: 400; letter-spacing: 0.06em; color: #fff; }
-.ncm-cc .ncm-cc-entry em { font-style: normal; font-size: 10px; color: var(--ncm-cyan); }
-.ncm-cc .ncm-cc-entry small { margin-left: auto; color: var(--ncm-dim); text-align: right; }
-.ncm-cc .ncm-cc-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.neon-combat.ncm-cc { position: fixed; z-index: 1000; max-height: 50vh; overflow-y: auto; background: rgba(7, 7, 11, 0.97); border: 1px solid var(--ncm-line-2); border-bottom: 2px solid var(--ncm-pink); box-shadow: 0 0 16px rgba(255, 42, 109, 0.22), 0 -6px 16px rgba(0, 0, 0, 0.6); }
+.neon-combat.ncm-cc .ncm-cc-entry { display: flex; align-items: baseline; gap: 6px; padding: 4px 8px; font-size: 12px; color: var(--ncm-text); }
+.neon-combat.ncm-cc .ncm-cc-entry.command { cursor: pointer; }
+.neon-combat.ncm-cc .ncm-cc-entry.command:hover, .neon-combat.ncm-cc .ncm-cc-entry.is-active { background: rgba(255, 42, 109, 0.16); }
+.neon-combat.ncm-cc .ncm-cc-entry.info { color: var(--ncm-dim); font-style: italic; }
+.neon-combat.ncm-cc .ncm-cc-entry.separator { padding: 0; border-top: 1px dashed var(--ncm-line-2); }
+.neon-combat.ncm-cc .ncm-cc-icon { width: 16px; text-align: center; color: var(--ncm-pink); }
+.neon-combat.ncm-cc .ncm-cc-entry b { font-family: var(--ncm-display); font-weight: 400; letter-spacing: 0.06em; color: #fff; }
+.neon-combat.ncm-cc .ncm-cc-entry em { font-style: normal; font-size: 10px; color: var(--ncm-cyan); }
+.neon-combat.ncm-cc .ncm-cc-entry small { margin-left: auto; color: var(--ncm-dim); text-align: right; }
+.neon-combat.ncm-cc .ncm-cc-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
 
 /* The stage dock over the chat box */
 /* The bar over the chat box: one row (two speaking on stage), never more. */
@@ -1068,13 +1064,13 @@
 #ncm-stage-veil { position: fixed; inset: 0; z-index: 1; pointer-events: auto; background: radial-gradient(ellipse at 50% 70%, rgba(20, 6, 18, 0.55), rgba(3, 3, 8, 0.9) 75%), repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px); backdrop-filter: blur(6px) saturate(0.5); animation: ncm-st-veil 0.5s ease-out; }
 body.ncm-stage-z #interface { z-index: 2; }
 @keyframes ncm-st-veil { from { opacity: 0; } to { opacity: 1; } }
-body.ncm-stage-focus > :not(#board, #interface, #ncm-stage, #ncm-stage-veil, .app, .application, .window-app, dialog, #tooltip, .locked-tooltip, #context-menu, #notifications, #dice-box-canvas, #pause, script, template, audio, video),
+body.ncm-stage-focus > :not(#board, #interface, #ncm-stage, #ncm-stage-veil, .app, .application, dialog, #tooltip, .locked-tooltip, #context-menu, #notifications, #dice-box-canvas, #pause, script, template, audio, video),
 body.ncm-stage-focus #interface > :not(#ui-right, #ui-middle, #context-menu),
 body.ncm-stage-focus #ui-middle > :not(#ui-top),
 body.ncm-stage-focus #ui-top > :not(#notifications, #loading),
 body.ncm-stage-focus #ui-right > :not(#sidebar, [id*=notification]),
 body.ncm-stage-focus [data-ncm-stage-hidden],
-body.ncm-stage-focus > :is(.app, .application, .window-app):not(:has(> .window-header), .ncm-st-director, #chat-popout, .chat-popout, .dialog, .filepicker, .file-picker) { visibility: hidden !important; pointer-events: none !important; }
+body.ncm-stage-focus > :is(.app, .application):not(:has(> .window-header), .ncm-st-director, #chat-popout, .chat-popout, .dialog, .filepicker, .file-picker) { visibility: hidden !important; pointer-events: none !important; }
 
 /* The stage */
 #ncm-stage { position: fixed; left: 0; right: var(--ncm-stage-right, 310px); bottom: 0; height: 0; z-index: 35; pointer-events: none; }
@@ -1623,3 +1619,8 @@ li.effect .effect-item .ncm-effect-note { margin-top: 2px; font-size: 0.85em; li
   #ncm-occupants .ncm-occ-row, #ncm-occupants .ncm-occ.is-picked::after { animation: none; }
   #ncm-occupants .ncm-occ { transition: none; }
 }
+
+/* Foundry's token ruler: the distance in the band it falls in (scripts/ruler/ruler.js). */
+.waypoint-label.ncm-band-move { color: #05d9e8; }
+.waypoint-label.ncm-band-run { color: #f3e600; }
+.waypoint-label.ncm-band-over { color: #ff2a6d; }

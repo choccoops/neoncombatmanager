@@ -21,7 +21,7 @@ const WOUND_TONE = { notWounded: "ok", lightlyWounded: "light", seriouslyWounded
  * The Initiative Queue as a carousel across the top of the screen: one card per combatant
  * with portrait, Initiative, HP (as much as this user may see), Wound State and conditions;
  * the Round, combat time and Night City time; the weather; and the controls to run it.
- * Plain DOM in #ui-top (no Application window), so it behaves the same on v12 and v13.
+ * Plain DOM in #ui-top (no Application window).
  */
 export const Carousel = {
   el: null,
@@ -219,7 +219,7 @@ export const Carousel = {
     };
   },
 
-  /** Conditions and other temporary effects to show on a card: { img, name }. */
+  /** Conditions and other temporary effects to show on a card: { id, img, name, category }. */
   effects(actor) {
     const out = [];
     const seen = new Set();
@@ -231,7 +231,7 @@ export const Carousel = {
       seen.add(key);
       // Wound States show as the badge, not an icon.
       if (c?.mirror === "wound") continue;
-      out.push({ img: e.img ?? e.icon ?? c?.img, name: e.name, category: c?.category ?? "other" });
+      out.push({ id: c?.id ?? e.id, img: e.img ?? e.icon ?? c?.img, name: e.name, category: c?.category ?? "other" });
     }
     return out;
   },

@@ -4,13 +4,14 @@ const K = (key) => `${LANG}.Settings.${key}`;
 
 /** World settings grouped into submenus; everything else shows in Foundry's own list. */
 export const MENUS = {
-  combat: ["encounterMode", "roundSeconds", "turnSeconds", "combatSummary", "npcHealth", "enhanceTracker", "deathSaves", "hazardDamage", "trackMovement", "pickupCarried", "movementRuler", "movementRulerWaypoints", "movementLimit", "movementRun"],
+  combat: ["encounterMode", "roundSeconds", "turnSeconds", "combatSummary", "npcHealth", "enhanceTracker", "deathSaves", "hazardDamage", "trackMovement", "pickupCarried", "movementRuler", "movementLimit", "movementRun"],
   conditions: ["replaceStatuses", "conditionChat", "mirrorWounds", "mirrorCyberpsychosis", "mirrorCriticals", "critItems", "fireEscalates", "wakeOnDamage", "cltShim", "conditionSheetNotes"],
   comms: ["holocallSheetButton", "linkNeedsImplant", "linkImplants", "ncmSpam"],
   chat: ["chatFormatting", "chatMerge", "chatEditing", "adventureLog", "adventureLogName", "stageEnabled"],
   fx: ["neonTheme", "fxEnabled", "fxConditions", "fxChrome", "fxPause", "bloodFx", "bloodTrails", "bloodMax", "chromeCards", "interruptTurn", "chromeTokenHud", "fxTactile", "hackFx", "hackGhostFx", "fxMacros"],
-  arsenal: ["arsenalAnimations", "arsenalAutoInstall", "arsenalSounds", "sightRange", "sightBase", "farLinks", "levels", "levelsView", "levelsFalls", "stairs", "stairsAsk", "stairsMarks", "climbing", "climbContests", "security", "securityLadder", "securityVoices", "securityTokens", "securityDivePass", "securityPilots", "holds", "scopeVision", "scopeAngle", "visionModes", "visionOutlines", "visionHeat", "cloakCheck", "torchAction", "torchAngle", "arsenalAreas", "arsenalAreaClear", "arsenalBlowBack", "arsenalRebuilds", "arsenalRebuildConditions", "arsenalShotFx", "arsenalXray", "arsenalThinDoors", "arsenalSmartPrompt", "arsenalRicochetDodge", "arsenalHitCheck", "arsenalHideDiwakoHit", "arsenalDefense", "arsenalDefenseMelee", "arsenalDefenseTies", "arsenalDefenseVisibility", "arsenalDvDisplay", "arsenalPlayerFlashes", "coverOn", "coverDoors", "coverLabels", "coverPieceWalls"],
+  arsenal: ["arsenalAnimations", "arsenalAutoInstall", "arsenalSounds", "sightRange", "sightBase", "farLinks", "levels", "levelsView", "levelsFalls", "stairs", "stairsAsk", "stairsMarks", "climbing", "climbContests", "security", "securityLadder", "securityVoices", "securityTokens", "securityDivePass", "securityPilots", "holds", "scopeVision", "scopeAngle", "visionModes", "visionOutlines", "visionHeat", "cloakCheck", "torchAction", "torchAngle", "arsenalAreas", "arsenalAreaClear", "arsenalBlowBack", "arsenalRebuilds", "arsenalRebuildConditions", "arsenalShotFx", "arsenalXray", "arsenalThinDoors", "arsenalSmartPrompt", "arsenalRicochetDodge", "arsenalHitCheck", "arsenalHideDiwakoHit", "arsenalDefense", "arsenalDefenseMelee", "arsenalDefenseTies", "arsenalDefenseVisibility", "arsenalDvDisplay", "arsenalPoorCheck", "fumbleRecoveryFix", "arsenalPlayerFlashes", "blastLights", "blastGlow", "arsenalHitSoundsOn", "arsenalMissMark", "coverPlaceHidden", "coverOn", "coverDoors", "coverLabels", "coverPieceWalls"],
   rules: ["rollerHooks", "rideEdge", "chainReactions", "tarotCriticals", "flashOfLuck", "awarenessLadder", "combatRaisesAlert", "awarenessTokens", "alertTimer", "alertClears", "hackFlow", "hackRange", "chaseGrid", "chaseInitiative", "dashGauge", "occupantTokens", "occupantsShown"],
+  hover: ["hoverEnabled", "hoverSkill", "hoverNever", "hoverNeverExact"],
   hub: ["hubPlayers", "hubDiscovery", "hubRevealDossier", "hubTravel", "hubSignal", "hubDeadZones", "hubSignalScenes", "hubGigs", "hubGigJournal"],
   environment: [
     "weatherSource", "weatherFx", "weatherEveryone", "sceneWeatherDefault", "shelterKeywords", "weatherOnByDefault", "weatherHazardCards", "visibilityEnabled",
@@ -34,7 +35,6 @@ const DEFS = [
   ["chatPortraits", "client", String, "token", { config: true, choices: { token: K("ChatPortraits.token"), actor: K("ChatPortraits.actor"), off: K("ChatPortraits.off") } }],
   ["chatPortraitSize", "client", Number, 36, { config: true, range: { min: 20, max: 64, step: 2 } }],
   ["chatPortraitShape", "client", String, "notch", { config: true, choices: { notch: K("PortraitShape.notch"), circle: K("PortraitShape.circle"), square: K("PortraitShape.square") } }],
-  ["rollPrivacyButtons", "client", Boolean, true, { config: true }],
   ["chatCommandMenu", "client", Boolean, true, { config: true }],
   ["chatSpeakAs", "client", Boolean, true, { config: true, onChange: () => Hooks.callAll(`${MODULE_ID}.stageChanged`) }],
   ["stageShow", "client", Boolean, true, { config: true, onChange: () => Hooks.callAll(`${MODULE_ID}.stageChanged`) }],
@@ -87,12 +87,10 @@ const DEFS = [
   ["trackMovement", "world", Boolean, true, {}],
   ["pickupCarried", "world", Boolean, true, {}],
   ["movementRuler", "world", String, "auto", { choices: { auto: K("MovementRuler.auto"), off: K("MovementRuler.off") }, requiresReload: true }],
-  ["movementRulerWaypoints", "world", Boolean, true, {}],
   // In a fight, on their Turn: a token goes as far as its character can (Move Action plus a Run)
   // Past the Move Action takes a Run: the Action HUD's button
   ["movementRun", "world", Boolean, true, {}],
   ["movementLimit", "world", String, "block", { choices: { block: K("MovementLimit.block"), warn: K("MovementLimit.warn"), off: K("MovementLimit.off") } }],
-  ["movementRulerNoticed", "world", Boolean, false, { config: false }],
 
   // Conditions
   ["replaceStatuses", "world", Boolean, true, { requiresReload: true }],
@@ -221,8 +219,44 @@ const DEFS = [
   ["arsenalDefenseMelee", "world", String, "auto", { choices: { auto: K("DefenseMelee.auto"), prompt: K("DefenseMelee.prompt") } }],
   ["arsenalDefenseTies", "world", Boolean, true, {}],
   ["arsenalDefenseVisibility", "world", String, "public", { choices: { public: K("DefenseVisibility.public"), gm: K("DefenseVisibility.gm") } }],
-  ["arsenalDvDisplay", "world", Boolean, true, { requiresReload: true }],
+  ["arsenalDvDisplay", "world", Boolean, true, { onChange: () => Hooks.callAll(`${MODULE_ID}.dvChanged`) }],
+  // The DV display, each player's own
+  ["dvShow", "client", Boolean, true, { config: true, onChange: () => Hooks.callAll(`${MODULE_ID}.dvChanged`) }],
+  ["dvOnlyInCombat", "client", Boolean, true, { config: true, onChange: () => Hooks.callAll(`${MODULE_ID}.dvChanged`) }],
+  // In the hover info's panel, as labels on the map, or both (scripts/hover/hover.js)
+  ["dvWhere", "client", String, "panel", { config: true, choices: { panel: K("DvWhere.panel"), canvas: K("DvWhere.canvas"), both: K("DvWhere.both") }, onChange: () => Hooks.callAll(`${MODULE_ID}.dvChanged`) }],
+  ["dvPosition", "client", String, "right", { config: true, choices: { right: K("DvPosition.right"), left: K("DvPosition.left") }, onChange: () => Hooks.callAll(`${MODULE_ID}.dvChanged`) }],
+  ["dvWeaponNames", "client", Boolean, true, { config: true, onChange: () => Hooks.callAll(`${MODULE_ID}.dvChanged`) }],
+  // Tactical hover info: the table's, then each player's own
+  ["hoverEnabled", "world", Boolean, true, { onChange: () => Hooks.callAll(`${MODULE_ID}.hoverChanged`) }],
+  ["hoverSkill", "world", Boolean, true, { onChange: () => Hooks.callAll(`${MODULE_ID}.hoverChanged`) }],
+  ["hoverNever", "world", String, "", { onChange: () => Hooks.callAll(`${MODULE_ID}.hoverChanged`) }],
+  ["hoverNeverExact", "world", String, "", { onChange: () => Hooks.callAll(`${MODULE_ID}.hoverChanged`) }],
+  ["hoverIntel", "client", String, "always", { config: true, choices: { always: K("HoverMode.always"), combat: K("HoverMode.combat"), off: K("HoverMode.off") }, onChange: () => Hooks.callAll(`${MODULE_ID}.hoverChanged`) }],
+  ["hoverRange", "client", String, "always", { config: true, choices: { always: K("HoverMode.always"), combat: K("HoverMode.combat"), off: K("HoverMode.off") }, onChange: () => Hooks.callAll(`${MODULE_ID}.hoverChanged`) }],
+  ["hoverLine", "client", String, "off", { config: true, choices: { always: K("HoverMode.always"), combat: K("HoverMode.combat"), off: K("HoverMode.off") }, onChange: () => Hooks.callAll(`${MODULE_ID}.hoverChanged`) }],
+  ["hoverScale", "client", Number, 1, { config: true, range: { min: 0.5, max: 2, step: 0.1 }, onChange: () => Hooks.callAll(`${MODULE_ID}.hoverChanged`) }],
+  ["hoverDelay", "client", Number, 150, { config: true, range: { min: 0, max: 1000, step: 50 } }],
+  ["hoverPalette", "client", String, "neon", { config: true, choices: { neon: K("HoverPalette.neon"), safe: K("HoverPalette.safe") }, onChange: () => Hooks.callAll(`${MODULE_ID}.hoverChanged`) }],
+  // What came over from the other hover module, and whether the GM has been told of it
+  ["hoverCarried", "world", Object, {}, { config: false }],
+  ["hoverCarriedClient", "client", Boolean, false, { config: false }],
+  ["arsenalPoorCheck", "world", Boolean, true, {}],
+  // Works around Cyberpunk RED 0.93.2 (see scripts/arsenal/quality.js), until the system does it itself: off, its dice stand as they are
+  ["fumbleRecoveryFix", "world", Boolean, true, {}],
   ["arsenalPlayerFlashes", "world", Boolean, true, {}],
+  // Neon Lights: blasts, and each player's own limit on flashing light
+  ["blastLights", "world", Boolean, true, {}],
+  ["blastGlow", "world", Boolean, true, {}],
+  ["lightsMode", "client", String, "full", { config: true, choices: { full: K("LightsMode.full"), reduced: K("LightsMode.reduced"), off: K("LightsMode.off") }, onChange: () => Hooks.callAll(`${MODULE_ID}.lightsChanged`) }],
+  // The table's own hit sounds (their list has a window: scripts/apps/hit-sounds.js), and MISS on the map
+  ["arsenalHitSoundsOn", "world", Boolean, true, {}],
+  ["arsenalHitSounds", "world", Array, [], { config: false }],
+  ["arsenalMissMark", "world", Boolean, false, {}],
+  ["coverPlaceHidden", "world", Boolean, false, {}],
+  // Settings of Diwako's module carried over already
+  ["diwakoCarried", "world", Boolean, false, { config: false }],
+  ["diwakoCarriedClient", "client", Boolean, false, { config: false }],
   // The 2070 roller and table rules
   ["rollerHooks", "world", Boolean, true, { requiresReload: true }],
   ["rideEdge", "world", Boolean, true, {}],
@@ -286,7 +320,7 @@ export const Settings = {
           name: K(`Menu.${id}.name`),
           label: K(`Menu.${id}.label`),
           hint: K(`Menu.${id}.hint`),
-          icon: { fx: "fa-solid fa-bolt", arsenal: "fa-solid fa-gun", combat: "fa-solid fa-hourglass-half", conditions: "fa-solid fa-heart-pulse", rules: "fa-solid fa-dice-d10", comms: "fa-solid fa-heart-pulse", chat: "fa-solid fa-comments", hub: "fa-solid fa-map-location-dot", environment: "fa-solid fa-cloud-moon-rain" }[id],
+          icon: { hover: "fa-solid fa-crosshairs", fx: "fa-solid fa-bolt", arsenal: "fa-solid fa-gun", combat: "fa-solid fa-hourglass-half", conditions: "fa-solid fa-heart-pulse", rules: "fa-solid fa-dice-d10", comms: "fa-solid fa-heart-pulse", chat: "fa-solid fa-comments", hub: "fa-solid fa-map-location-dot", environment: "fa-solid fa-cloud-moon-rain" }[id],
           type: menuClass.for(id, keys),
           restricted: true
         });

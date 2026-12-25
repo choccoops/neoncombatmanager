@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { makeActor, registerSettings, settle, root, asGM, missingKeys, chat, testUsers } from "./helpers/foundry.mjs";
+import { damageRoll, attackRoll } from "./helpers/cpr-rolls.mjs";
 
 const M = "cpr-neon-combat-manager";
 const Settings = await registerSettings();
@@ -398,23 +399,6 @@ test("damage: Power crits +5, Mono-edge ignores armor below its SP, a charged Te
 /*  Before the dice                         */
 /* ---------------------------------------- */
 
-class CPRAttackRoll {
-  constructor() {
-    this.mods = [];
-    this.rollCardExtraArgs = {};
-    this.resultTotal = 17;
-  }
-  addMod(list) {
-    this.mods.push(...list);
-  }
-}
-class CPRDamageRoll {
-  constructor() {
-    this.bonusDamage = 5;
-    this.rollCardExtraArgs = { ignoreBelowSP: 0, ignoreArmorPercent: 0 };
-    this.resultTotal = 14;
-  }
-}
 
 /** A character with a weapon whose items know their actor (as CPR's do). */
 function armed(weaponData, extra = []) {
@@ -424,21 +408,21 @@ function armed(weaponData, extra = []) {
 }
 
 test("roll kinds without the roller bridge", () => {
-  assert.equal(rollKind(new CPRAttackRoll()), "attack");
-  assert.equal(rollKind(new CPRDamageRoll()), "damage");
+  assert.equal(rollKind(attackRoll()), "attack");
+  assert.equal(rollKind(damageRoll()), "damage");
   assert.equal(rollKind({}), null);
   assert.ok(smartRetry(14, 17) && smartRetry(12, 17) && !smartRetry(11, 17) && !smartRetry(18, 17));
 });
 
 test("a Smart gun's attack gets +1 with a Neuroport; Neon Hub's, which has it built in, loses it without one", async () => {
   const { actor, item } = armed(weapon("Assault Rifle (Smart)", { weaponType: "assaultRifle" }), [{ name: "Neuroport", type: "cyberware", system: { isInstalled: true } }]);
-  const roll = new CPRAttackRoll();
+  const roll = attackRoll();
   await Arsenal.preRoll(item, roll);
   assert.deepEqual(roll.mods.map((m) => m.value), [1]);
   assert.equal(Arsenal.pending.tag.flavor, "smart");
   assert.equal(Arsenal.pending.tag.actorId, actor.id);
   const hub = armed(weapon("Assault Rifle (Smart)", { weaponType: "assaultRifle", attackmod: 1 }, { "cpr-neon-hub": { weaponType2070: "smart" } }));
-  const r2 = new CPRAttackRoll();
+  const r2 = attackRoll();
   await Arsenal.preRoll(hub.item, r2);
   assert.deepEqual(r2.mods.map((m) => m.value), [-1], "no link: the built-in +1 comes off");
 });
@@ -452,14 +436,14 @@ test("Neon Hub's control group with shells: Autofire is the shell attack, shell 
   const { actor, item } = armed(weapon("HomeSafe", { weaponType: "shotgun", fireModes: { autoFire: 3, suppressiveFire: false }, installedItems: { list: ["acg", "sh"] } }), [group, shells]);
   item.getWeaponDamage = () => "3d6";
   actor.flags["cyberpunk-red-core"] = { "firetype-w1": "autofire" };
-  await Arsenal.preRoll(item, new CPRAttackRoll());
+  await Arsenal.preRoll(item, attackRoll());
   assert.deepEqual(Arsenal.pending.tag.shell, { shells: 4, dodge: -3 });
-  const dmg = Object.assign(new CPRDamageRoll(), { isAutofire: true, formula: "2d6" });
+  const dmg = Object.assign(damageRoll(), { isAutofire: true, formula: "2d6" });
   await Arsenal.preRoll(item, dmg);
   assert.equal(dmg.isAutofire, false, "no Autofire multiplier");
-  assert.equal(dmg.formula, "3d6", "the shells' damage");
+  assert.equal(dmg.formula, "3d6dmg", "the shells' damage");
   actor.flags["cyberpunk-red-core"] = { "firetype-w1": "single" };
-  const single = Object.assign(new CPRDamageRoll(), { isAutofire: false, formula: "3d6" });
+  const single = Object.assign(damageRoll(), { isAutofire: false, formula: "3d6" });
   await Arsenal.preRoll(item, single);
   assert.equal(Arsenal.pending.tag.shell, undefined, "a plain shell shot");
   const card = await Defense.prompt(actor, { name: "Rico" }, { attack: 17, attacker: "Fury", weapon: "HomeSafe", target: "Scene.s.Token.r", template: "t", penalty: -3, penaltyKey: "ShellDodge" });
@@ -469,12 +453,12 @@ test("Neon Hub's control group with shells: Autofire is the shell attack, shell 
 test("a ricochet is armed for one shot: -4, then off", async () => {
   const { actor, item } = armed(weapon("Heavy Pistol (Power)", { weaponType: "heavyPistol" }));
   assert.equal(await Rebuilds.toggleRicochet(actor, item), true);
-  const roll = new CPRAttackRoll();
+  const roll = attackRoll();
   await Arsenal.preRoll(item, roll);
   assert.deepEqual(roll.mods.map((m) => m.value), [-4]);
   assert.ok(Arsenal.pending.tag.ricochet);
   assert.equal(Rebuilds.state(actor, item).ricochet, false);
-  const dmg = new CPRDamageRoll();
+  const dmg = damageRoll();
   await Arsenal.preRoll(item, dmg);
   assert.equal(dmg.bonusDamage, 10, "Power: a crit's Bonus Damage +5");
 });
@@ -485,13 +469,13 @@ test("a Tech charge holds 20 Rounds, fires once and halves SP on that shot's dam
   assert.equal(await Rebuilds.toggleCharge(actor, item), true);
   assert.equal(Rebuilds.state(actor, item).chargedUntil, 160);
   assert.ok(Rebuilds.isCharged(actor, item));
-  await Arsenal.preRoll(item, new CPRAttackRoll());
+  await Arsenal.preRoll(item, attackRoll());
   assert.ok(Arsenal.pending.tag.charged);
   assert.ok(!Rebuilds.isCharged(actor, item), "spent");
-  const dmg = new CPRDamageRoll();
+  const dmg = damageRoll();
   await Arsenal.preRoll(item, dmg);
   assert.equal(dmg.rollCardExtraArgs.ignoreArmorPercent, 50);
-  const again = new CPRDamageRoll();
+  const again = damageRoll();
   await Arsenal.preRoll(item, again);
   assert.equal(again.rollCardExtraArgs.ignoreArmorPercent, 0, "only the charged shot");
   game.time.worldTime = 0;
@@ -501,7 +485,7 @@ test("a Melee Rebuild works on every swing: Mono-edge Blading on the damage card
   RebuildRegistry.register(MONO);
   const { item } = armed({ name: "Katana", type: "weapon", system: { isRanged: false, weaponType: "heavyMelee", equipped: "equipped", installedItems: { list: ["u1"] } } },
     [{ _id: "u1", name: "Mono-edge Blading (Upgraded)", type: "itemUpgrade", system: {} }]);
-  const dmg = new CPRDamageRoll();
+  const dmg = damageRoll();
   await Arsenal.preRoll(item, dmg);
   assert.equal(dmg.rollCardExtraArgs.ignoreBelowSP, 11);
   assert.deepEqual(Arsenal.pending.tag.tags, ["Monoblade"]);
@@ -509,7 +493,7 @@ test("a Melee Rebuild works on every swing: Mono-edge Blading on the damage card
 
 test("the roll's card carries what Neon Arsenal saw (the roller's client only)", async () => {
   const { item } = armed(weapon("Assault Rifle", { weaponType: "assaultRifle" }));
-  await Arsenal.preRoll(item, new CPRAttackRoll());
+  await Arsenal.preRoll(item, attackRoll([], { total: 17 }));
   const message = { content: '<div class="rollcard">…</div>', updateSource(u) {
     this.u = u;
   } };
@@ -539,7 +523,7 @@ test("before the dice, each target's DV at its range goes on the card", async ()
   const near = makeActor({ name: "Near", system: { stats: { ref: { value: 8 } } } });
   const far = makeActor({ name: "Far" });
   game.user.targets = new Set([{ name: "Near", actor: near, center: { x: 200, y: 0 } }, { name: "Far", actor: far, center: { x: 500, y: 0 } }]);
-  await Arsenal.preRoll(item, new CPRAttackRoll());
+  await Arsenal.preRoll(item, attackRoll());
   assert.deepEqual(Arsenal.pending.tag.hits, [{ name: "Near", dv: 13, ref: 8, dodge: true }, { name: "Far", dv: 15, ref: 7, dodge: false }]);
   assert.equal(Arsenal.pending.tag.dv, 13);
   delete game.tables;
@@ -562,7 +546,7 @@ test("Diwako's own hit message is kept out of the chat while ours is on", async 
 /*  Automated Animations                    */
 /* ---------------------------------------- */
 
-test("AA gets our entry for what the weapon is, the ammo the CPR fork's way, and the fire mode", async () => {
+test("AA gets our entry for what the weapon is, its loaded ammo, and the fire mode", async () => {
   game.modules.set("autoanimations", { id: "autoanimations", active: true });
   await AA.install({ quiet: true });
   assert.ok(AA.installed().count >= ROWS.length);
@@ -573,8 +557,9 @@ test("AA gets our entry for what the weapon is, the ammo the CPR fork's way, and
   const data = { item, token: { actor } };
   const animation = { label: "Assault Rifle (someone's)", menu: "range" };
   AA.onWorkflowStart(data, animation);
-  assert.equal(animation.label, `${LABEL_PREFIX}Assault Rifle · EMP`, "the ammo's look beats the flavor's");
-  assert.equal(data.ammoItem.id, "a1", "Diwako's flash reads it");
+  assert.equal(data.ncmEntry.label, `${LABEL_PREFIX}Assault Rifle · EMP`, "the ammo's look beats the flavor's");
+  assert.deepEqual(animation, { label: "Assault Rifle (someone's)", menu: "range" }, "what AA found is left as it was");
+  assert.equal(data.ammoItem.id, "a1", "the muzzle flash reads it");
   assert.equal(data.overrideRepeat, 5);
   // With nothing matched by AA, it looks ours up by name.
   const data2 = { item, token: { actor } };
@@ -691,32 +676,123 @@ test("arrows throw no muzzle flash; AA's misses follow the 2070 tables", async (
   await game.settings.set("autoanimations", "canMissTarget", false);
 });
 
-test("a player's shot goes to the GM, where Diwako's own handler makes the flash", async () => {
-  for (const id of ["diwako-cpred-additions", "df-active-lights", "autoanimations"]) game.modules.set(id, { id, active: true });
-  game.settings.register("diwako-cpred-additions", "dfAmbientLights-enable", { default: true });
-  await AA.install({ quiet: true });
-  const { actor, item } = armed(weapon("Pistol", { weaponType: "medPistol", installedItems: { list: ["a3"] } }), [{ _id: "a3", ...ammo("Basic Pistol", "medPistol") }]);
-  const registry = (await import("./helpers/foundry.mjs")).registry;
-  item.uuid = "Actor.x.Item.w1";
-  actor.items.get("a3").uuid = "Actor.x.Item.a3";
-  registry.set(item.uuid, item);
-  registry.set("Actor.x.Item.a3", actor.items.get("a3"));
-  const tokenDoc = { uuid: "Scene.s.Token.t1", parent: null, x: 0, y: 0, actor };
-  registry.set(tokenDoc.uuid, tokenDoc);
-  asGM(false);
-  AA.onWorkflowStart({ item, token: { actor, document: tokenDoc } }, { primary: { options: { delay: 0, repeat: 1, repeatDelay: 200 } } });
-  const sent = emitted.find((m) => m.action === "arsenalFlash");
-  assert.ok(sent, "sent to the GM");
+test("AA plays our entry from its own copy, and what it found is left alone", () => {
+  const found = { label: "someone's", menu: "melee", primary: {} };
+  const handler = { systemData: { ncmEntry: { label: "ours", menu: "range", primary: { options: { delay: 5 } } } }, animationData: found, menu: "melee" };
+  const copy = foundry.utils.deepClone(found);
+  Hooks.callAll("aa.preDataSanitize", handler, copy);
+  assert.equal(AA.useEntry(handler, copy), true);
+  assert.deepEqual([copy.label, handler.menu, handler.animationData.label], ["ours", "range", "ours"]);
+  assert.equal(found.label, "someone's");
+  assert.equal(AA.useEntry({ systemData: {} }, found), false, "not an attack of ours");
+  assert.equal(found.label, "someone's");
+});
+
+test("the fire mode is the card's: a hotbar macro has put the sheet's back by the time AA plays", async () => {
+  const { actor, item } = armed(weapon("Rifle", { weaponType: "assaultRifle" }));
+  const data = { item, token: { actor }, workflow: { flags: { [M]: { arsenal: { mode: "autofire" } } } } };
+  AA.onWorkflowStart(data, {});
+  assert.equal(data.overrideRepeat, 5);
+});
+
+test("with 3D dice in the air, the animation starts over when they've landed", async () => {
+  const { actor, item } = armed(weapon("Pistol", { weaponType: "medPistol" }));
+  let land;
+  game.dice3d = { waitFor3DAnimationByMessageID: () => new Promise((r) => (land = r)) };
+  const again = [];
+  globalThis.AutomatedAnimations = { playAnimation: async (token, it, options) => again.push({ token, it, options }) };
+  const workflow = { id: "m1", _dice3danimating: true, flags: { [M]: { arsenal: { mode: "single" } } } };
+  const token = { id: "t9", actor };
+  const target = { id: "x" };
+  const data = { item, token, targets: [target], workflow, overrideRepeat: 2 };
+  AA.onWorkflowStart(data, {});
+  assert.equal(data.stopWorkflow, true);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(again.length, 0);
+  land();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(again.length, 1);
+  assert.deepEqual([again[0].token, again[0].it, again[0].options.targets, again[0].options.workflow], [token, item, [target], workflow]);
+  const second = { ...again[0].options, item, token };
+  AA.onWorkflowStart(second, {});
+  assert.ok(!second.stopWorkflow, "and isn't stopped a second time");
+  delete game.dice3d;
+  delete globalThis.AutomatedAnimations;
+  const { diceSettled } = await import("../scripts/arsenal/dice-wait.js");
+  await diceSettled(workflow); // no Dice So Nice: at once
+});
+
+test("muzzle flashes: left-over lights of older versions go, and Diwako's with DF Active Lights are the only ones", async () => {
+  const { Flash } = await import("../scripts/arsenal/flash.js");
   asGM(true);
-  let relayed = null;
-  const id = Hooks.on("AutomatedAnimations-WorkflowStart", (data) => {
-    if (data[`${M}Relay`]) relayed = data;
-  });
-  await AA.flashAsGM(sent.data);
-  Hooks.off("AutomatedAnimations-WorkflowStart", id);
-  assert.equal(relayed?.item, item);
-  assert.equal(relayed?.ammoItem?.id, "a3");
-  for (const m of ["diwako-cpred-additions", "df-active-lights"]) game.modules.delete(m);
+  for (const id of ["diwako-cpred-additions", "df-active-lights"]) game.modules.set(id, { id, active: true });
+  assert.equal(Flash.on, false);
+  game.modules.delete("df-active-lights");
+  assert.equal(Flash.on, true, "Diwako's can't flash without DF Active Lights: ours do");
+  game.modules.delete("diwako-cpred-additions");
+  // What a version before 1.89 left behind goes at the next start; the GM's own lamps stay.
+  const log = [];
+  const scene = { id: "fs", lights: [{ id: "old", flags: { [M]: { flash: true } } }, { id: "lamp", flags: {} }], async deleteEmbeddedDocuments(type, ids) {
+    log.push([type, ids]);
+  } };
+  game.scenes.set("fs", scene);
+  assert.equal(await Flash.ready(), 1);
+  assert.deepEqual(log, [["AmbientLight", ["old"]]]);
+  game.scenes.delete("fs");
+});
+
+test("a shot AA plays flashes at its first frame, by its gun and mode; an arrow doesn't", async () => {
+  const { Lights } = await import("../scripts/lights/lights.js");
+  const { Sync } = await import("../scripts/arsenal/sync.js");
+  const played = [];
+  const was = Lights.play;
+  Lights.play = (profile, o) => played.push([profile.id, o.at.id, o.toward?.id ?? null, o.key]);
+  const gun = armed(weapon("Rifle", { weaponType: "assaultRifle", installedItems: { list: ["a1"] } }), [{ _id: "a1", ...ammo("Rounds", "rifle") }]);
+  AA.onWorkflowStart({ item: gun.item, token: { id: "f1", actor: gun.actor }, targets: [{ id: "f2" }], workflow: { id: "m9", flags: { [M]: { arsenal: { mode: "autofire" } } } } }, {});
+  assert.deepEqual(played, []);
+  Sync.started("f1");
+  assert.deepEqual(played, [["assaultRifle", "f1", "f2", "m9:assaultRifle"]]);
+  const bow = armed(weapon("Bow", { weaponType: "bow", installedItems: { list: ["a2"] } }), [{ _id: "a2", ...ammo("Arrows", "arrow") }]);
+  AA.onWorkflowStart({ item: bow.item, token: { id: "f3", actor: bow.actor }, ammoItem: bow.actor.items.get("a2") }, {});
+  Sync.started("f3");
+  assert.equal(played.length, 1);
+  Lights.play = was;
+});
+
+test("a mook's shot is its own token's, not another copy's", () => {
+  const mine = { id: "copy2" };
+  assert.equal(Arsenal.tokenFor({ id: "mook", isToken: true, token: { object: mine }, getActiveTokens: () => [{ id: "copy1" }] }), mine);
+});
+
+test("Diwako's DV display: the underbarrel fitted to a gun has its row, and the text sits on the canvas beside the token", async () => {
+  const { Dv } = await import("../scripts/arsenal/dv.js");
+  const { Compat } = await import("../scripts/compat.js");
+  const { actor, item } = armed(weapon("Rifle", { weaponType: "assaultRifle", isRanged: true, dvTable: "DV Rifle", installedItems: { list: ["u1", "a1"] } }), [
+    { _id: "u1", name: "Underbarrel", type: "itemUpgrade", system: { type: "weapon", isRanged: true, dvTable: "DV Grenade", weaponType: "grenadeLauncher", installedItems: { list: [] } } }, { _id: "a1", ...ammo("Rounds", "rifle") }]);
+  assert.deepEqual(Dv.rowOf(item, actor).upgrades, [{ id: "u1", name: "Underbarrel", weaponType: "grenadeLauncher", table: "DV Grenade", autofire: "", empty: false }]);
+  const saved = [Dv.textFor, Compat.PreciseText, globalThis.canvas, CONFIG.canvasTextStyle];
+  const box = { parent: null, width: 40, children: [], removeChildren: () => [], addChild() {}, position: { set: (x, y) => (box.at = [x, y]) } };
+  const controls = { addChild: (c) => (c.parent = controls) };
+  globalThis.canvas = { ...globalThis.canvas, controls };
+  CONFIG.canvasTextStyle = { clone: () => ({}) };
+  foundry.canvas.containers.PreciseText = class { anchor = { set() {} }; };
+  Dv.textFor = async () => ({ text: "DV 13", lines: [], right: false });
+  const setting = Dv.diwakoSetting;
+  Dv.diwakoSetting = (key, fallback) => (key === "dvDisplayOnlyInCombat" ? false : fallback);
+  game.modules.set("diwako-cpred-additions", { id: "diwako-cpred-additions", active: true });
+  const token = { x: 500, y: 300, w: 100, dvDisplay: box, addChild() {} };
+  await Dv.showOn(token, () => null);
+  assert.equal(box.parent, controls);
+  assert.deepEqual(box.at, [485, 300]);
+  Dv.textFor = async () => ({ text: "DV 13", lines: [], right: true });
+  await Dv.showOn(token, () => null);
+  assert.deepEqual(box.at, [655, 300]);
+  Dv.diwakoSetting = setting;
+  game.modules.delete("diwako-cpred-additions");
+  Dv.textFor = saved[0];
+  foundry.canvas.containers.PreciseText = saved[1];
+  globalThis.canvas = saved[2];
+  CONFIG.canvasTextStyle = saved[3];
 });
 
 /* ---------------------------------------- */
@@ -924,7 +1000,8 @@ test("Neon Arsenal's text is all in the language file", () => {
 
 test("a blast's square is the size its area says, whatever diagonal Foundry needed to draw it; and it clears once the blast has gone off", async () => {
   const { sideOf, contains: inside, centerOf: middle } = await import("../scripts/arsenal/area.js");
-  const { squareFit, blastSpent, tokensIn: caught } = await import("../scripts/arsenal/blast.js");
+  const { blastSpent, tokensIn: caught } = await import("../scripts/arsenal/blast.js");
+  const { squareFit } = await import("../scripts/arsenal/place.js");
   // 10 m on 2 m squares: 5 squares, 500 px here. Foundry drew 707 px (7 squares) from the same diagonal.
   assert.equal(squareFit(500, 500), 1);
   assert.equal(squareFit(500.6, 500), 1, "close enough");

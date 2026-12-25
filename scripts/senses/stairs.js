@@ -55,11 +55,9 @@ export const Stairs = {
       this.was.delete(doc.uuid ?? doc.id);
       soon();
     });
-    Hooks.on("updateToken", (doc, changed, options) => {
-      if ("x" in (changed ?? {}) || "y" in (changed ?? {})) {
-        // Ask once the walk has played, so the prompt comes up as the token arrives.
-        this.walked(doc).then(() => soon());
-      }
+    Compat.onMoved((doc, changed, options) => {
+      // Ask once the walk has played, so the prompt comes up as the token arrives.
+      this.walked(doc).then(() => soon());
       this.onMove(doc, changed, options).catch((err) => console.error(`${MODULE_ID} | stairs`, err));
     });
     Hooks.on("deleteTile", (doc) => {
@@ -304,7 +302,7 @@ export const Stairs = {
 
   async _move(doc, way) {
     const { w, h } = this.sizeOf(doc);
-    await doc.update(landing(way.to, w, h), { animate: false, [MODULE_ID]: { free: true, stairs: true } });
+    await Compat.displace(doc, landing(way.to, w, h), { animate: false, [MODULE_ID]: { free: true, stairs: true } });
     return true;
   },
 

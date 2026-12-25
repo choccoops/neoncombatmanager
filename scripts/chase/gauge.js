@@ -32,8 +32,8 @@ const WATCH = [
  * weapons, NOS and spike strips have left, and a warning when a Netrunner they know of is in its
  * systems; the GM sees the same for the ride of the token they've picked.
  *
- * Plain DOM on the page (no Application window), like the carousel, so it's the same on v12 and
- * v13: one small box against the right edge of the play area, under the Alert countdown. Only the
+ * Plain DOM on the page (no Application window), like the carousel: one small
+ * box against the right edge of the play area, under the Alert countdown. Only the
  * box takes clicks. The rules of what's shown are in scripts/chase/gauge-data.js.
  */
 export const Gauge = {

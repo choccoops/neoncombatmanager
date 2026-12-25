@@ -1,5 +1,6 @@
-import { LANG, SYSTEM_ID } from "../constants.js";
+import { LANG, SOA_ID, SYSTEM_ID } from "../constants.js";
 import { Compat } from "../compat.js";
+import { CPR } from "../cpr.js";
 import { Conditions } from "../conditions/engine.js";
 import { Bridge } from "../roller/bridge.js";
 import { combatantOf } from "./catalog.js";
@@ -9,6 +10,18 @@ import { L } from "../util.js";
 const MODES = { atk: "attack", aim: "aimed", auto: "autofire", supp: "suppressive" };
 /** The actions that are one of a netrunner's NET Actions when they pilot the token from its Control Node. */
 const PILOT_COST = new Set(["atk", "aim", "auto", "supp", "sk", "ra", "stat"]);
+
+/** Night City: Style Over All's Facedown bonus for a look that reads as trouble; 0 without it. */
+function looksLikeTrouble(actor) {
+  const soa = game.modules?.get(SOA_ID);
+  if (!soa?.active) return 0;
+  try {
+    return Number(soa.api?.getStyleSummary?.(actor)?.threat?.plus) || 0;
+  } catch (err) {
+    console.warn("Neon Combat Manager | Style Over All couldn't read a look for a Facedown", err);
+    return 0;
+  }
+}
 
 /**
  * Run an Action HUD action the way Cyberpunk RED's sheet does: its roll dialog (Ctrl-click skips
@@ -220,7 +233,12 @@ export const Run = {
       case "deathSave":
         return this.roll(actor, null, () => actor.createRoll("deathsave"), { event, token, deathSave: true });
       case "facedown":
-        return this.roll(actor, null, () => actor.createRoll("facedown"), { event, token });
+        return this.roll(actor, null, () => {
+          const roll = actor.createRoll("facedown");
+          const plus = looksLikeTrouble(actor);
+          if (roll && plus) roll.addMod([{ value: plus, source: L(`${LANG}.Hud.LooksLikeTrouble`) }]);
+          return roll;
+        }, { event, token });
       default:
         return null;
     }
@@ -262,10 +280,7 @@ export const Run = {
     if (item) roll.entityData.item = item.id;
     if (!Bridge.chat) await Bridge.load();
     if (typeof Bridge.chat?.RenderRollCard === "function") await Bridge.chat.RenderRollCard(roll);
-    else if (roll.rollCard) {
-      roll.criticalCard = typeof roll.wasCritical === "function" ? roll.wasCritical() : false;
-      await ChatMessage.create({ content: await Compat.renderTemplate(roll.rollCard, roll), speaker: ChatMessage.getSpeaker({ actor }) });
-    }
+    else if (roll.rollCard) await ChatMessage.create({ ...(await CPR.rollCard(roll)), speaker: ChatMessage.getSpeaker({ actor }) });
     // Later Damage rolls hit where the aimed shot did.
     if (roll.location && MODES.aim === actor.flags?.[SYSTEM_ID]?.[`firetype-${item?.id}`]) await actor.setFlag(SYSTEM_ID, "aimedLocation", roll.location);
     return roll;

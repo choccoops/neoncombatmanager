@@ -482,6 +482,7 @@ export const Occupants = {
     for (const id of [...this.rows.keys()]) if (!seen.has(id)) this._drop(id);
     if (!this.rows.size) return this.remove();
     this.place();
+    Hooks.callAll(`${MODULE_ID}.occupantsDrawn`);
     return this.el;
   },
 
@@ -538,7 +539,7 @@ export const Occupants = {
     const screen = { w: window.innerWidth, h: window.innerHeight };
     for (const [id, row] of this.rows) {
       const token = globalThis.canvas?.tokens?.get?.(id);
-      const rect = token ? this._rect(token) : null;
+      const rect = token ? Compat.tokenRect(token) : null;
       if (!rect) {
         row.el.hidden = true;
         continue;
@@ -551,22 +552,13 @@ export const Occupants = {
     }
   },
 
-  /** A token's box on the page, in pixels. */
-  _rect(token) {
-    const c = globalThis.canvas;
-    const scale = Number(c?.stage?.scale?.x) || 1;
-    const size = Number(c?.grid?.size) || 100;
-    const at = { x: Number(token.x ?? token.document?.x) || 0, y: Number(token.y ?? token.document?.y) || 0 };
-    const w = Number(token.w) || (Number(token.document?.width) || 1) * size;
-    const h = Number(token.h) || (Number(token.document?.height) || 1) * size;
-    let p = null;
-    if (typeof c?.clientCoordinatesFromCanvas === "function") p = c.clientCoordinatesFromCanvas(at);
-    else if (c?.stage?.worldTransform) {
-      const t = c.stage.worldTransform;
-      const view = c.app?.view?.getBoundingClientRect?.() ?? { left: 0, top: 0 };
-      p = { x: t.a * at.x + t.tx + view.left, y: t.d * at.y + t.ty + view.top };
-    }
-    return p ? { x: p.x, y: p.y, w: w * scale, h: h * scale } : null;
+  /** Where a token's row of portraits is on the page: { x, y, w, h }, or null without one. */
+  boxOf(token) {
+    const row = this.rows.get(token?.id);
+    const rect = row && typeof window !== "undefined" ? Compat.tokenRect(token) : null;
+    if (!rect) return null;
+    const at = layout({ count: row.count, rect, screen: { w: window.innerWidth, h: window.innerHeight } });
+    return { x: at.left, y: at.top, w: at.width, h: at.size };
   },
 
   _chip(ev) {

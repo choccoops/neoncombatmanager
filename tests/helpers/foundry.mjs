@@ -1,5 +1,5 @@
 /**
- * Just enough of Foundry VTT (v12 behaviour) and Cyberpunk RED - CORE to run Neon Combat
+ * Just enough of Foundry VTT v13 and Cyberpunk RED - CORE 0.93 to run Neon Combat
  * Manager's logic in Node: documents are plain objects with the methods the module calls, hooks
  * really run, settings really store. Import this before any module script.
  */
@@ -130,8 +130,14 @@ globalThis.foundry = {
     handlebars: {
       renderTemplate: async (p, data) => Handlebars.compile(readFileSync(path.join(root, p.replace(`modules/${MODULE_ID}/`, "")), "utf8"))(data),
       loadTemplates: async () => true
-    }
-  }
+    },
+    apps: { FilePicker: { implementation: class {} } },
+    ux: { TextEditor: { implementation: {
+      getDragEventData: (event) => event?.data ?? {},
+      enrichHTML: async (html) => html
+    } } }
+  },
+  canvas: { containers: { PreciseText: class {} }, layers: {} }
 };
 
 globalThis.CONST = { ACTIVE_EFFECT_MODES: { CUSTOM: 0, MULTIPLY: 1, ADD: 2, DOWNGRADE: 3, UPGRADE: 4, OVERRIDE: 5 }, TOKEN_DISPLAY_MODES: { NONE: 0, CONTROL: 10, OWNER_HOVER: 20, HOVER: 30, OWNER: 40, ALWAYS: 50 }, CHAT_MESSAGE_STYLES: { OTHER: 0, OOC: 1, IC: 2, EMOTE: 3 }, DOCUMENT_OWNERSHIP_LEVELS: { NONE: 0, LIMITED: 1, OBSERVER: 2, OWNER: 3 } };
@@ -172,25 +178,94 @@ globalThis.ChatMessage = {
   getSpeaker: ({ actor } = {}) => ({ alias: actor?.name ?? "" })
 };
 
-/** Rolls: dice come from a queue tests can fill (default: always the die's maximum, halved). */
+/**
+ * Rolls: dice come from a queue tests can fill (default: always the die's maximum, halved). As in
+ * Foundry v13 the formula is read off the terms and can't be written; parse, resetFormula, the
+ * dice's results and what reads them are there, with the modifiers this module's formulas use.
+ */
 export const dice = [];
+const face = (sides) => (dice.length ? dice.shift() : Math.ceil(sides / 2));
+
+export class Die {
+  constructor({ number = 1, faces = 6, modifiers = [] } = {}) {
+    Object.assign(this, { number, faces, modifiers, results: [], options: {} });
+  }
+  get expression() {
+    return `${this.number}d${this.faces}${this.modifiers.join("")}`;
+  }
+  get total() {
+    return this.results.filter((r) => r.active).reduce((n, r) => n + (r.count ?? r.result), 0);
+  }
+  roll() {
+    const r = { result: face(this.faces), active: true };
+    this.results.push(r);
+    return r;
+  }
+  evaluate() {
+    for (let i = 0; i < this.number; i++) this.roll();
+    for (const m of this.modifiers) this[/^[a-z]+/i.exec(m)[0].toLowerCase()]?.(m);
+  }
+  /** Drop the lowest. */
+  dl(m) {
+    const n = Number(/\d+/.exec(m)?.[0]) || 1;
+    for (const r of [...this.results].sort((a, b) => a.result - b.result).slice(0, n)) Object.assign(r, { active: false, discarded: true });
+  }
+  /** Reroll while it shows a 1. */
+  rr() {
+    for (let i = 0; i < this.results.length; i++) if (this.results[i].result === 1) {
+      Object.assign(this.results[i], { active: false, rerolled: true });
+      this.roll();
+    }
+  }
+}
+
 globalThis.Roll = class Roll {
-  constructor(formula) {
-    this.formula = formula;
+  /** What a dice term is made of (Cyberpunk RED puts its own die here: tests/helpers/cpr-rolls.mjs). */
+  static Die = Die;
+  static parse(formula) {
+    const bits = String(formula).replace(/\s+/g, "").match(/[+-]|\d*d\d+[^+\-\s]*|\d+/gi) ?? [];
+    return bits.map((b) => {
+      if (/^[+-]$/.test(b)) return { operator: b, expression: ` ${b} ` };
+      const d = /^(\d*)d(\d+)(.*)$/i.exec(b);
+      if (!d) return { number: Number(b), total: Number(b), expression: b };
+      return new this.Die({ number: Number(d[1] || 1), faces: Number(d[2]), modifiers: d[3].match(/[a-z]+[^a-z]*/gi) ?? [] });
+    });
+  }
+  static replaceFormulaData(formula, data, { missing = "0" } = {}) {
+    return String(formula).replace(/@([a-z0-9._]+)/gi, (m, p) => String(getProperty(data, p) ?? missing));
+  }
+  constructor(formula, data = {}, options = {}) {
+    this.data = data;
+    this.options = options;
+    this.terms = this.constructor.parse(formula);
+    this._evaluated = false;
+    this.resetFormula();
+  }
+  get formula() {
+    return this.terms.map((t) => t.expression).join("");
+  }
+  resetFormula() {
+    return (this._formula = this.formula);
+  }
+  get dice() {
+    return this.terms.filter((t) => t instanceof Die);
+  }
+  get total() {
+    return this._evaluated ? this._total : undefined;
   }
   _do() {
-    this.dice = [];
-    this.total = this.formula.replace(/(\d+)d(\d+)/g, (m, n, d) => {
-      let sum = 0;
-      const results = [];
-      for (let i = 0; i < Number(n); i++) {
-        const face = dice.length ? dice.shift() : Math.ceil(Number(d) / 2);
-        results.push({ result: face, active: true });
-        sum += face;
+    let sign = 1;
+    this._total = 0;
+    for (const t of this.terms) {
+      if (t.operator) {
+        sign = t.operator === "-" ? -1 : 1;
+        continue;
       }
-      this.dice.push({ faces: Number(d), results });
-      return String(sum);
-    }).replace(/\s+/g, "").split(/(?=[+-])/).reduce((a, b) => a + Number(b), 0);
+      t.evaluate?.();
+      this._total += sign * t.total;
+      sign = 1;
+    }
+    this._evaluated = true;
     return this;
   }
   evaluateSync() {
@@ -198,6 +273,12 @@ globalThis.Roll = class Roll {
   }
   async evaluate() {
     return this._do();
+  }
+  async render() {
+    return `<div class="dice-roll"><div class="dice-formula">${this.formula}</div><h4 class="dice-total">${this.total}</h4></div>`;
+  }
+  async toMessage(data) {
+    return ChatMessage.create({ ...data, rolls: [this] });
   }
 };
 
@@ -223,8 +304,8 @@ Object.defineProperty(users, "activeGM", { get: () => (gm.active ? gm : null) })
 const modules = new Map([[MODULE_ID, { id: MODULE_ID, active: true, version: "test" }]]);
 
 globalThis.game = {
-  release: { generation: 12 },
-  system: { id: "cyberpunk-red-core" },
+  release: { generation: 13 },
+  system: { id: "cyberpunk-red-core", version: "0.93.2" },
   world: { id: "test" },
   i18n: { localize, format, has: (k) => typeof lookup(k) === "string" },
   settings: {

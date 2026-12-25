@@ -1,0 +1,71 @@
+/* Tactical hover info (scripts/hover/hover.js): plain DOM over the map, under Foundry's windows and the token HUD. */
+#ncm-hover {
+  --ncm-hv-easy: var(--ncm-green); --ncm-hv-fair: var(--ncm-cyan); --ncm-hv-hard: var(--ncm-yellow); --ncm-hv-veryhard: var(--ncm-pink);
+  position: fixed; inset: 0 auto auto 0; width: 0; height: 0; z-index: 29; pointer-events: none;
+  font-family: "Signika", sans-serif; font-size: calc(0.8125rem * var(--ncm-hv-scale, 1)); line-height: 1.3; color: var(--ncm-text); outline: none;
+  font-variant-numeric: tabular-nums;
+}
+#ncm-hover[data-palette="safe"] { --ncm-hv-easy: #4da3ff; --ncm-hv-fair: #c7d0d9; --ncm-hv-hard: #ffb000; --ncm-hv-veryhard: #ff6db0; }
+#ncm-hover [hidden] { display: none; }
+#ncm-hover :is(.ncm-hv-range, .ncm-hv-intel, .ncm-hv-dv) {
+  position: fixed; box-sizing: border-box; margin: 0;
+  background: color-mix(in srgb, var(--ncm-bg) 92%, transparent); border: 1px solid var(--ncm-line); clip-path: var(--ncm-notch-sm);
+}
+#ncm-hover.is-fading :is(.ncm-hv-range, .ncm-hv-intel, .ncm-hv-dv, .ncm-hv-line) { animation: ncm-hv-in 150ms ease-out; }
+@keyframes ncm-hv-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  #ncm-hover.is-fading :is(.ncm-hv-range, .ncm-hv-intel, .ncm-hv-dv, .ncm-hv-line) { animation: none; }
+}
+
+#ncm-hover .ncm-hv-line { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+#ncm-hover .ncm-hv-line line { stroke: var(--ncm-holo); stroke-width: 1.5; stroke-dasharray: 8 6; opacity: 0.85; }
+
+#ncm-hover .ncm-hv-range { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 0.6em; width: max-content; max-width: 24em; padding: 0.15em 0.7em; }
+#ncm-hover .ncm-hv-range[hidden] { display: none; }
+#ncm-hover .ncm-hv-range strong { font-family: var(--ncm-display); font-weight: 600; color: #fff; }
+
+#ncm-hover .ncm-hv-intel, #ncm-hover .ncm-hv-dv { width: max-content; min-width: 11em; max-width: 21em; padding: 0.4em 0.6em 0.5em; }
+#ncm-hover .ncm-hv-intel { border-left: 2px solid var(--ncm-line); }
+#ncm-hover .ncm-hv-intel[data-disposition="friendly"] { border-left-color: var(--ncm-green); }
+#ncm-hover .ncm-hv-intel[data-disposition="neutral"] { border-left-color: var(--ncm-yellow); }
+#ncm-hover .ncm-hv-intel[data-disposition="hostile"] { border-left-color: var(--ncm-red); }
+#ncm-hover .ncm-hv-intel[data-disposition="secret"] { border-left-color: var(--ncm-violet); }
+#ncm-hover header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2em 0.5em; margin: 0; }
+#ncm-hover h3 { flex: 1 1 auto; margin: 0; border: 0; font-family: var(--ncm-display); font-size: 1em; font-weight: 600; line-height: 1.25; color: #fff; overflow-wrap: anywhere; }
+#ncm-hover .ncm-hv-tag { display: inline-flex; align-items: center; gap: 0.3em; padding: 0 0.4em; border: 1px solid var(--ncm-violet); font-size: 0.9231em; }
+#ncm-hover ul { list-style: none; margin: 0.35em 0 0; padding: 0; }
+#ncm-hover li { margin: 0; }
+#ncm-hover b { font-weight: 600; }
+#ncm-hover :is(small, em) { font-size: 0.9231em; font-style: normal; color: color-mix(in srgb, var(--ncm-text) 80%, var(--ncm-bg)); }
+#ncm-hover .ncm-hv-health { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.6em; margin-top: 0.35em; }
+#ncm-hover .ncm-hp { height: 0.6em; }
+#ncm-hover .ncm-hp-fill { transition: none; }
+#ncm-hover .ncm-hv-state { margin: 0.25em 0 0; }
+#ncm-hover .ncm-hv-lines li { display: grid; grid-template-columns: 1.4em 1fr auto; gap: 0.4em; align-items: baseline; padding: 0.1em 0; }
+#ncm-hover .ncm-hv-lines li > :is(i, .ncm-hv-kind) { color: var(--ncm-cyan); font-size: 0.85em; text-align: center; white-space: nowrap; }
+#ncm-hover .ncm-hv-lines li > span:not(.ncm-hv-kind) { display: flex; flex-wrap: wrap; gap: 0 0.5em; align-items: baseline; }
+#ncm-hover .ncm-hv-more { display: block; color: color-mix(in srgb, var(--ncm-text) 80%, var(--ncm-bg)); }
+#ncm-hover .ncm-hv-lines li.ncm-hv-more { display: block; padding-left: 1.8em; }
+#ncm-hover .ncm-hv-conditions { display: flex; flex-wrap: wrap; gap: 0.2em 0.6em; }
+#ncm-hover .ncm-hv-conditions li { display: inline-flex; align-items: center; gap: 0.3em; font-size: 0.9231em; }
+#ncm-hover .ncm-hv-conditions img { width: 1.2em; height: 1.2em; border: 0; object-fit: contain; }
+
+#ncm-hover .ncm-hv-dvs li:not(.ncm-hv-more) { display: grid; grid-template-columns: 1.9em 1fr; gap: 0.5em; align-items: center; padding: 0.12em 0; }
+#ncm-hover .ncm-hv-dvs strong { font-family: var(--ncm-display); font-size: 1.25em; text-align: right; color: var(--step, var(--ncm-text)); }
+#ncm-hover .ncm-hv-dvs li > span { display: flex; flex-wrap: wrap; gap: 0 0.5em; align-items: baseline; }
+#ncm-hover .ncm-hv-dvs small { display: inline-flex; gap: 0.4em; align-items: baseline; color: var(--step, var(--ncm-text)); }
+#ncm-hover .ncm-hv-dvs .step-easy { --step: var(--ncm-hv-easy); }
+#ncm-hover .ncm-hv-dvs .step-fair { --step: var(--ncm-hv-fair); }
+#ncm-hover .ncm-hv-dvs .step-hard { --step: var(--ncm-hv-hard); }
+#ncm-hover .ncm-hv-dvs .step-veryHard { --step: var(--ncm-hv-veryhard); }
+#ncm-hover .ncm-hv-bars { display: inline-flex; gap: 2px; }
+#ncm-hover .ncm-hv-bars i { width: 3px; height: 0.8em; background: var(--ncm-line); }
+#ncm-hover .ncm-hv-bars i.on { background: var(--step); }
+#ncm-hover .ncm-hv-empty { padding: 0 0.35em; border: 1px solid var(--ncm-orange); }
+
+/* Pinned: it can be pointed at, scrolled and closed. */
+#ncm-hover.is-pinned :is(.ncm-hv-intel, .ncm-hv-dv) { pointer-events: auto; max-height: calc(100vh - 16px); overflow-y: auto; }
+#ncm-hover.is-pinned .ncm-hv-intel { border-top-color: var(--ncm-cyan); }
+#ncm-hover.is-pinned:focus-visible :is(.ncm-hv-range, .ncm-hv-intel, .ncm-hv-dv) { border-color: var(--ncm-cyan); }
+#ncm-hover .ncm-hv-close { min-width: 24px; min-height: 24px; font-size: 1em; }
+#ncm-hover .ncm-hv-live { position: fixed; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

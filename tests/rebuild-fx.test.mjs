@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { makeActor, registerSettings, root, asGM, missingKeys, chat, dice } from "./helpers/foundry.mjs";
+import { damageRoll, attackRoll, showing } from "./helpers/cpr-rolls.mjs";
 
 const M = "cpr-neon-combat-manager";
 const Settings = await registerSettings();
@@ -44,22 +45,6 @@ globalThis.Sequencer = {
 };
 game.modules.set("sequencer", { id: "sequencer", active: true });
 game.socket.emit = () => {};
-
-// Formulas the way Foundry reads them, spaces and all.
-globalThis.Roll = class Roll {
-  constructor(formula) {
-    this.formula = formula;
-  }
-  async evaluate() {
-    const f = this.formula.replace(/(\d+)d(\d+)/g, (m, n, d) => String(dice.length ? dice.shift() : Math.ceil(Number(d) / 2))).replace(/\s+/g, "");
-    this.total = f.split(/(?=[+-])/).reduce((a, b) => a + Number(b), 0);
-    return this;
-  }
-  async toMessage(data) {
-    chat.push({ ...data, roll: this });
-    return data;
-  }
-};
 
 /* ---------------------------------------- */
 /*  A canvas                                */
@@ -383,7 +368,7 @@ test("a miss by 5 or less asks the shooter; the retry spends LUCK, rolls once an
   await Arsenal.promptRetry(message);
   assert.match(asked.content, /14 \+ 1d10 - 2/);
   assert.equal(actor.system.stats.luck.value, 3, "2 LUCK spent");
-  const roll = chat.at(-1).roll;
+  const roll = chat.at(-1).rolls[0];
   assert.equal(roll.formula, "14 + 1d10 - 2 + 2");
   assert.equal(roll.total, 18);
   assert.match(chat.at(-1).flavor, /on target/);
@@ -416,19 +401,6 @@ test("the new sounds ship, quiet; every word is in the language file", () => {
 /*  The rest of the Rebuild rules           */
 /* ---------------------------------------- */
 
-class CPRAttackRoll {
-  constructor(mods = []) {
-    this.mods = [...mods];
-    this.rollCardExtraArgs = {};
-    this.resultTotal = 14;
-  }
-  addMod(list) {
-    this.mods.push(...list);
-  }
-  removeMod(id) {
-    this.mods.splice(this.mods.findIndex((m) => m.id === id), 1);
-  }
-}
 
 test("Improved Smart rounds ignore visual obscurement: darkness, smoke and weather's sight penalties come off", async () => {
   const conds = { e1: Registry.get("darkness"), e2: Registry.get("heavyRain") ?? { category: "weather", id: "rain" }, e3: { category: "weather", id: "cold" }, e4: Registry.get("blind"), e5: Registry.get("smoke") };
@@ -446,13 +418,13 @@ test("Improved Smart rounds ignore visual obscurement: darkness, smoke and weath
   const actor = crew("Fury", [weapon("w1", "Assault Rifle (Smart)", { weaponType: "assaultRifle", installedItems: { list: ["a1"] } }), { _id: "a1", name: "Improved Smart Rifle Ammo", type: "ammo", system: { variety: "rifle", type: "smart", amount: 10 } }]);
   game.user.targets = new Set();
   const [dark] = await Conditions.add("darkness", actor);
-  const roll = new CPRAttackRoll([{ id: `bonuses.ranged-${dark.id}`, key: "bonuses.ranged", value: -4, source: "Darkness" }]);
+  const roll = attackRoll([{ id: `bonuses.ranged-${dark.id}`, key: "bonuses.ranged", value: -4, source: "Darkness" }]);
   await Arsenal.preRoll(actor.items.get("w1"), roll);
   assert.ok(!roll.mods.some((m) => m.source === "Darkness"));
   assert.equal(Arsenal.pending.tag.unobscured, -4);
   const plain = crew("Lattice", [weapon("w1", "Assault Rifle (Smart)", { weaponType: "assaultRifle" })]);
   const [dark2] = await Conditions.add("darkness", plain);
-  const r2 = new CPRAttackRoll([{ id: `bonuses.ranged-${dark2.id}`, key: "bonuses.ranged", value: -4, source: "Darkness" }]);
+  const r2 = attackRoll([{ id: `bonuses.ranged-${dark2.id}`, key: "bonuses.ranged", value: -4, source: "Darkness" }]);
   await Arsenal.preRoll(plain.items.get("w1"), r2);
   assert.ok(r2.mods.some((m) => m.source === "Darkness"), "ordinary rounds still take it");
 });
@@ -468,7 +440,7 @@ test("a Smart gun before its roll dialog: the +1 by name, and Improved Smart rou
   const fury = crew("Fury", [hubGun({ installedItems: { list: ["a1"] } }), ammo, port]);
   for (const i of fury.items) if (i.flags?.[HUB]) i.flags = { [HUB]: { weaponType2070: "smart" } };
   const [dark] = await Conditions.add("obscured", fury);
-  const roll = new CPRAttackRoll([
+  const roll = attackRoll([
     { value: 1, source: "Kang Tao G-58 Dian", key: "bonuses.universalAttack", category: "combat" },
     { id: `bonuses.ranged-${dark.id}`, key: "bonuses.ranged", value: -4, source: "Obscured" }
   ]);
@@ -486,19 +458,19 @@ test("a Smart gun before its roll dialog: the +1 by name, and Improved Smart rou
   // Without a link the +1 comes out of the gun's modifier and nothing takes its place.
   const nolink = crew("Rook", [hubGun(), { ...ammo }]);
   for (const i of nolink.items) if (i.name.startsWith("Kang")) i.flags = { [HUB]: { weaponType2070: "smart" } };
-  const r2 = new CPRAttackRoll([{ value: 1, source: "Kang Tao G-58 Dian", key: "bonuses.universalAttack" }]);
+  const r2 = attackRoll([{ value: 1, source: "Kang Tao G-58 Dian", key: "bonuses.universalAttack" }]);
   Arsenal.preDialog(nolink.items.get("w1"), r2);
   await Arsenal.preRoll(nolink.items.get("w1"), r2);
   assert.deepEqual(r2.mods, [], "no link: no +1, and not taken off twice");
 
   // A Smart gun that isn't Neon Hub's: the +1 is added by name.
   const other = crew("Lattice", [weapon("w1", "Assault Rifle (Smart)", { weaponType: "assaultRifle" }), { ...port }]);
-  const r3 = new CPRAttackRoll([]);
+  const r3 = attackRoll([]);
   Arsenal.preDialog(other.items.get("w1"), r3);
   assert.deepEqual(r3.mods.map((m) => [m.id, m.value]), [[`${M}-smart`, 1]]);
   // A Tech gun, or a damage roll: untouched.
   const tech = crew("Sable", [weapon("w1", "Heavy Pistol (Tech)")]);
-  assert.equal(Arsenal.preDialog(tech.items.get("w1"), new CPRAttackRoll([])), null);
+  assert.equal(Arsenal.preDialog(tech.items.get("w1"), attackRoll([])), null);
 
   // The conditions: Smart Weapon, and Improved Smart Loaded only with the rounds in a Smart gun.
   assert.deepEqual([...flavorsInHand(fury)].sort(), ["improved", "smart"]);
@@ -800,42 +772,41 @@ test("a weapon's own rules are read from its card: bursts, Autofire rounds, Aime
 test("on the rolls: a burst named on the card and its short damage, Aimed Shot dice, extra ablation, the weapon's Critical Injury rule, its modifier; no Aimed button where it can't", async () => {
   const SYS = "cyberpunk-red-core";
   const desc = (rule) => ({ value: `<p>${rule}</p><p><strong>Class:</strong> x</p>` });
-  class CPRDamageRoll { constructor(formula) { this.formula = formula; this.mods = []; this.rollCardExtraArgs = { ablationValue: 1 }; this.bonusDamage = 5; } }
   game.user.targets = new Set();
 
   // The Yukimura: a 3-round burst; with 2 left it empties the magazine for 2d6.
   const fury = crew("Fury", [weapon("w1", "Arasaka HJKE-11 Yukimura", { weaponType: "heavyPistol", damage: "3d6", magazine: { value: 2, max: 21 }, description: desc("Single Shot fires a 3-round burst. With fewer than 3 left, it empties the magazine for 2d6.") })]);
   const gun = fury.items.get("w1");
-  const atk = new CPRAttackRoll([]);
+  const atk = attackRoll([]);
   Arsenal.preDialog(gun, atk);
   await Arsenal.preRoll(gun, atk);
   assert.deepEqual(Arsenal.pending.tag.burst, { rounds: 2, short: true, damage: "2d6" });
-  const dmg = new CPRDamageRoll("3d6");
+  const dmg = damageRoll("3d6");
   await Arsenal.preRoll(gun, dmg);
-  assert.equal(dmg.formula, "2d6", "fired short: the card's damage");
+  assert.equal(dmg.formula, "2d6dmg", "fired short: the card's damage");
   assert.equal(Arsenal.pending.tag.shortBurst, "2d6");
   gun.system.magazine.value = 9;
-  const full = new CPRAttackRoll([]);
+  const full = attackRoll([]);
   Arsenal.preDialog(gun, full);
   await Arsenal.preRoll(gun, full);
   assert.deepEqual(Arsenal.pending.tag.burst, { rounds: 3, short: false, damage: null });
-  const dmg2 = new CPRDamageRoll("3d6");
+  const dmg2 = damageRoll("3d6");
   await Arsenal.preRoll(gun, dmg2);
-  assert.equal(dmg2.formula, "3d6", "a full burst: its own damage again");
+  assert.equal(dmg2.formula, "3d6dmg", "a full burst: its own damage again");
 
   // Aimed Shots +1d6, 1 extra SP ablated, 5s count as 6s, −2 to every attack.
   const sable = crew("Sable", [weapon("w1", "Dezerter", { weaponType: "shotgun", damage: "5d6", description: desc("Aimed Shots deal +1d6 (6d6). Ablates 1 extra SP. 5s count as 6s for Critical Injuries. −2 to every attack. No Aimed Shots.") })]);
   const sg = sable.items.get("w1");
-  const a2 = new CPRAttackRoll([]);
+  const a2 = attackRoll([]);
   assert.ok(Arsenal.preDialog(sg, a2).special);
   assert.deepEqual(a2.mods.map((m) => [m.id, m.value, m.source]), [[`${M}-special`, -2, "Dezerter"]], "on the roll before its dialog, by the weapon's name");
   await Arsenal.preRoll(sg, a2);
   assert.equal(a2.mods.length, 1, "once");
   assert.equal(Arsenal.pending.tag.specialMod, -2);
   sable.flags[SYS] = { "firetype-w1": "aimed" };
-  const d3 = new CPRDamageRoll("5d6");
+  const d3 = damageRoll("5d6");
   await Arsenal.preRoll(sg, d3);
-  assert.equal(d3.formula, "6d6");
+  assert.equal(d3.formula, "6d6dmg2>=5", "the dice themselves know that a 5 counts");
   assert.equal(d3.rollCardExtraArgs.ablationValue, 2);
   assert.deepEqual(Arsenal.pending.tag.critRule, { face: 5, when: "always", aimed: true, head: false, first: false, distance: null });
   // The card: a 5 and a 6 is a Critical Injury by this weapon's rule; two 6s is the plain rule's.
@@ -845,15 +816,18 @@ test("on the rolls: a burst named on the card and its short damage, Aimed Shot d
     Arsenal.tag(m, game.user.id);
     return m.flags[`flags.${M}.arsenal`];
   };
-  d3.faces = [5, 6, 1, 2, 3, 4];
-  assert.equal(msg(d3).ruleCrit, 5);
-  await Arsenal.preRoll(sg, d3);
-  d3.faces = [6, 6, 1, 2, 3, 4];
-  assert.equal(msg(d3).ruleCrit, undefined);
+  await showing(d3, [5, 6, 1, 2, 3, 4]);
+  assert.equal(d3.wasCritical(), true, "so the system's card shows the Critical Injury and its Bonus Damage");
+  const byRule = msg(d3);
+  assert.deepEqual([byRule.crit, byRule.critByRule, byRule.ruleCrit], [true, true, undefined], "and ours doesn't ask for it again");
+  const plain6 = damageRoll("5d6");
+  await Arsenal.preRoll(sg, plain6);
+  await showing(plain6, [6, 6, 1, 2, 3, 4]);
+  assert.equal(msg(plain6).critByRule, false);
   sable.flags[SYS] = {};
-  const d4 = new CPRDamageRoll("5d6");
+  const d4 = damageRoll("5d6");
   await Arsenal.preRoll(sg, d4);
-  assert.equal(d4.formula, "5d6", "not an Aimed Shot: no extra die");
+  assert.equal(d4.formula, "5d6dmg2>=5", "not an Aimed Shot: no extra die");
 
   // The Action HUD: no Aimed button on a weapon that can't; an ordinary gun keeps it.
   const { catalog } = await import("../scripts/hud/catalog.js");
@@ -887,7 +861,6 @@ test("the rest of the first part: Bonus Damage, Armor-Piercing rounds, the first
   assert.equal(specialMods({ firstShot: 1 }, { firstShot: true })[0].value, 1);
   assert.deepEqual(specialMods({ firstShot: 1 }, { firstShot: true, aimed: true }), []);
 
-  class CPRDamageRoll { constructor(formula) { this.formula = formula; this.mods = []; this.rollCardExtraArgs = { ablationValue: 1 }; this.bonusDamage = 5; } }
   game.user.targets = new Set();
   const solo = crew("Fury", [
     weapon("w1", "Comrade’s Hammer", { weaponType: "vHeavyPistol", description: desc("Critical Injuries deal +3 Bonus Damage (8). Every round also counts as Armor-Piercing. +1 to hit on its first Single Shot of a fight. Excellent Quality two-handed.") }),
@@ -896,7 +869,7 @@ test("the rest of the first part: Bonus Damage, Armor-Piercing rounds, the first
   ]);
   solo.isOwner = true;
   const gun = solo.items.get("w1");
-  const d = new CPRDamageRoll("4d6");
+  const d = damageRoll("4d6");
   await Arsenal.preRoll(gun, d);
   assert.equal(d.bonusDamage, 8);
   assert.equal(d.rollCardExtraArgs.ablationValue, 2, "as Armor-Piercing ablates");
@@ -904,19 +877,19 @@ test("the rest of the first part: Bonus Damage, Armor-Piercing rounds, the first
   // The first Single Shot of a fight gets +1, once; two hands add Excellent Quality's +1 while the switch is on.
   const savedCombat = game.combat;
   game.combat = { id: "fight1", started: true, combatants: [] };
-  const first = new CPRAttackRoll([]);
+  const first = attackRoll([]);
   Arsenal.preDialog(gun, first);
   assert.equal(first.mods[0].value, 1);
   await Arsenal.preRoll(gun, first);
-  const second = new CPRAttackRoll([]);
+  const second = attackRoll([]);
   Arsenal.preDialog(gun, second);
   assert.equal(second.mods.length, 0, "not the second shot");
   assert.equal(await Arsenal.toggle(solo, gun, "twoHands"), true);
-  const third = new CPRAttackRoll([]);
+  const third = attackRoll([]);
   Arsenal.preDialog(gun, third);
   assert.equal(third.mods[0].value, 1, "Excellent Quality in two hands");
   game.combat = { id: "fight2", started: true, combatants: [] };
-  const again = new CPRAttackRoll([]);
+  const again = attackRoll([]);
   Arsenal.preDialog(gun, again);
   assert.equal(again.mods[0].value, 2, "a new fight: the first shot again, and still two hands");
   game.combat = savedCombat;
@@ -960,27 +933,26 @@ test("the last of the first part: rules by the head or a range, dice that drop t
   const near = { crit: { face: 5, when: "within", range: 6 } };
   assert.ok(ruleCrit(near, [5, 5], { distance: 4 }) && !ruleCrit(near, [5, 5], { distance: 8 }) && !ruleCrit(near, [5, 5], {}));
 
-  class CPRDamageRoll { constructor(formula) { this.formula = formula; this.mods = []; this.rollCardExtraArgs = { ablationValue: 1 }; this.bonusDamage = 5; this.location = "body"; } }
   game.user.targets = new Set();
   const solo = crew("Fury", [weapon("w1", "Death And Taxes", { weaponType: "heavyPistol", description: desc("Aimed Shots deal 4d6, dropping the lowest. Head Critical Injuries deal +5 Bonus Damage. Autofire damage: roll 3d6, drop the lowest, then multiply. Dodging its Aimed Shots or Held Action shots takes −2.") })]);
   const gun = solo.items.get("w1");
   solo.flags["cyberpunk-red-core"] = { "firetype-w1": "aimed" };
-  const d = new CPRDamageRoll("3d6");
+  const d = damageRoll("3d6");
   d.location = "head";
   await Arsenal.preRoll(gun, d);
-  assert.equal(d.formula, "4d6dl1");
+  assert.equal(d.formula, "4d6dl1dmg");
   assert.equal(d.bonusDamage, 10, "a head Aimed Shot");
-  const body = new CPRDamageRoll("3d6");
+  const body = damageRoll("3d6");
   await Arsenal.preRoll(gun, body);
   assert.equal(body.bonusDamage, 5, "an Aimed Shot elsewhere: the plain Bonus Damage");
-  const atk = new CPRAttackRoll([]);
+  const atk = attackRoll([]);
   await Arsenal.preRoll(gun, atk);
   assert.equal(Arsenal.pending.tag.dodgePenalty, -2);
   solo.flags["cyberpunk-red-core"] = { "firetype-w1": "autofire" };
-  const auto = new CPRDamageRoll("2d6");
+  const auto = damageRoll("2d6");
   auto.isAutofire = true;
   await Arsenal.preRoll(gun, auto);
-  assert.equal(auto.formula, "3d6dl1");
+  assert.equal(auto.formula, "3d6dl1dmg");
   for (const k of ["Arsenal.Note.dropLowest", "Arsenal.ChargeBodyFree", "Arsenal.ChargeBodyHalf", "Arsenal.Defense.WeaponDodge"]) assert.notEqual(game.i18n.localize(`NEONCOMBAT.${k}`), `NEONCOMBAT.${k}`, k);
 });
 
@@ -1020,21 +992,20 @@ test("second part: what a weapon does to its targets and asks of its shooter, it
   assert.equal(wielderCheck(kick, { body: 5, cyberarms: 1 }, { autofire: true }).injury, null, "a cyberarm takes it");
 
   // On the rolls.
-  class CPRDamageRoll { constructor(formula) { this.formula = formula; this.mods = []; this.rollCardExtraArgs = { ablationValue: 1 }; this.bonusDamage = 5; } }
   game.user.targets = new Set();
   const ammo = { _id: "a1", name: "Basic Shotgun Slugs", type: "ammo", system: { variety: "shotgunSlug", type: "basic", amount: 10 } };
   const solo = crew("Fury", [weapon("w1", "Alabai", { weaponType: "shotgun", installedItems: { list: ["a1"] }, description: desc("Without BODY 8+ or a cyberarm, firing gives you Torn Muscle. BODY 11+ unless mounted. Sets what it damages Strongly On Fire. Armor-Piercing only, at the price of Basic. Its rounds carry damage through cover like an Explosive.") }), ammo]);
   solo.system.stats = { body: { value: 6 } };
   const gun = solo.items.get("w1");
-  await Arsenal.preRoll(gun, new CPRAttackRoll([]));
+  await Arsenal.preRoll(gun, attackRoll([]));
   const t = Arsenal.pending.tag;
   assert.deepEqual(t.bodyShort, { need: 11, have: 6 });
   assert.equal(t.recoil, "tornMuscle");
   assert.ok(Conditions.has("tornMuscle", solo), "the injury is on the shooter");
   assert.equal(t.wrongAmmo, "armorPiercing");
-  await Arsenal.preRoll(gun, new CPRAttackRoll([]));
+  await Arsenal.preRoll(gun, attackRoll([]));
   assert.equal(Conditions.effects(solo, "tornMuscle").length, 1, "not twice");
-  await Arsenal.preRoll(gun, new CPRDamageRoll("5d6"));
+  await Arsenal.preRoll(gun, damageRoll("5d6"));
   assert.deepEqual(Arsenal.pending.tag.effect, { id: "onFireStrong" });
   assert.equal(Arsenal.pending.tag.throughCover, true);
   // The damage card's button puts the condition on the targets, through the GM.
@@ -1048,7 +1019,7 @@ test("second part: what a weapon does to its targets and asks of its shooter, it
   // Someone with the BODY for it: nothing.
   const big = crew("Stop Sign", [weapon("w1", "Alabai", { weaponType: "shotgun", description: gun.system.description })]);
   big.system.stats = { body: { value: 12 } };
-  await Arsenal.preRoll(big.items.get("w1"), new CPRAttackRoll([]));
+  await Arsenal.preRoll(big.items.get("w1"), attackRoll([]));
   assert.ok(!Arsenal.pending.tag.bodyShort && !Arsenal.pending.tag.recoil && !Conditions.has("tornMuscle", big));
   for (const k of ["Note.bodyShort", "Note.recoil", "Note.wrongAmmo", "Note.effect", "Note.effectDv", "Note.throughCover", "EffectButton", "NoCapacity", "AmmoOnly.smart", "ReloadRule.actions", "ReloadRule.oneHand", "ReloadRule.twoHanded", "ReloadRule.always"]) assert.notEqual(game.i18n.localize(`NEONCOMBAT.Arsenal.${k}`), `NEONCOMBAT.Arsenal.${k}`, k);
 });
@@ -1117,10 +1088,9 @@ test("second part, the rest: Weapon Strain while a heavy weapon is held, a gun's
   await Equipped.sync(becca);
   assert.deepEqual(held(), [["system.stats.move.value", -1]], "worked out from the MOVE without the strain");
   // The damage card carries the weapon's check in the card's words.
-  class CPRDamageRoll { constructor(formula) { this.formula = formula; this.mods = []; this.rollCardExtraArgs = { ablationValue: 1 }; this.bonusDamage = 5; } }
   game.user.targets = new Set();
   const med = crew("Doc Mags", [weapon("w1", "Shrieker", { weaponType: "heavyPistol", description: desc("On a hit, the target rolls DV15 Resist Torture/Drugs or suffers Damaged Ear (no Bonus Damage).") })]);
-  await Arsenal.preRoll(med.items.get("w1"), new CPRDamageRoll("3d6"));
+  await Arsenal.preRoll(med.items.get("w1"), damageRoll("3d6"));
   assert.match(Arsenal.pending.tag.check, /DV15 Resist Torture\/Drugs/);
   assert.equal(Arsenal.pending.tag.effect.id, "damagedEar");
   assert.ok(existsSync(path.join(root, "assets/icons/weapon-strain.svg")));
@@ -1166,7 +1136,6 @@ test("third part: weapons that remember the fight (last Round, the first roll, a
   assert.equal(specialMods({ wounded: { attackMod: 1 }, critLastMod: 1 }, { wounded: true, critLast: true })[0].value, 2);
 
   // In a fight.
-  class CPRDamageRoll { constructor(formula) { this.formula = formula; this.mods = []; this.rollCardExtraArgs = { ablationValue: 1 }; this.bonusDamage = 5; } }
   game.user.targets = new Set();
   const savedCombat = game.combat;
   game.combat = { id: "f1", started: true, round: 1, combatants: [] };
@@ -1178,43 +1147,43 @@ test("third part: weapons that remember the fight (last Round, the first roll, a
   solo.system.derivedStats = { hp: { value: 40, max: 40 } };
   const smg = solo.items.get("w1");
   solo.flags["cyberpunk-red-core"] = { "firetype-w1": "autofire" };
-  await Arsenal.preRoll(smg, new CPRAttackRoll([]));
+  await Arsenal.preRoll(smg, attackRoll([]));
   assert.ok(!Arsenal.pending.tag.autoStreak && !Arsenal.pending.tag.memo);
   game.combat.round = 2;
-  await Arsenal.preRoll(smg, new CPRAttackRoll([]));
+  await Arsenal.preRoll(smg, attackRoll([]));
   assert.deepEqual(Arsenal.pending.tag.autoStreak, { n: 2, over: false }, "a warning at two");
   assert.match(Arsenal.pending.tag.memo[0], /reroll one of its 2d6/, "it Autofired last Round: the card's rule is on the card");
   game.combat.round = 3;
-  await Arsenal.preRoll(smg, new CPRAttackRoll([]));
+  await Arsenal.preRoll(smg, attackRoll([]));
   assert.deepEqual(Arsenal.pending.tag.autoStreak, { n: 3, over: true });
 
   // Pride: the first damage roll of the fight counts 5s as 6s, not the second; +2d6 aimed, +1d6 when wounded.
   const pistol = solo.items.get("w2");
   solo.flags["cyberpunk-red-core"]["firetype-w2"] = "aimed";
-  const d1 = new CPRDamageRoll("3d6");
+  const d1 = damageRoll("3d6");
   await Arsenal.preRoll(pistol, d1);
-  assert.equal(d1.formula, "5d6");
+  assert.equal(d1.formula, "5d6dmg2>=5");
   assert.equal(Arsenal.pending.tag.critRule.first, true);
   solo.system.derivedStats.hp.value = 5;
   solo.system.derivedStats.currentWoundState = "seriouslyWounded";
-  const d2 = new CPRDamageRoll("3d6");
+  const d2 = damageRoll("3d6");
   await Arsenal.preRoll(pistol, d2);
-  assert.equal(d2.formula, "4d6", "Seriously Wounded: one die, not two");
+  assert.equal(d2.formula, "4d6dmg", "Seriously Wounded: one die, not two");
   assert.equal(Arsenal.pending.tag.critRule.first, false);
 
   // Nehan: a Critical Injury this Round is remembered; next Round its Bonus Damage is +5 and the card says why.
   const blade = solo.items.get("w3");
-  const d3 = new CPRDamageRoll("3d6");
+  const d3 = damageRoll("3d6");
   await Arsenal.preRoll(blade, d3);
   assert.equal(d3.bonusDamage, 5);
-  d3.faces = [6, 6, 1];
+  await showing(d3, [6, 6, 1]);
   game.actors.set(solo.id, solo);
   Arsenal.tag({ content: '<div class="rollcard"></div>', updateSource() {} }, game.user.id);
   await new Promise((r) => setTimeout(r, 5));
   game.actors.delete(solo.id);
   assert.equal(Rebuilds.state(solo, blade).mem.critRound, 3);
   game.combat.round = 4;
-  const d4 = new CPRDamageRoll("3d6");
+  const d4 = damageRoll("3d6");
   await Arsenal.preRoll(blade, d4);
   assert.equal(d4.bonusDamage, 10);
   assert.match(Arsenal.pending.tag.memo[0], /heals you 5 HP/);
@@ -1237,7 +1206,6 @@ test("third part: one-off rules come up as reminders on the roll that triggers t
   assert.equal(murphy.table.entries[3], "Strongly On Fire");
   assert.equal(P("If this blade or Satori gave the target a Critical Injury last Round, its next one deals +5 Bonus Damage (10) and heals you 5 HP.").twin, "Satori");
 
-  class CPRDamageRoll { constructor(formula) { this.formula = formula; this.mods = []; this.rollCardExtraArgs = { ablationValue: 1 }; this.bonusDamage = 5; this.location = "body"; } }
   game.user.targets = new Set();
   const savedCombat = game.combat;
   game.combat = { id: "f9", started: true, round: 1, combatants: [] };
@@ -1248,19 +1216,19 @@ test("third part: one-off rules come up as reminders on the roll that triggers t
   ]);
   game.actors.set(sab.id, sab);
   // Nehan crits this Round; next Round it's Satori that gets its +10.
-  const d1 = new CPRDamageRoll("3d6");
+  const d1 = damageRoll("3d6");
   await Arsenal.preRoll(sab.items.get("w1"), d1);
-  d1.faces = [6, 6, 2];
+  await showing(d1, [6, 6, 2]);
   Arsenal.tag({ content: '<div class="rollcard"></div>', updateSource() {} }, game.user.id);
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(Rebuilds.state(sab, sab.items.get("w2")).mem.critRound, 1, "the sister blade remembers it too");
   game.combat.round = 2;
-  const d2 = new CPRDamageRoll("3d6");
+  const d2 = damageRoll("3d6");
   await Arsenal.preRoll(sab.items.get("w2"), d2);
   assert.equal(d2.bonusDamage, 15);
 
   // Murphy's Law: its table is on the damage card, and the kill line comes up as a reminder.
-  const d3 = new CPRDamageRoll("3d6");
+  const d3 = damageRoll("3d6");
   await Arsenal.preRoll(sab.items.get("w3"), d3);
   const t = Arsenal.pending.tag;
   assert.equal(t.table.die, 6);
@@ -1315,7 +1283,7 @@ test("the R.N.Geezus! Blind Box, Chaos's reloads, Gris Gris's NET-linked rounds 
   game.user.targets = new Set();
   const punk = crew("Rebecca", [weapon("w1", "BudgetArms R.N.Geezus!", { weaponType: "medPistol", description: desc("No Aimed Shots. Loads only 2nd Amendment Blind Box Magazines, and comes fully loaded.") })]);
   game.actors.set(punk.id, punk);
-  await Arsenal.preRoll(punk.items.get("w1"), new CPRAttackRoll([]));
+  await Arsenal.preRoll(punk.items.get("w1"), attackRoll([]));
   assert.equal(Arsenal.pending.tag.blindBox, true);
   chat.length = 0;
   dice.length = 0;
@@ -1339,8 +1307,7 @@ test("the R.N.Geezus! Blind Box, Chaos's reloads, Gris Gris's NET-linked rounds 
   assert.equal(chaos.system.magazine.max, 12);
   assert.equal(chaos.system.magazine.value, 12, "no more in it than it now holds");
   assert.equal(chaos.system.damage, "5d6");
-  class CPRDamageRoll { constructor(formula) { this.formula = formula; this.mods = []; this.rollCardExtraArgs = { ablationValue: 1 }; this.bonusDamage = 5; } }
-  const cd = new CPRDamageRoll("5d6");
+  const cd = damageRoll("5d6");
   await Arsenal.preRoll(chaos, cd);
   assert.equal(cd.rollCardExtraArgs.ablationValue, 3, "this magazine's ablation");
 
@@ -1349,9 +1316,9 @@ test("the R.N.Geezus! Blind Box, Chaos's reloads, Gris Gris's NET-linked rounds 
   assert.equal(netRoundFormula(true, 4), "3d6 + 4");
   const runner = crew("Lattice", [weapon("w1", "Gris Gris", { weaponType: "medPistol", description: desc("Loads only its own NET-linked rounds (50eb per 10).") }), { _id: "r1", name: "Netrunner", type: "role", system: { rank: 4 } }]);
   game.actors.set(runner.id, runner);
-  await Arsenal.preRoll(runner.items.get("w1"), new CPRDamageRoll("2d6"));
+  await Arsenal.preRoll(runner.items.get("w1"), damageRoll("2d6"));
   assert.equal(Arsenal.pending.tag.netRound, true);
-  dice.push(7);
+  dice.push(3, 4);
   chat.length = 0;
   assert.equal(await Iconics.netRound({ actorId: runner.id, itemId: "w1", crit: false }), 11);
   assert.equal(chat.length, 1);
@@ -1372,12 +1339,12 @@ test("the R.N.Geezus! Blind Box, Chaos's reloads, Gris Gris's NET-linked rounds 
   assert.ok(catalog(duo).weapons[0].buttons.some((b) => b.key === "rnd:w1"));
   await Run.action(duo, "rnd:w1");
   assert.equal(Iconics.chambered(duo, sg).id, "a2");
-  await Arsenal.preRoll(sg, new CPRAttackRoll([]));
+  await Arsenal.preRoll(sg, attackRoll([]));
   assert.equal(Arsenal.pending.tag.round, "Slug (Armor-Piercing)");
   assert.equal(Arsenal.pending.tag.ammoType, "armorPiercing");
   assert.equal(duo.items.get("a1").system.amount, 9, "the loaded stack gets its round back");
   assert.equal(duo.items.get("a2").system.amount, 3, "the round fired comes off its own stack");
-  const md = new CPRDamageRoll("5d6");
+  const md = damageRoll("5d6");
   await Arsenal.preRoll(sg, md);
   assert.equal(md.rollCardExtraArgs.ammoType, "armorPiercing");
   assert.equal(md.rollCardExtraArgs.ablationValue, 2);
@@ -1440,7 +1407,7 @@ test("a Smart gun alone never takes obscurement off: only Improved Smart rounds 
   const gun = (list) => ({ ...weapon("w1", "Kang Tao G-58 Dian", { weaponType: "smg", attackmod: 1, installedItems: { list } }), flags: { "cpr-neon-hub": { weaponType2070: "smart" } } });
   const obscuredRoll = async (actor) => {
     const [fx] = await Conditions.add("obscured", actor);
-    const roll = new CPRAttackRoll([{ id: `bonuses.ranged-${fx.id}`, key: "bonuses.ranged", value: -4, source: "Obscured" }]);
+    const roll = attackRoll([{ id: `bonuses.ranged-${fx.id}`, key: "bonuses.ranged", value: -4, source: "Obscured" }]);
     Arsenal.preDialog(actor.items.get("w1"), roll);
     await Arsenal.preRoll(actor.items.get("w1"), roll);
     return roll;
@@ -2178,7 +2145,7 @@ test("with libWrapper installed, the outline click is registered through it and 
     Xray.wrapClicks();
     assert.equal(calls.length, 1);
     const [id, target, fn, type] = calls[0];
-    assert.deepEqual([id, target, type], ["cpr-neon-combat-manager", "TokenLayer.prototype._onClickLeft", "MIXED"]);
+    assert.deepEqual([id, target, type], ["cpr-neon-combat-manager", "foundry.canvas.layers.TokenLayer.prototype._onClickLeft", "MIXED"]);
     assert.equal(Xray._clicks, "libWrapper");
     // A click on empty canvas, with no outlines drawn, goes down the chain untouched.
     const drawn = Xray.drawn;

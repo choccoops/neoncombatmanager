@@ -52,8 +52,7 @@ export const TrackerHooks = {
     const root = Compat.element(html);
     const scene = app.document ?? app.object;
     if (!root || !scene || root.querySelector(".ncm-scene-weather")) return;
-    const tab = root.querySelector('.tab[data-tab="ambience"]') ?? root.querySelector('.tab[data-tab="lighting"]') ?? root.querySelector(".tab[data-tab=environment]");
-    if (!tab) return;
+    const tab = ["environment", "ambience", "lighting", "basics"].map((t) => root.querySelector(`.tab[data-tab="${t}"]`)).find(Boolean) ?? root.querySelector(".window-content") ?? root;
     const value = scene.getFlag(MODULE_ID, FLAGS.weather) ?? "default";
     const opts = ["default", "outdoor", "indoor", "off"].map((v) => `<option value="${v}" ${v === value ? "selected" : ""}>${L(`${LANG}.SceneWeather.${v}`)}</option>`).join("");
     const group = document.createElement("div");
@@ -68,7 +67,7 @@ export const TrackerHooks = {
     const root = Compat.element(html);
     const tile = app.document ?? app.object;
     if (!root || !tile || root.querySelector(".ncm-tile-shelter")) return;
-    const tab = root.querySelector('.tab[data-tab="overhead"]') ?? root.querySelector('.tab[data-tab="appearance"]') ?? root.querySelector('.tab[data-tab="basic"]') ?? root.querySelector("form") ?? root;
+    const tab = ["overhead", "appearance", "position", "basic"].map((t) => root.querySelector(`.tab[data-tab="${t}"]`)).find(Boolean) ?? root.querySelector(".window-content") ?? root;
     const on = !!tile.flags?.[MODULE_ID]?.shelter;
     const group = document.createElement("div");
     group.className = "form-group ncm-tile-shelter";

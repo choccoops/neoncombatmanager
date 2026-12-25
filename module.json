@@ -1,16 +1,16 @@
 {
   "id": "cpr-neon-combat-manager",
   "title": "Neon Combat Manager: Initiative Carousel, Action HUD, Neon Chat, Conditions, Biomon Link, Combat Time, Weather, Visibility & Neon Arsenal for Cyberpunk RED",
-  "description": "An encounter overhaul for Cyberpunk RED - CORE: the Initiative Queue as a neon carousel; an Action HUD of the controlled token's attacks, skills and turn actions that each player lays out their way; Neon Chat (Discord-style formatting, portraits, merged and editable messages, chat commands with completion, an Adventure Log, and a visual novel stage); Neon Conditions, the full Cyberpunk RED condition set (Extreme Cyberpsychosis included) wired into the system's roll modifiers, with a Condition Lab, triggers and a stand-in for Condition Lab & Triggler; a Biomon Link popout of linked characters' vitals; Holocall buttons on actors, the Biomon Link and the Night City Map that ring through Night City Messenger's phone; a movement ruler with Cyberpunk RED's Move and Run (in place of Drag Ruler); Rounds that move world time 3 seconds (SmallTime and Neon Hub's calendar follow); Night City weather from Neon Hub's calendar, shown on the scene (acid rain, ash, smog, thunderstorms) and as conditions on everyone out in it, with roofs and shelters; visibility penalties from darkness, light sources and the gear that cuts through them; and Neon FX, Sequencer visuals for conditions with a Sandevistan afterimage trail, a Cyberpsychosis glitch and AV landings on a holo warning zone; and Neon Arsenal, 2070 weapons at the table: an Automated Animations profile (JB2A) chosen by what each weapon is, quiet weapon sounds, Diwako's muzzle flashes and DV display on the 2070 range tables, area attacks that place their template and apply by the area rules, and the traits of Power, Smart and Tech guns and Rebuilds (ricochets, charges, Melee Rebuilds).",
-  "version": "1.86.1",
+  "description": "An encounter overhaul for Cyberpunk RED - CORE: the Initiative Queue as a neon carousel; an Action HUD of the controlled token's attacks, skills and turn actions that each player lays out their way; Neon Chat (Discord-style formatting, portraits, merged and editable messages, chat commands with completion, an Adventure Log, and a visual novel stage); Neon Conditions, the full Cyberpunk RED condition set (Extreme Cyberpsychosis included) wired into the system's roll modifiers, with a Condition Lab, triggers and a stand-in for Condition Lab & Triggler; a Biomon Link popout of linked characters' vitals; Holocall buttons on actors, the Biomon Link and the Night City Map that ring through Night City Messenger's phone; a movement ruler with Cyberpunk RED's Move and Run (in place of Drag Ruler); Rounds that move world time 3 seconds (SmallTime and Neon Hub's calendar follow); Night City weather from Neon Hub's calendar, shown on the scene (acid rain, ash, smog, thunderstorms) and as conditions on everyone out in it, with roofs and shelters; visibility penalties from darkness, light sources and the gear that cuts through them; and Neon FX, Sequencer visuals for conditions with a Sandevistan afterimage trail, a Cyberpsychosis glitch and AV landings on a holo warning zone; and Neon Arsenal, 2070 weapons at the table: an Automated Animations profile (JB2A) chosen by what each weapon is, quiet weapon sounds, muzzle flashes and blasts that light the scene (Neon Lights), a DV display on the 2070 range tables, hover info that tells each player as much of a token as they may know, area attacks that place their template and apply by the area rules, and the traits of Power, Smart and Tech guns and Rebuilds (ricochets, charges, Melee Rebuilds).",
+  "version": "1.90.0",
   "authors": [
     {
       "name": "Neon Combat Manager contributors"
     }
   ],
   "compatibility": {
-    "minimum": "12",
-    "verified": "12"
+    "minimum": "13",
+    "verified": "13"
   },
   "relationships": {
     "systems": [
@@ -18,8 +18,8 @@
         "id": "cyberpunk-red-core",
         "type": "system",
         "compatibility": {
-          "minimum": "0.92",
-          "verified": "0.92.4"
+          "minimum": "0.93.0",
+          "verified": "0.93.2"
         }
       }
     ],
@@ -27,22 +27,28 @@
       {
         "id": "sequencer",
         "type": "module",
-        "reason": "Neon FX draws with Sequencer: condition visuals on the tokens, the Sandevistan's afterimage trail and the Cyberpsychosis glitch. Without it, Neon FX stays off and the rest of the module works as before."
+        "reason": "Neon FX draws with Sequencer: condition visuals on the tokens, the Sandevistan's afterimage trail and the Cyberpsychosis glitch. Without it, Neon FX stays off and the rest of the module works as before.",
+        "compatibility": {
+          "minimum": "3.6.0"
+        }
       },
       {
         "id": "JB2A_DnD5e",
         "type": "module",
-        "reason": "Neon FX uses JB2A's flames, static electricity, fog, impacts and healing where they're installed (the free pack or Patreon's jb2a_patreon); without JB2A it uses its own art. Neon Arsenal's weapon animations are JB2A (free or Patreon)."
+        "reason": "Neon FX uses JB2A's flames, static electricity, fog, impacts and healing where they're installed (the free pack or Patreon's jb2a_patreon); without JB2A it uses its own art. Neon Arsenal's weapon animations are JB2A (free or Patreon).",
+        "compatibility": {
+          "minimum": "0.8.0"
+        }
       },
       {
         "id": "autoanimations",
         "type": "module",
-        "reason": "Neon Arsenal puts its weapon animations into Automated Animations (the CPR fork works too) and picks the right one for each attack. Without it, the sounds, areas and weapon traits still work."
-      },
-      {
-        "id": "diwako-cpred-additions",
-        "type": "module",
-        "reason": "Diwako's muzzle flashes (with DF Active Lights) light for players' shots too, and its DV display shows the 2070 range tables and each gun's own Autofire table."
+        "reason": "Neon Arsenal puts its weapon animations into Automated Animations and picks the right one for each attack. Foundry v13 needs 6.8.x, which supports Cyberpunk RED itself (the old CPR fork is for v12). Without it, the sounds, areas and weapon traits still work.",
+        "compatibility": {
+          "minimum": "6.0.0",
+          "verified": "6.8.7"
+        },
+        "manifest": "https://github.com/theripper93/autoanimations/releases/download/6.8.7/module.json"
       },
       {
         "id": "cpr-neon-hub",
@@ -52,20 +58,18 @@
       {
         "id": "night-city-messenger",
         "type": "module",
-        "reason": "Holocalls are Night City Messenger's phone (2.1+): the Holocall buttons on actors, the Biomon Link and the Night City Map dial a character's number in it."
+        "reason": "Holocalls are Night City Messenger's phone (2.6+): the Holocall buttons on actors, the Biomon Link and the Night City Map dial a character's number in it.",
+        "compatibility": {
+          "minimum": "2.6.0"
+        }
       },
       {
         "id": "smalltime",
         "type": "module",
-        "reason": "SmallTime's darkness follows world time, so the light (and the visibility penalties) change as the Rounds go by. Use SmallTime 1.24.0 on Foundry v12.",
+        "reason": "SmallTime's darkness follows world time, so the light (and the visibility penalties) change as the Rounds go by. Use SmallTime 1.25.3 or later on Foundry v13.",
         "compatibility": {
-          "minimum": "1.24.0"
+          "minimum": "1.25.3"
         }
-      },
-      {
-        "id": "df-active-lights",
-        "type": "module",
-        "reason": "Animated and switchable lights count as light sources for visibility, like token lights (a flashlight on) and ambient lights. With Diwako's module, it also makes the muzzle flashes."
       },
       {
         "id": "cpr-neon-at-home",
@@ -75,12 +79,24 @@
       {
         "id": "item-piles",
         "type": "module",
-        "reason": "A weapon dropped from the Action HUD lands in a pile beside the token, and whatever is picked up out of a pile goes onto the character as Carried."
+        "reason": "A weapon dropped from the Action HUD lands in a pile beside the token, and whatever is picked up out of a pile goes onto the character as Carried.",
+        "compatibility": {
+          "minimum": "3.2.33"
+        }
       },
       {
-        "id": "edgerunners-mission-kit-v11",
+        "id": "night-city-style-over-all",
         "type": "module",
-        "reason": "Its Neuroport cyberware links a character to a Biomon Link (built-in Biomonitor)."
+        "reason": "A look that reads as trouble adds its +1 to a Facedown rolled from the Action HUD.",
+        "compatibility": {
+          "minimum": "0.2.0",
+          "verified": "0.2.3"
+        }
+      },
+      {
+        "id": "cpr-neon-style-2070",
+        "type": "module",
+        "reason": "Teaches Style Over All the 2070s: its gangs, corps, districts and doors."
       }
     ]
   },
@@ -89,6 +105,7 @@
   ],
   "styles": [
     "styles/neon-combat.css",
+    "styles/hover.css",
     "styles/neon-theme.css"
   ],
   "languages": [

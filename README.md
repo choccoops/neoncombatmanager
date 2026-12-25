@@ -8,10 +8,12 @@ Cyberpunk RED's own rolls.
 - **Combat carousel**: the Initiative Queue as neon cards across the top of the screen. **Sneak**
   runs it as a stealth segment, Turn by Turn before anyone's spotted, and switches to full combat
   without losing the order.
+- **Hover info**: point at a token for its distance, health, armor and weapons, as much as your
+  character can tell, and what your weapons need to hit it.
 - **Action HUD**: the controlled token's actions in one bar (Initiative, attacks with their fire
   modes, skills, role abilities, conditions), laid out by each player.
-- **Neon Chat**: Discord-style formatting, chat portraits, merged and editable messages, roll
-  privacy buttons, an Adventure Log, one place for chat commands with a completion menu, and a
+- **Neon Chat**: Discord-style formatting, chat portraits, merged and editable messages,
+  an Adventure Log, one place for chat commands with a completion menu, and a
   visual novel **stage** for roleplay scenes.
 - **Biomon Link**: players link their characters' Biomonitors as a group; a small popout shows
   everyone's vitals (ECG, HP, status, Death Save penalty, injuries) and raises the alarm when
@@ -40,11 +42,11 @@ Cyberpunk RED's own rolls.
   every timed effect keep pace with the fight.
 - **Night City weather**: the day's weather from Neon Hub's calendar becomes conditions on the
   characters out in it, adjusted for their gear.
-- **Visibility**: darkness, light sources (token lights, DF Active Lights) and weather set Low
+- **Visibility**: darkness, light sources (ambient and token lights) and weather set Low
   Light or Darkness penalties; Low Light/Infrared/UV cybereyes cut through.
 
-Built for Foundry v12 (what Cyberpunk RED 0.92 runs on), with a compatibility layer ready for
-v13 (see [docs/V13.md](docs/V13.md)).
+Built for **Foundry v13** and **Cyberpunk RED - CORE 0.93** (see [docs/V13.md](docs/V13.md)). For
+Foundry v12 and Cyberpunk RED 0.92, stay on 1.86.1.
 
 ## Install
 
@@ -54,11 +56,11 @@ In Foundry's **Add-on Modules → Install Module**, paste this manifest URL:
 https://github.com/choccoops/neoncombatmanager/releases/latest/download/module.json
 ```
 
-Requires the Cyberpunk RED - CORE system (0.92+). Works best with
+Requires the Cyberpunk RED - CORE system (0.93+). Works best with
 [Neon Hub](https://github.com/choccoops/neonredlanding) (weather and clock),
-[Night City Messenger](https://github.com/christinophrappuccino/night-city-messenger) 2.1+ (holocalls),
-[SmallTime](https://github.com/unsoluble/smalltime) (darkness that follows the clock) and
-DF Active Lights. Nothing else is required.
+[Night City Messenger](https://github.com/christinophrappuccino/night-city-messenger) 2.6+ (holocalls),
+and [SmallTime](https://github.com/unsoluble/smalltime) 1.25.3+ (darkness that follows the clock).
+Nothing else is required.
 
 ## The combat carousel
 
@@ -139,6 +141,42 @@ called** (0: no countdown), **An Alert clears when no one's left to raise it**. 
 turn the banner and timer off (**Alert on screen**); the sounds follow their Neon FX volume. The
 marks over the tokens need Sequencer.
 
+## Hover info
+
+Point at a token and up to four things show around it:
+
+- **Distance** from the token you have selected, with the difference in height and the cover in between.
+- **Who and what**: health, armor, the weapons in hand, conditions.
+- **DVs**: what each of your selected token's ranged weapons needs at that distance, with its
+  Autofire and its underbarrel. A dash is out of range.
+- **A line** between the two (off unless you turn it on).
+
+**Who sees what.** The GM and a token's owners see everything. Someone with Observer permission sees
+HP and SP. Everyone else sees what the character they have selected (or their own) can tell:
+
+| TECH + Skill | Weapons (Weaponstech) | Armor (Basic Tech) |
+| --- | --- | --- |
+| 14 or more | the weapon's name | the armor's name, and how worn down it is |
+| 10 to 13 | its type | its class (light, medium, heavy...), and how worn down it is |
+| 9 or less | its size ("Long gun") | "Armored" from SP 11 up |
+
+They never see SP or ammo, chrome armor or cyberweapons. Health follows *What players see of NPC
+health*, a Biomon Link shows its members' HP, and a name shows only where the token's own does.
+A token that's hidden, secret, out of sight or cloaked tells players nothing, not even its distance.
+
+**Keep an item secret.** In a weapon or armor's sheet, the GM's header menu has *Never mention to
+others*. Two settings do the same by a word in the name, or the whole name.
+
+**Pin it.** Set a key for *Show or hide info on my target* in Configure Controls. It opens the info
+on your target and keeps it up; press it again, or Escape, to close it. Held, it closes when you let go.
+
+**Settings.** Each player: when each part shows (always, in combat, never), size, delay, DV colors, and
+*Where DVs show*: here, as labels on the map, or both. The labels stay up on whoever you target; the
+panel shows whoever you point at or pin. The GM (*Hover info* menu): on or off, and whether Skill counts.
+
+**Coming from MMuton's Hover Info?** Turn it off and your settings come over the next time you load
+the world, except where you've already changed ours. While it's on, the parts it shows are its own.
+
 ## Action HUD
 
 A bar of the controlled token's actions, above the hotbar. A player with no token selected gets
@@ -146,7 +184,8 @@ their own character. Each group opens on hover, or click a group to keep it open
 
 - **The template**, a fight's basics:
   - **Turn**: Initiative (joins the encounter if needed), End Turn (lit on your turn), Death
-    Save (lit when Mortally Wounded, with the penalty), Facedown
+    Save (lit when Mortally Wounded, with the penalty), Facedown (with Night City: Style Over All, its +1
+    for a look that reads as trouble is on the roll)
   - **Weapons**: every equipped weapon and installed cyberweapon, with Attack, Aimed Shot,
     Autofire and Suppressive Fire where the weapon has them, Damage, Reload and Change Ammo
     (Cyberpunk RED's load dialog). Ammo is shown, and red when the magazine is empty. The group
@@ -225,8 +264,6 @@ your own settings (client).
 - **Merged messages**: lines from the same speaker a few minutes apart read as one block.
 - **Edit sent messages**: right-click a message, or press Up in an empty chat box. It shows
   *edited*. The GM can edit anyone's.
-- **Roll privacy buttons**: Public, GM, Blind and Self as buttons instead of the dropdown
-  (Foundry v12; v13 has its own).
 - **Adventure Log**: `/log something happened` keeps a dated line in a journal the players can
   read, and `/log q "Source" what they said` keeps a quote. `/gmlog` writes to the GM's own log.
   Right-click any message to add it to the log.
@@ -951,11 +988,12 @@ Recognition menu (or are from an older version), a window offers to put them in:
 your own entries stay as they are. Only the GM installs: the menu belongs to the world, so players
 need nothing. If the install repairs entries from before 1.19.2, the GM is asked to reload
 everyone, because Automated Animations stopped loading on browsers that opened the world with
-them; each player gets a prompt of their own. At each attack Neon Arsenal hands AA its entry for what the weapon is, the ammo the way
-the CPR fork of AA reads it (Cyberpunk RED 0.92 keeps it among the weapon's installed items), the
-fire mode (Autofire bursts, Suppressive Fire sprays and misses), and, when AA is set to show
+them; each player gets a prompt of their own. At each attack Neon Arsenal hands AA its entry for what the weapon is, the ammo
+that's loaded, the fire mode (Autofire bursts, Suppressive Fire sprays and misses), and, when AA is set to show
 misses, a hit or a miss by the 2070 range tables. The *Install Weapon Animations* macro (GM) puts
-the profile in by hand; `api.arsenal.uninstall()` takes it out.
+the profile in by hand (Automated Animations needs 6.8 or later on Foundry v13, which supports
+Cyberpunk RED itself; the old CPR fork is for v12). With Dice So Nice, the animation, its sounds
+and the defence prompt wait for the dice to land; `api.arsenal.uninstall()` takes it out.
 
 **Timing.** Each sound and hit is placed by what JB2A's clip shows, measured frame by frame
 (`scripts/arsenal/timing.js`): the shot sounds as the round leaves (a bow's string at the release),
@@ -968,8 +1006,7 @@ the sound ahead.
 *Why a module and not a fork of AA, or only a JSON file:* a JSON profile can only match items by
 name, and the 2070 catalog names its guns, not their kinds; a fork of AA would have to be kept in
 step with AA itself. Registering the profile from this module lets it match on the weapon's data,
-keep up to date with each release, and still work with the CPR fork the table runs (or AA
-itself). For a world without this module, `assets/arsenal/neon-arsenal-autorec.json` (and
+keep up to date with each release, and work with Automated Animations as it ships. For a world without this module, `assets/arsenal/neon-arsenal-autorec.json` (and
 `-patreon.json`) are the same profile as AA menu exports to merge in AA's Menu Manager, sounds
 included.
 
@@ -979,19 +1016,35 @@ blunt hits, a monoblade and a flamethrower (made with ElevenLabs for this module
 plays them at its own *Neon FX volume* and channel, quiet by default, with a short fade-in. AA's
 entries are silent in a world with this module.
 
-**Muzzle flashes** come from
-[Diwako's Cyberpunk Red - Core Additions](https://github.com/diwako/foundry-cyberpunk-red-core-additions)
-with DF Active Lights: it lights a flash when AA plays a ranged attack, reading the ammo Neon
-Arsenal hands AA. Diwako's flash only lights for attacks the GM rolls; Neon Arsenal sends the
-players' shots to the GM's client so theirs flash too (the GM must be viewing the scene), and a
-Tech gun flashes blue. Arrows, paintballs, grenades and rockets don't flash.
+**Muzzle flashes and blasts** light the scene with Neon Lights, this module's own animated lights.
+Each shot flashes once at the muzzle, toward its target, by the gun (a pistol's pop, a shotgun's
+bloom, a sniper rifle's reach), its fire mode (a burst flickers for as long as its rounds take) and
+its ammo; a Tech gun's is blue, a gun with a silencer's is almost nothing, and a rocket launcher
+has a backblast. Bows, thrown weapons and paintballs don't flash. Grenades, rockets and missiles
+light up where they go off and leave embers glowing (settings); smoke and gas don't. Walls stop
+the light, and only those who can see the spot see it. Nothing is ever added to the scene, no GM
+has to be online, and a flash doesn't count as light for the visibility penalties. With 3D dice,
+the flash waits for them, and with Automated Animations for its first frame. A hidden token's flash
+shows to the GM alone.
 
-**Diwako's DV display, with the 2070 tables.** Hovering a token shows the DV for each of your
-ranged weapons; Neon Arsenal hands Diwako's display the numbers from the 2070 range tables (Neon
-Hub's *DV Tables (2070s)*, or whichever compendium Cyberpunk RED is set to, a world table of the
-same name first), and each gun's own Autofire table as its card names it ("Autofire (Machine
-Pistol 4)"), where Diwako's own looks for "<table> (Autofire)". Diwako's settings (in combat only,
-names or types, left or right) still apply.
+*Photosensitivity.* However fast the gun, no screen flashes more than three times a second, all
+lights together, and brightness is capped: when many shots land at once, some wait a moment or
+aren't drawn. Each player's **Flashing lights** setting softens them into slow swells, or turns
+them off; a system set to reduced motion gets the soft ones. The *Test Neon Lights* macro plays any of them.
+
+**The DV display.** With one of your tokens selected, point at someone: what each of your equipped
+ranged weapons needs to hit them shows in the [hover info](#hover-info), or as labels beside their
+token (which also show on whoever you target), with its Autofire and its underbarrel. The numbers are the 2070 range tables' (Neon Hub's *DV Tables (2070s)*, or
+whichever compendium Cyberpunk RED is set to, a world table of the same name first), and each gun's
+own Autofire table's as its card names it ("Autofire (Machine Pistol 4)"). Height counts. Each player
+sets where it shows and whether, only in combat or always, which side, and names or types.
+
+**Poor weapons.** A Poor Quality weapon's attack that comes up a natural 1 gets a card saying what
+happens to it, by its Critical Attack Failure Effect: jammed, destroyed, beyond repair, or a coin
+to toss. A 10 that explodes into a 1 isn't one, and a Solo with Fumble Recovery is spared.
+(Cyberpunk RED 0.93.2 still takes the second d10 off such a Solo's attack. The setting *Fumble
+Recovery spares attacks*, on by default, works around that for now: turn it off once a system
+update fixes it. Until you do, the two together do no harm.)
 
 **Range Table Modifications.** Neon Hub's barrels, chokes, limbs and tubes (1.23.0) move a gun to
 another table by changing its own range table, so the DV display, Does it hit?, the AA look and
@@ -1009,11 +1062,21 @@ spends the 4 shells, and the other attachments' rounds per burst.
 **Does it hit?** Under each ranged attack card, for each target: the DV at their range (the
 2070 tables, an Autofire shot on the gun's own Autofire table), hit or miss and by how much (a
 Check must beat the DV), Autofire's damage multiplier (what it beat the DV by, up to the gun's
-number), and whether the target can dodge bullets (REF 8+). Diwako's own "Does it hit?" message
-reads tables the 2070 guns don't have and can't be switched off in its module, so Neon Arsenal
-keeps it out of the chat while its own check is on (a setting). Diwako's hit sounds and hit
-animations are its own settings: with Neon Arsenal, switch them off, since AA's hit and miss
-animations and Neon Arsenal's impact sounds already play.
+number), and whether the target can dodge bullets (REF 8+).
+
+**Your own hit sounds and MISS.** The *Hit sounds* window (module settings) takes audio files of
+yours; one plays at random when a shot hits, over Neon Arsenal's impact sounds. *Mark misses on the
+map* puts MISS over whoever was missed.
+
+**Square area.** The square button in the templates controls (or the *Square Area* macro) puts a
+square of any size on the map, for whatever isn't an attack.
+
+**Coming from Diwako's Core Additions?** Everything it does is here, and neither it nor DF Active
+Lights is needed any more: turn them off. Your settings for its DV display, poor weapon check, hit
+sounds and cover come over by themselves the first time you load the world. Two aren't guessed at: *Does it
+hit?* and *Muzzle flashes*, which stay as they're set here. While Diwako's module is still on, its
+versions of these run in place of ours (its *Does it hit?* message is kept out of the chat instead),
+so nothing happens twice, and the GM is reminded.
 
 **Defense: Evade or Tank.** After an attack, each target who can dodge bullets gets a card for
 their player (and the GM): **Evade** rolls DEX + Evasion + 1d10 with Cyberpunk RED's own roll, and
@@ -1201,9 +1264,9 @@ Impact pushes whoever it hits 2 m/yds, under BODY 13, or 4 m/yds, stopping at wa
 Ricochet Compensator. Other modules can add their own (see [docs/API.md](docs/API.md)).
 
 World settings (Neon Arsenal menu): the animations, offering to install the profile in AA, the sounds, the
-areas, Blown back, the weapon traits, Does it hit? (and hiding Diwako's), the defense step (melee
-rolled at once or by the player, ties, who sees the result), Diwako's DV display tables and
-players' muzzle flashes.
+areas, Blown back, the weapon traits, Does it hit?, the defense step (melee rolled at once or by
+the player, ties, who sees the result), the DV display, poor weapons, muzzle flashes and blasts, hit
+sounds and miss marks.
 
 ## Cover
 
@@ -1237,6 +1300,11 @@ see over the low ones and through glass. The walls move, turn and go with the to
 on a map get theirs when the GM next opens the scene. A destroyed piece fades and opens: people
 walk and see through it until *Repair cover* (a setting turns the barriers off). A player who moves Thick cover without BODY 10+ is
 reminded of the rule. Cover pieces aren't people: no Wound States, Biomon or death saves.
+
+**Create cover.** The GM's button in the token controls (or the *Create Cover* macro) makes a piece
+and puts it where you click: pick what it is (a fridge, a tree, a shipping container...) or its
+material and thickness, its size in squares, its HP if not the table's, whether it blocks sight,
+and whether it starts hidden.
 
 **Your ride as cover** (HOUSE RULE, 2070 Core Rules Ch07). Every vehicle actor is cover: MMuton's
 vehicle sheet, and Neon Hub's 2070s vehicles and ACPAs.
@@ -1535,9 +1603,8 @@ text)`, `take(actor, formula)`.
 
 ## Movement ruler
 
-In place of [Drag Ruler](https://github.com/manuelVo/foundryvtt-drag-ruler) (which stops at
-Foundry v12), with Cyberpunk RED's own movement (2070 Core Rules, Ch07): while you drag a token,
-its path lights square by square in the band each square falls in:
+Foundry's own token ruler (its waypoints, its history), with Cyberpunk RED's movement (2070 Core
+Rules, Ch07) and in place of Drag Ruler, which stops at Foundry v12: while you drag a token, its path lights square by square in the band each square falls in:
 
 | | |
 | --- | --- |
@@ -1548,11 +1615,11 @@ its path lights square by square in the band each square falls in:
 MOVE is the character's MOVE now, so Neon Conditions, Critical Injuries, encumbrance and the rest
 count. Prone, nothing is in reach until they Get Up; Grappled, no Move Action; a lost Move Action
 (Damaged Ear, a flashbang) leaves only the Run. In combat, on their own Turn, what they've already
-walked shows faded and counts toward the bands, on every client (the path is kept on the
-combatant, and starts over each Turn). The label at the cursor says how far, and which band.
+walked counts toward the bands, on every client (the path is kept on the combatant, and starts over
+each Turn). The distance label at each waypoint takes its band's colour.
 
-**Held to it in a fight** (setting *Hold movement to MOVE in a fight*: Hold, Warn, Off). On its
-own Turn in a fight under way, a token goes no further than the red band begins: a player's move
+**Held to it in a fight** (setting *Hold movement to MOVE in a fight*: Hold, Warn, Off). A path
+with corners is measured along them. On its own Turn in a fight under way, a token goes no further than the red band begins: a player's move
 past it doesn't happen (or goes with a warning); a GM's always goes, with the warning. Being
 thrown, pushed or dodging out of a blast isn't walking, and isn't held. Out of a fight, and out
 of their Turn, nothing is held.
@@ -1563,15 +1630,8 @@ Action, tells the table on a card, and opens the yellow band for the Turn. Press
 the token has gone past the Move Action, it's taken back. The ruler shows both bands either way,
 so the Run can be planned before it's taken.
 
-**Waypoints**: Space or right-click drops one where the token is, Backspace takes the last one
-back. On release, the token walks them one leg at a time; a wall stops a player's token at the
-last waypoint it reached.
-
-**On Foundry v13**, Foundry measures token drags itself (with its own waypoints and history): Neon
-Combat Manager colours that ruler by the same bands. **With Drag Ruler running** (v12), Neon
-Combat Manager hands Drag Ruler the bands as its speed provider instead, and tells the GM once
-that its own ruler takes over when Drag Ruler is disabled. Settings (Combat & Time): the ruler on
-or off, and whether tokens walk their waypoints.
+**Waypoints** are Foundry's own (its Configure Controls window lists the keys). Setting (Combat &
+Time): the bands on or off (reload to change).
 
 ## Weather
 
@@ -1641,7 +1701,7 @@ their target is while they have one (setting):
 - **Scene darkness** (which SmallTime moves with the clock): low light from 0.3, dark from 0.7
   (settings). Global illumination lights the scene up to its threshold (night in a lit city is
   still low light).
-- **Light sources**: ambient lights, DF Active Lights and token lights (a character with a light
+- **Light sources**: ambient lights and token lights (a character with a light
   on, a flashlight, a lit token next to them). Bright light means no penalty; dim light is low
   light. Walls block light as Foundry draws it. Darkness sources make a spot dark.
 - **Weather** obscurement adds on, in full. The weather's own penalty (Heavy Rain -2, Inversion Smog -4...) doesn't wait for
@@ -1699,12 +1759,13 @@ module's own wording, with page references. Releases: [PUBLISHING.md](PUBLISHING
 MIT. The Tektur font is under the SIL Open Font License (fonts/Tektur-OFL.txt). Cyberpunk RED
 is a trademark of R. Talsorian Games; this is unofficial fan content.
 
-Neon Arsenal works alongside, and learned from, two MIT-licensed projects without including their
-code: [Automated Animations](https://github.com/theripper93/autoanimations) and its Cyberpunk RED
+Neon Arsenal works alongside, or learned from: [Automated Animations](https://github.com/theripper93/autoanimations) and its v12 Cyberpunk RED
 fork ([rhlowe/autoanimations-foundry12](https://github.com/rhlowe/autoanimations-foundry12)), whose
 menu format and workflow hook the profile follows, and
 [Diwako's Cyberpunk Red - Core Additions](https://github.com/diwako/foundry-cyberpunk-red-core-additions),
-whose muzzle flash and DV display it feeds. Its defense step follows the flow of Vec's
+by diwako (MIT), whose DV display, poor weapon check, muzzle flash and Create Cover are the models
+for ours, adapted in part from its code (its licence is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)).
+Thank you, diwako. Neon Lights was written from scratch, with DF Active Lights' feature list in mind and none of its code. The defense step follows the flow of Vec's
 [Cyberpunk RED – Evasion Workflow](https://github.com/Vec97/cpred-evasion-workflow) (MIT), also
 without its code. The JB2A animations are JB2A's (installed separately).
 The weapon sounds were made with ElevenLabs for this module.
