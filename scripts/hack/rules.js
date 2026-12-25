@@ -160,11 +160,13 @@ export function vehicleIce(items = []) {
 }
 
 /**
- * What a vehicle is, read off its seats (MMuton's vehicle sheet lists each seat's Skills):
+ * What a vehicle is to a quickhack, by its kind or, when nothing says that, its seats' Skills:
  * "air", "sea" or "land"; null when nothing says.
  */
-export function vehicleKind(positions = []) {
-  const text = [...positions].map((p) => String(p?.skills ?? "")).join(" ").toLowerCase();
+export function vehicleKind(seats = [], said = null) {
+  const kind = { air: "air", sea: "sea", land: "land", bike: "land" }[said];
+  if (kind) return kind;
+  const text = [...seats].map((p) => String(p?.skills ?? "")).join(" ").toLowerCase();
   if (/air vehicle/.test(text)) return "air";
   if (/sea vehicle/.test(text)) return "sea";
   if (/land vehicle|athletics/.test(text)) return "land";

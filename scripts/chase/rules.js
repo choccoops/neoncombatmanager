@@ -65,15 +65,15 @@ export const CONTROL_SKILLS = { land: "Drive Land Vehicle", air: "Pilot Air Vehi
 export const HACKS = ["vhEmergencyBrake", "vhJammedIgnition", "vhSteeringLock", "vhThrottleSurge", "vhEngineKill", "vhEngineFire", "vhHydraulicLeak", "vhKillHeadlights", "vhSystemOverride"];
 
 /**
- * What a vehicle is, read off its seats' Skills (MMuton's vehicle sheet) or said outright:
- * "bike" (Athletics and no Drive Skill), "air", "sea", else "land".
+ * What a vehicle is, said outright or read off its seats' Skills (names, or text): "bike" (Athletics
+ * and no Drive Skill), "air", "sea", else "land".
  */
-export function kindOf(positions = [], said = null) {
-  const text = [...(positions ?? [])].map((p) => String(p?.skills ?? "")).join(" ").toLowerCase();
+export function kindOf(seats = [], said = null) {
+  if (["air", "sea", "bike"].includes(said)) return said;
+  const text = said === "land" ? "" : [...(seats ?? [])].map((p) => String(p?.skills ?? "")).join(" ").toLowerCase();
   if (/pilot air|air vehicle/.test(text)) return "air";
   if (/pilot sea|sea vehicle/.test(text)) return "sea";
   if (/athletics/.test(text) && !/drive land/.test(text)) return "bike";
-  if (said === "air" || said === "sea") return said;
   return "land";
 }
 
@@ -286,10 +286,11 @@ export function lost(chase) {
 /**
  * The end of a Round: every vehicle positions at once.
  * @param {object} chase
- * @param {object} info - { <id>: { move, damaged, limits } } as the vehicles stand now
+ * @param {object} info - { <id>: { move, damaged, limits, driver: boolean } } as the vehicles stand now
  * @returns {{ chase: object, moves: object[], ended: boolean }} moves: one per vehicle that was in
  *   the chase: { id, from, to, intent, total, dv, speed, why }, why being "up", "failed", "keep",
- *   "slow", "drift", "wild" (out of control: it doesn't position), "crash" or "lost".
+ *   "slow", "drift", "wild" (out of control: it doesn't position), "noDriver" (no one at the wheel
+ *   and nothing chosen before they left it: it stays put), "crash" or "lost".
  */
 export function resolveRound(chase, info = {}) {
   const next = structuredClone(chase);
@@ -308,6 +309,8 @@ export function resolveRound(chase, info = {}) {
       move.why = "drift";
     } else if (v.wild) {
       move.why = "wild";
+    } else if (i.driver === false && !v.pos) {
+      move.why = "noDriver";
     } else if (v.pos?.intent === "up" && lim.up) {
       move.total = Number(v.pos.total) || 0;
       const ok = move.total > p.dv;
@@ -423,12 +426,12 @@ export function rangeBetween(chase, a, b) {
 }
 
 /**
- * What a seat lets its occupant do in a chase (MMuton's vehicle sheet): "drive" (the first seat
- * with someone in it), "gun" (a seat that controls mounted weapons) or "ride".
+ * What a seat lets its occupant do in a chase: "drive" (they're at the wheel), "gun" (a seat that
+ * fires mounted weapons) or "ride".
  */
-export function seatRole(position, { driving = false } = {}) {
+export function seatRole(seat, { driving = false } = {}) {
   if (driving) return "drive";
-  return position?.canControlWeapons ? "gun" : "ride";
+  return seat?.fires ? "gun" : "ride";
 }
 
 /** What a vehicle's upgrades add to its driver's Checks (tires, thrusters, a Stunt Frame, a trailer in tow): scripts/neonfx/gear-data.js. */

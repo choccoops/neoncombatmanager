@@ -7,7 +7,8 @@ import { makeActor, registerSettings, asGM, chat, root } from "./helpers/foundry
 
 const M = "cpr-neon-combat-manager";
 await registerSettings();
-const { coverHp, sectionCount, sectionAt, readWallCover, readPieceCover, coverOnLine, hitCover, splitAt, areaPlan, isVehicle, seatOf, readGlassCover, coverFor, pieceWalls, pieceBlocksSight } = await import("../scripts/cover/data.js");
+const { coverHp, sectionCount, sectionAt, readWallCover, readPieceCover, coverOnLine, hitCover, splitAt, areaPlan, isVehicle, readGlassCover, coverFor, pieceWalls, pieceBlocksSight } = await import("../scripts/cover/data.js");
+const { Vehicles } = await import("../scripts/vehicle-source.js");
 const { Cover, ownWallFilter } = await import("../scripts/cover/cover.js");
 const { CPR } = await import("../scripts/cpr.js");
 const { readWall } = await import("../scripts/arsenal/xray.js");
@@ -296,14 +297,15 @@ test("a ride takes it as a vehicle does: its SP first, then its SDP; a rocket's 
 });
 
 test("inside a ride, normal cover rules: the seat's bulletproof glass, Thin or Thick; no glass, no cover", () => {
-  assert.equal(seatOf(seats(), "Actor.rico").position.id, "drv");
+  const seatOf = (positions, who) => Vehicles.seatOf({ flags: { [VAS]: { positions } }, items: [] }, who);
+  assert.equal(seatOf(seats(), "Actor.rico").id, "drv");
   assert.equal(seatOf(seats(), "Actor.nobody"), null);
   const tok = { id: "v", name: "Kaukaz" };
   const glass = readGlassCover(tok, seatOf(seats(), "Actor.rico"));
   assert.deepEqual([glass.kind, glass.seat, glass.thickness, glass.hp[0]], ["glass", "drv", "thin", 15]);
   assert.equal(readGlassCover(tok, seatOf(seats(30), "Actor.rico")).thickness, "thick", "two installs: Thick, 30 HP");
   assert.equal(readGlassCover(tok, seatOf(seats(), "Actor.vee")), null, "the back seat's windows are no cover");
-  assert.equal(readGlassCover(tok, { position: { ...seats()[0], glassHp: 0 } }), null, "shot out");
+  assert.equal(readGlassCover(tok, seatOf([{ ...seats()[0], glassHp: 0 }], "Actor.rico")), null, "shot out");
 });
 
 test("the line of fire with rides: behind one, its SP and SDP; in one, the seat's glass; cover out past it still counts", () => {
@@ -339,7 +341,7 @@ test("the GM's damage to a ride goes through CPR's own (a rocket hands it SP plu
   assert.equal(r.label, "Kaukaz (SP 13)");
   await Cover.damageAsGM({ scene: "s1", kind: "vehicle", id: "v", amount: 20, bunkerBuster: true, quiet: true });
   assert.deepEqual(handed, [20, 27], "13 + 2 × 7");
-  assert.deepEqual(Cover.riding(s.tokens.get("r"), s), { ride: "v", glass: readGlassCover(s.tokens.get("v"), seatOf(seats(), "Actor.rico")) });
+  assert.deepEqual(Cover.riding(s.tokens.get("r"), s), { ride: "v", glass: readGlassCover(s.tokens.get("v"), Vehicles.seats(van)[0]) });
   r = await Cover.damageAsGM({ scene: "s1", kind: "glass", id: "v", section: "drv", amount: 9, quiet: true });
   assert.equal(r.after, 6);
   assert.equal(van.flags[VAS].positions.find((p) => p.id === "drv").glassHp, 6);

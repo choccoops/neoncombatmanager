@@ -3,11 +3,11 @@ import { Settings } from "../settings.js";
 import { Compat } from "../compat.js";
 import { Socket } from "../socket.js";
 import { Conditions } from "../conditions/engine.js";
-import { isVehicle, VAS } from "../cover/data.js";
+import { Vehicles } from "../vehicle-source.js";
 import { debounce, L, esc } from "../util.js";
 import { isSuit, LINK_DRIVE } from "./newdash.js";
 import { CPR } from "../cpr.js";
-import { concealedFrom, label, layout, linkKey, portraits, precedence, rowView, seated, targetHolds } from "./occupants-data.js";
+import { concealedFrom, label, layout, linkKey, portraits, precedence, rowView, targetHolds } from "./occupants-data.js";
 
 const ID = "ncm-occupants";
 /** User flag (under the module scope): the occupant this user targets, { scene, vehicleTokenId, actorUuid }. */
@@ -21,18 +21,10 @@ const MOVES = new Set(["_id", "x", "y", "elevation", "rotation", "sort"]);
 
 const tokens = () => globalThis.canvas?.tokens?.placeables ?? [];
 const sceneId = () => globalThis.canvas?.scene?.id ?? null;
-const resolve = (uuid) => {
-  try {
-    const doc = fromUuidSync(uuid);
-    return doc?.actor ?? doc ?? null;
-  } catch {
-    return null;
-  }
-};
 
 /**
  * The people aboard a vehicle, as small portraits on its token. People riding in a vehicle are
- * seats on its sheet (MMuton's vehicle sheet) and usually have no token of their own, so there's
+ * seats on its sheet and usually have no token of their own, so there's
  * nothing to target: hovering the vehicle's token (or controlling or targeting it) shows who's
  * aboard, and a click on a portrait makes that occupant the user's target. With a token of their
  * own on the scene that token is targeted, as Foundry does; without one, the pick is kept on the
@@ -108,18 +100,12 @@ export const Occupants = {
   /* ---------------------------------------- */
 
   isRide(actor) {
-    return !!actor && (isVehicle(actor) || Array.isArray(actor.flags?.[VAS]?.positions));
+    return Vehicles.isVehicle(actor);
   },
 
-  /** Everyone aboard a vehicle, the first seat first: [{ actor, uuid, seat, seatId, driver }] (the first one found drives). */
+  /** Everyone aboard a vehicle, the first seat first: [{ actor, uuid, seat, seatId, driver }]. No one has `driver` when the wheel is empty. */
   people(vehicle) {
-    const out = [];
-    for (const s of seated(vehicle?.flags?.[VAS]?.positions)) {
-      const actor = resolve(s.uuid);
-      if (!actor?.items || out.some((p) => p.actor === actor)) continue;
-      out.push({ actor, uuid: s.uuid, seat: s.seat, seatId: s.seatId, driver: !out.length });
-    }
-    return out;
+    return Vehicles.crew(vehicle).map((p) => ({ actor: p.actor, uuid: p.uuid, seat: p.seatName, seatId: p.seat, driver: p.driver }));
   },
 
   /** Someone's own token on this scene (never the vehicle's), or null. */
@@ -192,7 +178,7 @@ export const Occupants = {
         token: !!own
       };
     }), { view, gm, knows: this._knows(vehicle, people), picked: mine?.vehicleTokenId === token.id ? mine.actorUuid : null, pips });
-    return { id: token.id, view, list, more, suit: isSuit(vehicle, VAS), gm, concealed: this._concealedFor(token) };
+    return { id: token.id, view, list, more, suit: isSuit(vehicle), gm, concealed: this._concealedFor(token) };
   },
 
   /** For the GM's eye: would someone with no stake in this vehicle see less than its portraits? */

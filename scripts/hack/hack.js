@@ -13,7 +13,7 @@ import { squaresBetween } from "../arsenal/timing.js";
 import { Dv } from "../arsenal/dv.js";
 import { Far } from "../senses/far.js";
 import { Levels } from "../senses/levels.js";
-import { isVehicle, VAS } from "../cover/data.js";
+import { Vehicles } from "../vehicle-source.js";
 import { hasNewDash, isSuit, jackInBlock, LINK_DRIVE } from "../chase/newdash.js";
 import { Occupants } from "../chase/occupants.js";
 import { linkKey, parseLinkKey } from "../chase/occupants-data.js";
@@ -92,8 +92,9 @@ export const Hack = {
       this._prune((k) => k.tokenId === doc.id);
     });
     // Someone gets out of a vehicle: the links to them as its occupant go.
-    Hooks.on("updateActor", (vehicle, changed) => {
-      if (!Compat.isActiveGM || changed?.flags?.[VAS] === undefined) return;
+    Vehicles.onChange((vehicle) => {
+      soon();
+      if (!Compat.isActiveGM) return;
       const aboard = this.occupants(vehicle).map((a) => a.id);
       const mine = (canvas?.tokens?.placeables ?? []).filter((t) => t.actor === vehicle).map((t) => t.id);
       if (mine.length) this._prune((k) => k.occupant && mine.includes(k.tokenId) && !aboard.includes(k.actorId));
@@ -103,9 +104,6 @@ export const Hack = {
     this.sweepSoon = soon;
     Hooks.on("updateToken", (doc, changed) => {
       if (["x", "y", "elevation"].some((k) => changed?.[k] !== undefined)) soon();
-    });
-    Hooks.on("updateActor", (actor, changed) => {
-      if (changed?.flags?.[VAS] !== undefined) soon();
     });
     Hooks.on("createActiveEffect", (effect) => {
       if (effect?.statuses?.has?.("dead")) soon();
@@ -581,31 +579,19 @@ export const Hack = {
     return boost ? L(`${LANG}.Hack.Card.Ram`, { item: esc(boost.source), n: boost.value }) : null;
   },
 
-  /** Who's at the wheel of a vehicle: whoever sits in its first seat with someone in it (MMuton's vehicle sheet). null when it's parked. */
+  /** Who's at the wheel of a vehicle, or null: parked, or everyone aboard is in another seat. */
   driver(vehicle) {
-    return this.occupants(vehicle)[0] ?? null;
+    return Vehicles.driver(vehicle);
   },
 
   /** Everyone aboard a vehicle, the first seat first. */
   occupants(vehicle) {
-    const seats = [...(vehicle?.flags?.[VAS]?.positions ?? [])].sort((a, b) => (a.order || 0) - (b.order || 0));
-    const out = [];
-    for (const uuid of seats.flatMap((p) => p.occupants ?? [])) {
-      let doc = null;
-      try {
-        doc = fromUuidSync(uuid);
-      } catch {
-        doc = null;
-      }
-      const actor = doc?.actor ?? doc;
-      if (actor?.items && !out.includes(actor)) out.push(actor);
-    }
-    return out;
+    return Vehicles.crew(vehicle).map((p) => p.actor);
   },
 
   /** What an Interface roll is against, for a Cybersuite's perk: a vehicle, a drone, a security device's body, or a person. */
   _targetKind(actor) {
-    if (isVehicle(actor)) return "vehicle";
+    if (Vehicles.isVehicle(actor)) return "vehicle";
     if (actor?.flags?.[MODULE_ID]?.securityDevice) return "device";
     return Rules.isDrone(actor) ? "drone" : "person";
   },
@@ -614,12 +600,12 @@ export const Hack = {
   _vehicle(actor) {
     const items = [...(actor?.items ?? [])];
     return {
-      kind: Rules.vehicleKind(actor?.flags?.[VAS]?.positions ?? []),
+      kind: Rules.vehicleKind(Vehicles.seats(actor), Vehicles.kind(actor)),
       text: [...items.filter((i) => i.type === "itemUpgrade" || i.type === "cyberware" || i.type === "gear").map((i) => i.name ?? ""), String(actor?.system?.information?.description ?? "").replace(/<[^>]+>/g, " ")].join(" ").trim(),
       weapons: items.filter((i) => i.type === "weapon").length,
       driver: !!this.driver(actor),
       // on the wire: driving by Personal Link, or piloting a powered suit (always plugged in)
-      linked: !!this.driver(actor) && (Conditions.has(LINK_DRIVE, this.driver(actor)) || isSuit(actor, VAS))
+      linked: !!this.driver(actor) && (Conditions.has(LINK_DRIVE, this.driver(actor)) || isSuit(actor))
     };
   },
 
@@ -764,7 +750,7 @@ export const Hack = {
     const reach = this.reachTo(actor, me, tt, rig);
     if (!(await this._reaches(actor, reach, names))) return null;
     // A vehicle's NewDash: none, and there's nothing to jack in to; a driver on the Personal Link is in the way.
-    if (isVehicle(victim) && (await this._dashRefuses(actor, tt, names))) return null;
+    if (Vehicles.isVehicle(victim) && (await this._dashRefuses(actor, tt, names))) return null;
 
     // The basic firewall: Interface 1-2 has to beat DV6 first; failing doesn't alert them.
     const fw = Rules.firewallDv(rig.rank);
@@ -779,7 +765,7 @@ export const Hack = {
     }
 
     // A vehicle: against whoever's driving; parked, there's no one to notice and no roll.
-    const vehicle = isVehicle(victim);
+    const vehicle = Vehicles.isVehicle(victim);
     const driver = vehicle ? this.driver(victim) : victim;
     const suite = Rules.suiteOf(actor.items);
     const jackMods = [...(ghost ? Rules.rollMods("ghost", rig.hardware) : []), ...Rules.suiteMods(suite, { step: "jackIn", target: this._targetKind(victim) })];
@@ -805,7 +791,7 @@ export const Hack = {
     await this.card(actor, {
       title: L(`${LANG}.Hack.Card.${key}`, names),
       lines: [
-        driver ? L(`${LANG}.Hack.Card.${defense.netrunner ? "VsInterface" : "VsWill"}`, { attack, defense: defense.total }) : L(`${LANG}.Hack.Card.Parked`),
+        driver ? L(`${LANG}.Hack.Card.${defense.netrunner ? "VsInterface" : "VsWill"}`, { attack, defense: defense.total }) : L(`${LANG}.Hack.Card.${Vehicles.crew(victim).length ? "NoWheel" : "Parked"}`),
         vehicle && driver ? L(`${LANG}.Hack.Card.Driver`, { name: esc(this._called(driver)) }) : null,
         defense.watchdog ? L(`${LANG}.Hack.Card.Watchdog`, { n: defense.watchdog }) : null,
         L(`${LANG}.Hack.Card.Cost`, { n: ghost ? 2 : 1 }),
@@ -1227,7 +1213,7 @@ export const Hack = {
    */
   async eject(target, runnerTokenId, { token = null, event = null } = {}) {
     if (!target?.isOwner) return this._fail("NotYours");
-    if (isVehicle(target)) return this._fail("RebootInstead");
+    if (Vehicles.isVehicle(target)) return this._fail("RebootInstead");
     // Their Neuroport by their own token, or as someone aboard a vehicle (the animation goes to its token).
     const known = this.intruders(null, this.keysOf(target, token));
     const asked = parseLinkKey(runnerTokenId);
@@ -1272,9 +1258,9 @@ export const Hack = {
   async reboot(actor, vehicleTokenId, { event = null } = {}) {
     if (!actor?.isOwner) return this._fail("NotYours");
     const tok = canvas?.tokens?.get?.(vehicleTokenId) ?? null;
-    if (!tok?.actor || !isVehicle(tok.actor)) return this._fail("NoVehicle");
+    if (!tok?.actor || !Vehicles.isVehicle(tok.actor)) return this._fail("NoVehicle");
     // The Skill for what it is (an AV: Air Vehicle Tech); when nothing says, whichever of the three they have.
-    const skill = Rules.rebootSkill(Rules.vehicleKind(tok.actor.flags?.[VAS]?.positions ?? [])) ?? Rules.REBOOT.skills.find((s) => CPR.skill(actor, s)) ?? Rules.REBOOT.skills[0];
+    const skill = Rules.rebootSkill(Rules.vehicleKind(Vehicles.seats(tok.actor), Vehicles.kind(tok.actor))) ?? Rules.REBOOT.skills.find((s) => CPR.skill(actor, s)) ?? Rules.REBOOT.skills[0];
     const check = await CPR.skillCheck(actor, skill, { event, stat: "tech" });
     if (!check) return null;
     const total = Number(check.total ?? check.resultTotal) || 0;
@@ -1369,10 +1355,10 @@ export const Hack = {
     }
     // Aboard a vehicle someone's in: a Manual System Reboot throws them out.
     for (const t of canvas?.tokens?.placeables ?? []) {
-      if (!t.actor || !isVehicle(t.actor) || !this.occupants(t.actor).includes(actor) || !this.intruders(t).length) continue;
+      if (!t.actor || !Vehicles.isVehicle(t.actor) || !this.occupants(t.actor).includes(actor) || !this.intruders(t).length) continue;
       out.push({ key: "hack:reboot", run: `hack:reboot:${t.id}`, label: L(`${LANG}.Hack.Hud.Reboot`, { name: t.name }), sub: `DV${Rules.REBOOT.dv}`, icon: "fa-solid fa-power-off", alert: true });
     }
-    for (const x of isVehicle(actor) ? [] : this.intruders(null, this.keysOf(actor, token))) {
+    for (const x of Vehicles.isVehicle(actor) ? [] : this.intruders(null, this.keysOf(actor, token))) {
       out.push({ key: "hack:eject", run: `hack:eject:${x.runner.id}`, label: L(`${LANG}.Hack.Hud.Eject`, { name: x.runner.ride && Occupants.on ? Occupants.label(x.runner.ride, x.runner.actor) : x.runner.name }), icon: "fa-solid fa-user-slash", alert: true });
     }
     return out;

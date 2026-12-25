@@ -705,8 +705,12 @@ vehicles' own tokens. Put them on the road nose up, pursuers behind (lower on th
 for every range band of head start; select them and start from the token controls (the car), with
 `/chase`, or with `api.chase.start()`.
 
-- **Everyone aboard is in the fight.** Whoever sits in the vehicles' seats (MMuton's vehicle
-  sheet) joins the Initiative order and rolls, whether or not they have a token on the scene.
+- **Everyone aboard is in the fight.** Whoever sits in the vehicles' seats (Neon Vehicles) joins the
+  Initiative order and rolls, whether or not they have a token on the scene.
+- **An empty driver's seat means nobody's driving**, whoever else is aboard. The vehicle can't
+  position or Maneuver and keeps its square when the Round ends. The GM is told when a chase starts
+  that way, when a driver leaves the wheel, and when an obstacle comes up. Someone aboard can take
+  the wheel with *Change seats*.
 - **The tokens keep the distances**: a band of five map squares for every chase square. They slide
   when the chase moves, and the last vehicle always stands near the bottom of the map. The GM drags
   a vehicle up or down the road to move it a square; lanes (left and right) are free.
@@ -731,11 +735,15 @@ for every range band of head start; select them and start from the token control
 
 ### Aboard a vehicle
 
-Chase or not, the Action HUD's Turn group gives whoever's aboard a vehicle (MMuton's vehicle sheet)
-what their seat allows. **At the wheel:** fire the NOS, ram the target, drop a spike strip, seal or
+Chase or not, the Action HUD's Turn group gives whoever's aboard a vehicle what
+their seat allows. **At the wheel:** fire the NOS, ram the target, drop a spike strip, seal or
 open a Security Upgrade's locks. **A seat with a gun mounted on it:** that gun, with the rider's own
 Skill. **A suit's pilot:** the weapons built into its installed cyberware. Ramming and spike-strip
 damage are rolled from a button on the card and applied from Cyberpunk RED's damage card.
+
+**Where seats come from.** Neon Vehicles is the vehicle sheet this module works
+with. Without it, vehicles made on an older vehicle sheet are still read, and only the GM's client can
+change who sits where on them.
 
 ### The chase map
 
@@ -1306,14 +1314,14 @@ and puts it where you click: pick what it is (a fridge, a tree, a shipping conta
 material and thickness, its size in squares, its HP if not the table's, whether it blocks sight,
 and whether it starts hidden.
 
-**Your ride as cover** (HOUSE RULE, 2070 Core Rules Ch07). Every vehicle actor is cover: MMuton's
-vehicle sheet, and Neon Hub's 2070s vehicles and ACPAs.
+**Your ride as cover** (HOUSE RULE, 2070 Core Rules Ch07). Every vehicle actor is cover: Neon
+Vehicles' (or an older vehicle sheet's), and Neon Hub's 2070s vehicles and ACPAs.
 - **Crouched behind a ride**, its SP and SDP are the cover's HP. Damage goes through Cyberpunk
   RED's own vehicle damage: the SP stops its share and ablates, and the SDP takes the rest. A
   rocket's double counts on what gets past the SP (Bunker Buster). A ride the blast wrecks lets it
   through to whoever is behind.
 - **Inside a ride**, normal cover rules apply. The ride itself isn't your cover, because people see
-  you through its windows. Windows aren't cover, but a seat with **Bulletproof Glass** on MMuton's
+  you through its windows. Windows aren't cover, but a seat with **Bulletproof Glass** on its
   sheet is: Thin (15 HP) or Thick (30 HP, two installs). *Hit the cover* and the area window put
   the damage on that seat's glass HP, on the sheet. Cover out past the ride (a wall between you and
   the shooter) still comes first. Who sits where comes from the sheet's seats.

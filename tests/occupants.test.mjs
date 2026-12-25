@@ -131,21 +131,6 @@ test("a link key: a token's own id, or the vehicle's token and the occupant's ac
   assert.ok(!/[.:]/.test(D.KEY_SEP));
 });
 
-test("the seats give who's aboard, the first seat first, each once", () => {
-  const seats = [
-    { id: "b", order: 2, name: "Back Seat", occupants: ["Actor.c", "Actor.a"] },
-    { id: "d", order: 0, name: "Driver's Seat", occupants: ["Actor.a"] },
-    { id: "p", order: 1, name: "Passenger Seat", occupants: [] }
-  ];
-  assert.deepEqual(D.seated(seats), [
-    { uuid: "Actor.a", seat: "Driver's Seat", seatId: "d", index: 0, driver: true },
-    { uuid: "Actor.c", seat: "Back Seat", seatId: "b", index: 1, driver: false }
-  ]);
-  assert.deepEqual(D.seated(undefined), []);
-  // A driver's seat with no one in it: whoever's first aboard has the wheel.
-  assert.equal(D.seated([{ order: 0, occupants: [] }, { order: 1, name: "Gunner", occupants: ["Actor.g"] }])[0].driver, true);
-});
-
 test("who sees what of a vehicle's occupants: the GM, those with a stake in it, the GM's word on it, the world's default", () => {
   const v = D.rowView;
   assert.equal(v({ gm: true, hidden: true, concealed: true, mode: "gm" }), "full");

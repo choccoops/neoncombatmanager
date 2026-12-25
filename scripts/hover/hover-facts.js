@@ -8,7 +8,7 @@ import { Links } from "../comms/links.js";
 import { Cloak } from "../senses/cloak.js";
 import { Levels } from "../senses/levels.js";
 import { Cover } from "../cover/cover.js";
-import { isVehicle } from "../cover/data.js";
+import { Vehicles } from "../vehicle-source.js";
 import { nameShown } from "../chase/occupants-data.js";
 import { loadedAmmo } from "../arsenal/aa.js";
 import { Dv, TYPE_KEYS } from "../arsenal/dv.js";
@@ -45,7 +45,7 @@ export function kindOf(actor) {
   if (!actor) return "thing";
   if (actor.flags?.[MODULE_ID]?.cover) return "cover";
   if (actor.type === "container") return "container";
-  if (isVehicle(actor)) return "vehicle";
+  if (Vehicles.isVehicle(actor)) return "vehicle";
   if (["blackIce", "demon"].includes(actor.type) || actor.flags?.[MODULE_ID]?.securityDevice) return "machine";
   return CPR.isMeat(actor) ? "person" : "thing";
 }
@@ -69,10 +69,11 @@ const fittedOn = (item, actor) => {
   return [...(item.system?.installedItems?.list ?? [])].map((id) => actor?.items?.get(id)).filter((u) => u?.type === "itemUpgrade");
 };
 
-/** The weapons an actor has to hand, as hover-data.js reads them. */
+/** The weapons an actor has to hand (a vehicle: the guns on its seats, and a suit's built-in ones), as hover-data.js reads them. */
 export function weaponsOf(actor) {
+  const mounted = Vehicles.isVehicle(actor) ? new Set([...Vehicles.seats(actor).flatMap((s) => s.guns), ...Vehicles.builtIn(actor).map((i) => i.id)]) : null;
   return [...(actor?.items ?? [])]
-    .filter((i) => (i.type === "weapon" && i.system?.equipped === "equipped") || (i.type === "cyberware" && i.system?.isWeapon && i.system?.isInstalled))
+    .filter((i) => mounted?.has(i.id) || (i.type === "weapon" && i.system?.equipped === "equipped") || (i.type === "cyberware" && i.system?.isWeapon && i.system?.isInstalled))
     .map((i) => {
       const s = i.system;
       const max = Number(s.magazine?.max) || 0;
@@ -108,7 +109,7 @@ export function armorOf(actor) {
   };
 }
 
-const healthOf = (actor) => (["blackIce", "demon"].includes(actor?.type) ? actor.system?.stats?.rez : CPR.hp(actor));
+const healthOf = (actor) => Vehicles.facts(actor)?.sdp ?? (["blackIce", "demon"].includes(actor?.type) ? actor.system?.stats?.rez : CPR.hp(actor));
 
 /** Do a user's Biomon Links show them this character's vitals now? A link is the character's: not every token struck from them. */
 function linkedTo(actor, user) {
@@ -178,7 +179,7 @@ export function baseOf(token, { from = null, user = game.user, visible } = {}) {
       snap.weapons = D.weaponLines(weaponsOf(actor), { tier: tier.weapons, never, typeLabel, word });
       // A ride's plating is no jacket: its SP is for those who run it.
       if (kind !== "vehicle" || full) snap.armor = D.armorLines(armorOf(actor), { tier: tier.armor, never, word });
-      if (kind === "vehicle" && full) snap.extra.push({ id: "move", label: T("Move"), value: String(CPR.stat(actor, "move")), icon: "fa-gauge-high" });
+      if (kind === "vehicle" && full) snap.extra.push({ id: "move", label: T("Move"), value: String(Vehicles.facts(actor)?.move ?? CPR.stat(actor, "move")), icon: "fa-gauge-high" });
     }
   }
   if (from && docOf(from).id !== doc.id) {

@@ -1350,7 +1350,7 @@
       },
       "occupantTokens": {
         "name": "Who's aboard, on a vehicle's token",
-        "hint": "Hover a vehicle's token (or select or target it) and a row of small portraits shows who's in its seats (MMuton's vehicle sheet), the driver first. Click a portrait to target that person: their own token if they have one on the scene, else they become your occupant target, with the vehicle's token targeted for them. Jack In, quickhacks and attacks then go at them, measured to the vehicle. Right-click a portrait you own to open their sheet."
+        "hint": "Hover a vehicle's token (or select or target it) and a row of small portraits shows who's in its seats, and who's driving. Click a portrait to target that person: their own token if they have one on the scene, else they become your occupant target, with the vehicle's token targeted for them. Jack In, quickhacks and attacks then go at them, measured to the vehicle. Right-click a portrait you own to open their sheet."
       },
       "occupantsShown": {
         "name": "Who's aboard: what players see",
@@ -1694,7 +1694,7 @@
       },
       "chaseInitiative": {
         "name": "A chase puts everyone aboard into Initiative",
-        "hint": "When a chase starts, and when someone gets in during one, everyone sitting in its vehicles (MMuton's vehicle sheet) joins the Initiative order and rolls, with or without a token on the scene. In a chase the drivers roll like everyone else."
+        "hint": "When a chase starts, and when someone gets in during one, everyone sitting in its vehicles joins the Initiative order and rolls, with or without a token on the scene. In a chase the drivers roll like everyone else."
       },
       "dashGauge": {
         "name": "NewDash gauge on screen",
@@ -2732,6 +2732,7 @@
         "slow": "<b>{name}</b> slows down: back a square.",
         "drift": "<b>{name}</b> drops back a square ({hack}).",
         "wild": "<b>{name}</b> is out of control: it doesn't position.",
+        "noDriver": "<b>{name}</b> has no one at the wheel: it doesn't position.",
         "crash": "<b>{name}</b> is pushed below 8 MOVE: it spins out and crashes.",
         "lost": "<b>{name}</b> is more than 8 squares from everyone: gone."
       },
@@ -2776,6 +2777,9 @@
         "LeapText": "From {from}, {distance} m/yds ({edge}); their MOVE covers {reach}.",
         "LeapNear": "the near end of the range band: their driver Pulled in Close",
         "LeapFarEnd": "the far end of the range band",
+        "NoDriver": "No one is at {name}'s wheel",
+        "NoDriverText": "Whoever's aboard, nobody is driving: it can't position or Maneuver, and keeps its square when the Round ends. Someone can change seats to the wheel, or move it along the road yourself.",
+        "ObstacleNoDriver": "No one at the wheel to steer clear: {list}. What becomes of them is the GM's call.",
         "LeapWheel": "No one is left at {from}'s wheel unless someone slides in.",
         "Help": {
           "position": "{name} shouts directions to {vehicle}'s driver",
@@ -2794,6 +2798,8 @@
         "NoCombat": "A chase runs in an encounter: start one first.",
         "NotInChase": "That vehicle isn't in a chase.",
         "NoDriver": "No one is at the wheel of {name}.",
+        "NoDrivers": "No one is at the wheel of: {list}. Whoever else is aboard, they aren't driving: seat someone at the wheel, or move them by hand.",
+        "LeapFull": "{name} has no free seat.",
         "NotDriver": "{name} isn't yours to drive.",
         "Positioned": "{name} has already positioned this Round.",
         "Forced": "{name} has no say this Round: it drops back a square.",
@@ -3118,6 +3124,7 @@
         "ByHand": "Its effect is the GM's to apply.",
         "Shielded": "{target}'s {item} stops it: no effect.",
         "Hardware": "Bonuses: {list}.",
+        "NoWheel": "No one is at the wheel: no roll, and no one to notice.",
         "Parked": "Parked, with no one at the wheel: no roll, and no one to notice.",
         "Reroll": "The Byteforce rolls its lowest die again: {was} becomes {now}.",
         "DroneShort": "A drone: it shorts for {formula} instead.",
@@ -4857,6 +4864,13 @@
       "TurnOff": "Neon Combat Manager now does everything Diwako's Cyberpunk Red - Core Additions does. Turn that module off: while it's on, its own DV display and weapon checks run in place of ours.",
       "TurnOffBoth": "Neon Combat Manager now does everything Diwako's Cyberpunk Red - Core Additions and DF Active Lights do for it. Turn both off: while they're on, their DV display, weapon checks and muzzle flashes run in place of ours.",
       "TurnOffLights": "Neon Combat Manager lights muzzle flashes itself and doesn't need DF Active Lights. If nothing else of yours uses it, turn it off."
+    },
+    "VehicleSource": {
+      "gmOnly": "Only the GM can change who sits where.",
+      "notYours": "That character isn't yours.",
+      "locked": "The GM has locked that vehicle's crew.",
+      "noSeat": "That vehicle has no such seat.",
+      "full": "There's no free seat."
     },
     "HoverInfo": {
       "Key": "Show or hide info on my target",

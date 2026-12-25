@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.91.0
+
+- **Neon Vehicles is the vehicle sheet this module works with now.** Chases, quickhacks, cover, the Action HUD, the
+  portraits and hover info read seats, crews, guns and glass from it, and follow as they change. Vehicles made on an
+  older vehicle sheet are still read, with or without it.
+- **An empty driver's seat means nobody's driving.** Before, whoever sat first took the wheel. A driverless vehicle keeps
+  its square in a chase, and the GM is told: at the start, when a driver leaves the wheel, at an obstacle and at the end
+  of the Round. Jacking in to one with people aboard needs no roll, and says why.
+- **Leaping** to another vehicle takes its first free seat that doesn't drive, and a full one refuses you. Before, you
+  landed in its last seat, full or not. A move that's refused says why, and posts no card.
+- The Action HUD updates for whoever's aboard when seats change, not only for the vehicle.
+- Hover info shows a vehicle's mounted guns.
+- Mounted guns fire through Neon Vehicles when it's on, so the damage button on their card works.
+
 ## 1.90.0
 
 - **Hover info.** Point at a token: how far it is, its health, armor, weapons and conditions, and what your weapons need

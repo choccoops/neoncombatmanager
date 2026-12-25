@@ -1,5 +1,6 @@
 import { MODULE_ID } from "../constants.js";
 import { segmentsCross } from "../arsenal/xray.js";
+import { Vehicles } from "../vehicle-source.js";
 
 /**
  * Cover, pure (2070 Core Rules Ch07, Cover, Shields & Armor): what a wall or a cover piece is
@@ -80,17 +81,8 @@ export function readWallCover(doc, { doorsWood = true, size = 100, distance = 2 
   return { kind: "wall", id: doc.id, material: flag.material, thickness: flag.thickness ?? "thick", max, n, hp, broken, c, implicit };
 }
 
-export const VAS = "mmutons-cyberpunk-red-vas";
-
-/**
- * Is this actor a ride: MMuton's vehicle sheet (its seats, or the sheet itself), or one of Neon Hub's
- * 2070s vehicles? Cyberpets and people aren't.
- */
-export function isVehicle(actor) {
-  if (!actor) return false;
-  const f = actor.flags ?? {};
-  return Array.isArray(f[VAS]?.positions) || String(f.core?.sheetClass ?? "").startsWith(`${VAS}.`) || !!f["cpr-neon-hub"]?.vehicle2070;
-}
+/** Is this actor a ride: seats on its sheet, or one of Neon Hub's 2070s vehicles and suits? Cyberpets and people aren't. */
+export const isVehicle = (actor) => Vehicles.isVehicle(actor);
 
 /**
  * A token, read as cover: a cover piece (an actor flagged as cover, its HP the piece's) or a ride
@@ -159,27 +151,14 @@ export function pieceWalls(tok, { size = 100, sight = null } = {}) {
 }
 
 /**
- * The seat someone rides in, on MMuton's vehicle sheet: { position, index } or null. Seats list
- * their occupants by actor UUID.
- */
-export function seatOf(positions, actorUuid) {
-  const list = Array.isArray(positions) ? positions : [];
-  const index = list.findIndex((p) => (p?.occupants ?? []).includes(actorUuid));
-  return index < 0 ? null : { position: list[index], index };
-}
-
-/**
  * Inside a ride, normal cover rules apply (HOUSE RULE): windows aren't cover, but a seat with
  * Bulletproof Glass is, Thin (15 HP) or Thick (30 HP) by its glass. Cover for someone in that seat,
  * or null when the glass isn't there or is broken.
  */
 export function readGlassCover(tok, seat) {
-  const p = seat?.position;
-  if (!tok || !p?.bulletproofGlass) return null;
-  const max = Number(p.glassHpMax) || 0;
-  const hp = Math.max(0, Number(p.glassHp ?? max) || 0);
-  if (!max || !(hp > 0)) return null;
-  return { kind: "glass", id: tok.id, seat: p.id, name: `${tok.name}: ${p.name}`, material: "glass", thickness: max >= 30 ? "thick" : "thin", max, hp: [hp] };
+  const { fitted, hp, max } = seat?.glass ?? {};
+  if (!tok || !fitted || !max || !(hp > 0)) return null;
+  return { kind: "glass", id: tok.id, seat: seat.id, name: `${tok.name}: ${seat.name}`, material: "glass", thickness: max >= 30 ? "thick" : "thin", max, hp: [hp] };
 }
 
 /** Where segment ab meets segment cd, or null. */

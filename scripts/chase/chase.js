@@ -8,7 +8,7 @@ import { Conditions } from "../conditions/engine.js";
 import { Registry } from "../conditions/registry.js";
 import { Hack } from "../hack/hack.js";
 import { Sources } from "../environment/sources.js";
-import { isVehicle, VAS } from "../cover/data.js";
+import { Vehicles } from "../vehicle-source.js";
 import { L, esc, slug, debounce } from "../util.js";
 import * as Rules from "./rules.js";
 import { variantFlag } from "../arsenal/attachments-data.js";
@@ -17,7 +17,6 @@ import { ChaseScene } from "./scene.js";
 /** Combat flag (under the module scope): the chase (scripts/chase/rules.js). */
 export const CHASE_FLAG = "chase";
 const ICON = "icons/svg/wing.svg";
-const HUB = "cpr-neon-hub";
 /** Vehicle actor flag (under the module scope): NOS tanks fired, { used, at (world time of the first) }. */
 export const NOS_FLAG = "nos";
 
@@ -26,10 +25,12 @@ export const NOS_FLAG = "nos";
  *
  * - The GM puts the vehicles on the road, selects them and starts (the token controls, or /chase).
  *   Their tokens are the chase: a band of map squares ahead for every chase square (scene.js).
- *   Everyone aboard them (MMuton's vehicle sheet) joins the Initiative order and rolls.
+ *   Everyone aboard them joins the Initiative order and rolls.
  * - On someone's Turn their vehicle is marked with their name and seat, and the Action HUD gives
  *   them what their seat allows: the wheel positions and takes Chase Maneuvers, a seat with a
  *   mounted gun fires it, anyone else helps the driver, changes seats or leaps to another vehicle.
+ * - An empty driver's seat means nobody's driving, whoever else is aboard: the vehicle keeps its
+ *   square, and the GM is told (at the start, when it happens, at an obstacle, at the Round's end).
  * - When the Round turns, every vehicle positions at once: the tokens slide, a vehicle more than 8
  *   squares from everyone is gone, and the chase ends when fewer than two are left in it.
  * - The vehicle quickhacks (scripts/hack) bite: Emergency Brake and Engine Kill drop it back,
@@ -40,7 +41,7 @@ export const NOS_FLAG = "nos";
  * draws from it. A driver's client rolls, and asks the GM to write what the roll decided.
  */
 /** The upgrades mounted on a vehicle: [{ name, variant }] (the choice made on one that covers several, where it's been made). */
-export const mounted = (vehicle) => [...(vehicle?.items ?? [])].filter((i) => i.type === "itemUpgrade" && (i.flags?.[VAS]?.mounted ?? true))
+export const mounted = (vehicle) => Vehicles.upgrades(vehicle)
   .map((i) => ({ name: i.name, variant: variantFlag(i) }));
 
 export const Chase = {
@@ -74,11 +75,17 @@ export const Chase = {
     else Hooks.once("ready", () => this._watch());
     // Someone gets in or out, a vehicle takes damage, a quickhack lands or wears off.
     const muster = debounce(() => this.muster().catch((err) => console.error(`${MODULE_ID} | chase`, err)), 200);
-    Hooks.on("updateActor", (actor, changed) => {
-      if (!this.of() || !isVehicle(actor)) return;
-      if (changed?.flags?.[VAS] && Compat.isActiveGM) muster();
+    this.wheelsSoon = debounce(() => this.wheels().catch((err) => console.error(`${MODULE_ID} | chase`, err)), 200);
+    Vehicles.onChange(() => {
+      if (!this.of()) return;
+      if (Compat.isActiveGM) muster();
+      this.wheelsSoon();
       this.refresh();
     });
+    Hooks.on("updateActor", (actor) => {
+      if (this.of() && Vehicles.isVehicle(actor)) this.refresh();
+    });
+    Hooks.on("canvasReady", () => this._seeWheels());
     for (const h of ["createActiveEffect", "deleteActiveEffect", "updateActiveEffect", "updateCombatant"]) Hooks.on(h, () => this.refresh());
     Hooks.on(`${MODULE_ID}.refreshUI`, () => this.refresh());
   },
@@ -114,10 +121,9 @@ export const Chase = {
     const token = this.token(id);
     const actor = token?.actor ?? null;
     const v = chase?.vehicles?.[id] ?? null;
-    const seats = actor?.flags?.[VAS]?.positions ?? [];
     // An AV-4 Engine Upgrade in the air: it flies, and it's flown.
     const flying = !!actor?.flags?.[MODULE_ID]?.flying && Rules.wheelKit(mounted(actor).map((u) => u.name)).av4;
-    const kind = flying ? "air" : Rules.kindOf(seats, actor?.flags?.[HUB]?.vehicle2070?.kind ?? null);
+    const kind = flying ? "air" : Rules.kindOf(Vehicles.seats(actor), Vehicles.kind(actor));
     const surface = (v ? game.combat : null)?.flags?.[MODULE_ID]?.chaseSurface === "offroad" ? "offroad" : "pavement";
     const towing = !!actor?.flags?.[MODULE_ID]?.towing;
     const upgrades = mounted(actor);
@@ -169,7 +175,7 @@ export const Chase = {
 
   /** The Netrunner in a vehicle's systems (the one who has quickhacked it, else any linked): { actor, rank }, or null. */
   _runner(tokenId) {
-    const linked = (globalThis.canvas?.tokens?.placeables ?? []).filter((t) => t?.actor && !isVehicle(t.actor) && Hack.state(t.actor).links[tokenId]);
+    const linked = (globalThis.canvas?.tokens?.placeables ?? []).filter((t) => t?.actor && !Vehicles.isVehicle(t.actor) && Hack.state(t.actor).links[tokenId]);
     const t = linked.find((x) => Hack.state(x.actor).links[tokenId].hacked) ?? linked[0];
     return t ? { actor: t.actor, rank: Hack.rig(t.actor).rank } : null;
   },
@@ -202,33 +208,23 @@ export const Chase = {
     return taken;
   },
 
-  /** Move someone out of a vehicle's seats, or into its last one (MMuton's vehicle sheet). */
-  async _seat(vehicle, person, on) {
-    const seats = foundry.utils.deepClone(vehicle?.flags?.[VAS]?.positions ?? []);
-    const who = (uuid) => {
-      try {
-        const doc = fromUuidSync(uuid);
-        return doc?.actor ?? doc;
-      } catch {
-        return null;
-      }
-    };
-    for (const p of seats) p.occupants = (p.occupants ?? []).filter((u) => who(u) !== person);
-    if (on) {
-      if (!seats.length) seats.push({ id: foundry.utils.randomID(), order: 0, skills: "", occupants: [] });
-      [...seats].sort((a, b) => (a.order || 0) - (b.order || 0)).at(-1).occupants.push(person.uuid);
-    }
-    return vehicle.update({ [`flags.${VAS}.positions`]: seats });
-  },
-
-  /** Who a seat's uuid names. */
-  _who(uuid) {
+  /**
+   * GM: move someone aboard for whoever asked, to another vehicle or (seatId) another seat of theirs.
+   * @returns {Promise<object>} { ok: true, driven: does the vehicle they were in still have a driver }, or { ok: false, message }
+   */
+  async _moveSeat(userId, who, from, to, seatId = null) {
+    this._moving += 1;
     try {
-      const doc = fromUuidSync(uuid);
-      return doc?.actor ?? doc;
-    } catch {
-      return null;
+      const may = Vehicles.mayMove(game.users?.get?.(userId), who, from, to);
+      const done = may.ok ? await Vehicles.move(who, to, seatId, { from }) : may;
+      if (!done.ok) return { ok: false, reason: done.reason, message: done.message };
+      this._seeWheels();
+    } finally {
+      this._moving -= 1;
     }
+    this.wheelsSoon();
+    this.refresh();
+    return { ok: true, driven: !!Vehicles.driver(from) };
   },
 
   /** Is a NOS fitted: true, false, or null when the vehicle lists nothing. */
@@ -243,7 +239,7 @@ export const Chase = {
     return null;
   },
 
-  card(actor, { title, lines = [], tone = "cyan", buttons = [], img = ICON }) {
+  card(actor, { title, lines = [], tone = "cyan", buttons = [], img = ICON, whisper = null }) {
     return Cards.post({
       actor,
       kicker: L(`${LANG}.Chase.Kicker`),
@@ -252,6 +248,7 @@ export const Chase = {
       tone,
       body: lines.filter(Boolean).map((l) => `<p>${l}</p>`).join(""),
       buttons,
+      whisper,
       flags: { chase: true }
     });
   },
@@ -276,7 +273,7 @@ export const Chase = {
 
   /** The vehicle tokens to start with: the ones selected, else every one on the scene. */
   candidates() {
-    const vehicles = (list) => [...(list ?? [])].filter((t) => t?.actor && isVehicle(t.actor));
+    const vehicles = (list) => [...(list ?? [])].filter((t) => t?.actor && Vehicles.isVehicle(t.actor));
     const picked = vehicles(globalThis.canvas?.tokens?.controlled);
     return picked.length ? picked : vehicles(globalThis.canvas?.tokens?.placeables);
   },
@@ -289,7 +286,7 @@ export const Chase = {
    */
   async start(tokens = null, { squares = {}, combat = game.combat } = {}) {
     if (!game.user?.isGM) return this._fail("GmOnly");
-    const list = [...(tokens ?? this.candidates())].filter((t) => t?.actor && isVehicle(t.actor));
+    const list = [...(tokens ?? this.candidates())].filter((t) => t?.actor && Vehicles.isVehicle(t.actor));
     if (list.length < 2) return this._fail("TwoVehicles");
     combat ??= await this._combat();
     if (!combat) return this._fail("NoCombat");
@@ -302,7 +299,54 @@ export const Chase = {
       lines: [L(`${LANG}.Chase.Card.StartedText`, { list: list.map((t) => esc(t.name)).join(", ") }), L(`${LANG}.Chase.Card.SetGrid`)]
     });
     await this.muster(combat);
+    this._warnNoDrivers(chase);
     return chase;
+  },
+
+  /** The names of the vehicles still in a chase with no one at the wheel. */
+  driverless(chase = this.of()) {
+    return chase ? Rules.active(chase).map(([id]) => this.info(id, chase)).filter((i) => i.actor && !i.driver).map((i) => i.name) : [];
+  },
+
+  /** Tell this GM which vehicles have no one at the wheel. */
+  _warnNoDrivers(chase) {
+    const list = this.driverless(chase);
+    if (list.length) ui.notifications?.warn(L(`${LANG}.Chase.Error.NoDrivers`, { list: list.join(", ") }));
+  },
+
+  /** Moves the GM's client is making for someone: their own card says who left the wheel. */
+  _moving: 0,
+
+  /** token id -> was someone at the wheel, as this client last saw it. */
+  _wheel: new Map(),
+
+  /** Take in who's driving now. Returns the infos of those whose driver has gone since (`fresh`: only look at vehicles not seen yet). */
+  _seeWheels({ fresh = false } = {}) {
+    const chase = this.of();
+    if (!chase || chase.ended) {
+      this._wheel.clear();
+      return [];
+    }
+    const gone = [];
+    for (const [id] of Rules.active(chase)) {
+      if (fresh && this._wheel.has(id)) continue;
+      const info = this.info(id, chase);
+      if (!info.actor) continue;
+      if (this._wheel.get(id) && !info.driver && !info.override) gone.push(info);
+      this._wheel.set(id, !!info.driver);
+    }
+    return gone;
+  },
+
+  /** The active GM: a driver has left the wheel to nobody. The GM's told, and a Round that waited on that driver goes on. */
+  async wheels(combat = game.combat) {
+    if (this._moving) return [];
+    const gone = this._seeWheels();
+    const chase = this.of(combat);
+    if (!Compat.isActiveGM || !chase || chase.ended) return gone;
+    for (const info of gone) await this.card(null, { title: L(`${LANG}.Chase.Card.NoDriver`, { name: esc(info.name) }), lines: [L(`${LANG}.Chase.Card.NoDriverText`)], tone: "yellow", img: info.img, whisper: Cards.gms() });
+    if (chase.pending && !Rules.waiting(chase, this._infos(chase)).length) await this.endRound(combat);
+    return gone;
   },
 
   /** A combat to run it in: the one being viewed, else a new one on this scene. */
@@ -382,10 +426,11 @@ export const Chase = {
     const chase = structuredClone(this.of(combat) ?? null);
     if (!game.user?.isGM || !chase) return null;
     const back = Math.min(0, ...Rules.active(chase).map(([, v]) => v.square));
-    for (const t of tokens) if (t?.actor && isVehicle(t.actor) && (!chase.vehicles[t.id] || chase.vehicles[t.id].out)) chase.vehicles[t.id] = Rules.blank(back);
+    for (const t of tokens) if (t?.actor && Vehicles.isVehicle(t.actor) && (!chase.vehicles[t.id] || chase.vehicles[t.id].out)) chase.vehicles[t.id] = Rules.blank(back);
     chase.ended = Rules.isOver(chase);
     await this._write(combat, chase);
     await this.muster(combat);
+    this._warnNoDrivers(chase);
     return chase;
   },
 
@@ -395,7 +440,8 @@ export const Chase = {
     if (!game.user?.isGM || !chase || chase.ended) return null;
     chase.obstacle = { id: foundry.utils.randomID(), dv: Number(dv) || Rules.OBSTACLE_DVS[0], done: [] };
     await this._write(combat, chase);
-    await this.card(null, { title: L(`${LANG}.Chase.Card.Obstacle`, { dv: chase.obstacle.dv }), lines: [L(`${LANG}.Chase.Card.ObstacleText`)], tone: "yellow" });
+    const adrift = this.driverless(chase);
+    await this.card(null, { title: L(`${LANG}.Chase.Card.Obstacle`, { dv: chase.obstacle.dv }), lines: [L(`${LANG}.Chase.Card.ObstacleText`), adrift.length ? L(`${LANG}.Chase.Card.ObstacleNoDriver`, { list: adrift.map(esc).join(", ") }) : null], tone: "yellow" });
     return chase;
   },
 
@@ -456,7 +502,7 @@ export const Chase = {
   },
 
   /** What a driver's client asks the GM to write. */
-  async _act({ combat: combatId, op, id, intent, total, key, target, ok, actor: uuid, damage } = {}) {
+  async _act({ combat: combatId, op, id, intent, total, key, target, ok, actor: uuid, damage } = {}, userId = game.user?.id) {
     const combat = game.combats?.get?.(combatId) ?? game.combat;
     const now = this.of(combat);
     if (!now?.vehicles?.[id] || now.ended) return false;
@@ -469,24 +515,14 @@ export const Chase = {
       const who = from.occupants.find((a) => a.uuid === uuid);
       if (!who || !to?.actor || to.v.out || id === target) return false;
       if (!Rules.leap({ squares: Rules.gap(from.v, to.v), close: !!from.v.close, move: CPR.stat(who, "move") }).ok) return false;
-      await this._seat(from.actor, who, false);
-      await this._seat(to.actor, who, true);
-      await this.muster(combat);
-      this.refresh();
-      return true;
+      const done = await this._moveSeat(userId, who, from.actor, to.actor);
+      if (done.ok) await this.muster(combat);
+      return done;
     }
     if (op === "seat") {
       const from = this.info(id, now);
       const who = from.occupants.find((a) => a.uuid === uuid);
-      const seats = foundry.utils.deepClone(from.actor?.flags?.[VAS]?.positions ?? []);
-      const to = seats.find((p) => p.id === target);
-      if (!who || !to || (to.occupants ?? []).length >= (Number(to.maxOccupants) || 1)) return false;
-      const own = this.seatOf(from.actor, who);
-      for (const p of seats) if (p.id === own?.id) p.occupants = (p.occupants ?? []).filter((u) => !(own.occupants ?? []).includes(u) || this._who(u) !== who);
-      to.occupants = [...(to.occupants ?? []), who.uuid];
-      await from.actor.update({ [`flags.${VAS}.positions`]: seats });
-      this.refresh();
-      return true;
+      return who && target ? this._moveSeat(userId, who, from.actor, from.actor, target) : false;
     }
     if (op === "position") {
       const lim = this.info(id, now).limits;
@@ -659,6 +695,7 @@ export const Chase = {
     const info = chase?.vehicles?.[id] ? this.info(id, chase) : null;
     if (!info || !info.occupants.includes(actor) || info.driver === actor) return this._fail("NotPassenger");
     if (info.override) return this._fail("Overridden", { name: info.name });
+    if (!info.driver) return this._fail("NoDriver", { name: info.name });
     const skill = what === "position" ? ([...(actor.items ?? [])].find((i) => i.type === "skill" && slug(i.name).startsWith("localexpert") && Number(i.system?.level) > 0)?.name ?? "Local Expert") : "Perception";
     const check = await CPR.skillCheck(actor, skill, { event, stat: "int" });
     if (!check) return null;
@@ -689,7 +726,7 @@ export const Chase = {
   /**
    * Leap from one vehicle to another (a Move Action): it has to be within the leaper's MOVE,
    * measured from the far end of the range band, or the near end when their driver has Pulled in
-   * Close. They leave their seat and land in the other vehicle's last one.
+   * Close. They land in the other vehicle's first free seat that doesn't drive, or any that's free.
    */
   async leap(actor, fromId, toId, { combat = game.combat } = {}) {
     if (!actor?.isOwner) return this._fail("NotYours");
@@ -699,13 +736,15 @@ export const Chase = {
     if (!from || !to?.actor || chase.ended || from.v.out || to.v.out || fromId === toId || !from.occupants.includes(actor)) return this._fail("NotAboard");
     const r = Rules.leap({ squares: Rules.gap(from.v, to.v), close: !!from.v.close, move: CPR.stat(actor, "move") });
     if (!r.ok) return this._fail(r.distance === null ? "LeapLost" : "LeapFar", { name: to.name, distance: r.distance, reach: r.reach });
+    if (!Vehicles.freeSeats(to.actor, actor).length) return this._fail("LeapFull", { name: to.name });
     const driving = from.seat === actor;
-    await Socket.request("chaseAct", { combat: combat.id, op: "leap", id: fromId, target: toId, actor: actor.uuid });
+    const done = await Socket.request("chaseAct", { combat: combat.id, op: "leap", id: fromId, target: toId, actor: actor.uuid });
+    if (!done?.ok) return done ? Vehicles.tell(done) : this._fail("NotAboard");
     await this.card(actor, {
       title: L(`${LANG}.Chase.Card.Leap`, { name: esc(actor.name), target: esc(to.name) }),
       lines: [
         L(`${LANG}.Chase.Card.LeapText`, { from: esc(from.name), distance: r.distance, reach: r.reach, edge: L(`${LANG}.Chase.Card.${from.v.close ? "LeapNear" : "LeapFarEnd"}`) }),
-        driving ? L(`${LANG}.Chase.Card.LeapWheel`, { from: esc(from.name) }) : null
+        driving && !done.driven ? L(`${LANG}.Chase.Card.LeapWheel`, { from: esc(from.name) }) : null
       ],
       img: to.img
     });
@@ -796,7 +835,9 @@ export const Chase = {
       const seats = this.freeSeats(info, actor);
       if (seats.length) {
         out.push({
-          key: "chase:seat", label: L(`${LANG}.Chase.Hud.Seat`), sub: this.seatOf(info.actor, actor)?.name ?? "", icon: "fa-solid fa-chair",
+          key: "chase:seat", label: L(`${LANG}.Chase.Hud.Seat`), sub: Vehicles.seatOf(info.actor, actor)?.name ?? "", icon: "fa-solid fa-chair",
+          // No one's driving, and they could be.
+          alert: !info.driver && !info.override && seats.some((p) => p.drives),
           buttons: seats.map((p) => ({ key: `chase:seat:${info.id}:${p.id}`, label: L(`${LANG}.Chase.Hud.SeatTo`, { seat: p.name ?? "" }), icon: "fa-solid fa-arrow-right-arrow-left" }))
         });
       }
@@ -875,6 +916,7 @@ export const Chase = {
       if (what === "started") Hooks.callAll(HOOKS.chaseStarted, combat, chase);
       else if (what) Hooks.callAll(HOOKS.chaseEnded, combat, chase ?? before, { over: what === "over" });
     }
+    this._seeWheels({ fresh: true });
     this.refresh();
   },
 
@@ -886,20 +928,9 @@ export const Chase = {
   /*  Whose Turn, and where they sit          */
   /* ---------------------------------------- */
 
-  /** The seat someone has in a vehicle (MMuton's vehicle sheet), or null. Seats name their occupants by uuid. */
+  /** The seat someone has in a vehicle, or null. */
   seatOf(vehicle, person) {
-    for (const p of vehicle?.flags?.[VAS]?.positions ?? []) {
-      for (const uuid of p.occupants ?? []) {
-        let doc = null;
-        try {
-          doc = fromUuidSync(uuid);
-        } catch {
-          doc = null;
-        }
-        if ((doc?.actor ?? doc) === person) return p;
-      }
-    }
-    return null;
+    return Vehicles.seatOf(vehicle, person);
   },
 
   /**
@@ -912,7 +943,7 @@ export const Chase = {
     if (!chase || chase.ended || !combat?.started || !actor) return null;
     const info = this._rides(actor, chase)[0];
     if (!info) return null;
-    const seat = info.actor === actor ? null : this.seatOf(info.actor, actor);
+    const seat = info.actor === actor ? null : Vehicles.seatOf(info.actor, actor);
     const role = Rules.seatRole(seat, { driving: info.actor === actor || info.driver === actor });
     return { actor, info, seat, role, label: seat?.name ? `${actor.name} · ${seat.name}` : actor.name };
   },
@@ -943,15 +974,15 @@ export const Chase = {
     if (!chase || chase.ended || !actor) return null;
     const info = this._rides(actor, chase).find((i) => i.actor !== actor);
     if (!info) return null;
-    const seat = this.seatOf(info.actor, actor);
+    const seat = Vehicles.seatOf(info.actor, actor);
     return seat?.name ? `${info.name} · ${seat.name}` : info.name;
   },
 
   /** The guns mounted on someone's seat: theirs to fire. */
   guns(info, actor) {
-    const seat = info?.actor ? this.seatOf(info.actor, actor) : null;
+    const seat = info?.actor ? Vehicles.seatOf(info.actor, actor) : null;
     if (!seat) return [];
-    return [...(info.actor.items ?? [])].filter((i) => i.type === "weapon" && i.flags?.[VAS]?.mountedPosition === seat.id);
+    return Vehicles.guns(info.actor, seat.id);
   },
 
   /** Fire a gun mounted on your seat, with your own Skill (as the vehicle sheet does): mode "attack", "autofire", "suppressive" or "damage". */
@@ -963,14 +994,14 @@ export const Chase = {
     if (!item || typeof item.createRoll !== "function") return this._fail("NotYourGun");
     const { Run } = await import("../hud/run.js");
     const kind = ["attack", "autofire", "suppressive", "damage"].includes(mode) ? mode : "attack";
+    const fired = await Vehicles.fire(actor, item, { vehicle: info.actor, mode: kind, event });
+    if (fired) return fired.ok ? fired.roll : Vehicles.tell(fired);
     return Run.roll(actor, item, () => (kind === "damage" ? item.createRoll("damage", actor, { damageType: "attack" }) : item.createRoll(kind, actor)), { event, token: info.token });
   },
 
   /** The seats someone could move to in their vehicle: not their own, and with room. */
   freeSeats(info, actor) {
-    const own = info?.actor ? this.seatOf(info.actor, actor) : null;
-    if (!own) return [];
-    return (info.actor.flags?.[VAS]?.positions ?? []).filter((p) => p.id !== own.id && (p.occupants ?? []).length < (Number(p.maxOccupants) || 1));
+    return info?.actor && Vehicles.seatOf(info.actor, actor) ? Vehicles.freeSeats(info.actor, actor) : [];
   },
 
   /** Change seats (a Move Action). Leaving the wheel leaves no one driving until someone slides in. */
@@ -981,10 +1012,11 @@ export const Chase = {
     const to = info ? this.freeSeats(info, actor).find((p) => p.id === seatId) : null;
     if (!to) return this._fail("SeatFull");
     const wasDriving = info.seat === actor;
-    await Socket.request("chaseAct", { combat: combat.id, op: "seat", id, target: seatId, actor: actor.uuid });
+    const done = await Socket.request("chaseAct", { combat: combat.id, op: "seat", id, target: seatId, actor: actor.uuid });
+    if (!done?.ok) return done ? Vehicles.tell(done) : this._fail("SeatFull");
     await this.card(actor, {
       title: L(`${LANG}.Chase.Card.Seat`, { name: esc(actor.name), seat: esc(to.name ?? ""), vehicle: esc(info.name) }),
-      lines: [L(`${LANG}.Chase.Card.SeatText`), wasDriving ? L(`${LANG}.Chase.Card.LeapWheel`, { from: esc(info.name) }) : null],
+      lines: [L(`${LANG}.Chase.Card.SeatText`), wasDriving && !done.driven ? L(`${LANG}.Chase.Card.LeapWheel`, { from: esc(info.name) }) : null],
       img: info.img
     });
     return true;
@@ -999,7 +1031,7 @@ export const Chase = {
     if (!game.user?.isGM) return this._fail("GmOnly");
     const chase = this.of(combat);
     const running = !!chase && !chase.ended;
-    const picked = [...(globalThis.canvas?.tokens?.controlled ?? [])].filter((t) => t?.actor && isVehicle(t.actor));
+    const picked = [...(globalThis.canvas?.tokens?.controlled ?? [])].filter((t) => t?.actor && Vehicles.isVehicle(t.actor));
     const inIt = picked.filter((t) => chase?.vehicles?.[t.id]);
     const B = (action, icon, data) => ({ action, label: L(`${LANG}.Chase.Menu.${action}`, data), icon });
     const buttons = [];

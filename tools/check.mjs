@@ -85,6 +85,13 @@ for (const file of scripts) {
   }
 }
 
+// Vehicle data has one reader: nothing else names where it's kept.
+for (const file of scripts) {
+  if (file.endsWith(`${path.sep}vehicle-source.js`)) continue;
+  const m = (await readFile(file, "utf8")).match(/mmutons-cyberpunk-red-vas|cpr-neon-vehicles/);
+  if (m) fail(`${path.relative(root, file)} names ${m[0]}: ask scripts/vehicle-source.js instead`);
+}
+
 // Foundry v12 and Cyberpunk RED 0.92 ways that fail without a word on v13 / 0.93.
 const RETIRED = [
   [/\broll\.formula\s*=(?!=)/i, "a roll's formula can only be read: use setFormula (scripts/roller/formula.js)"],

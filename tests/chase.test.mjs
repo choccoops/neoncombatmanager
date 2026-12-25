@@ -205,7 +205,7 @@ test("the chase on the map: a band of squares for every chase square, and it alw
   far.vehicles.b.square = 9;
   assert.deepEqual([Rules.rangeBetween(far, "a", "b"), Rules.rangeBetween(chase, "a", "a"), Rules.rangeBetween(chase, "a", "zz"), Rules.rangeBetween(null, "a", "b")], [null, null, null, null]);
   // What a seat lets you do.
-  assert.deepEqual([Rules.seatRole({ canControlWeapons: true }, { driving: true }), Rules.seatRole({ canControlWeapons: true }), Rules.seatRole({}), Rules.seatRole(null)], ["drive", "gun", "ride", "ride"]);
+  assert.deepEqual([Rules.seatRole({ fires: true }, { driving: true }), Rules.seatRole({ fires: true }), Rules.seatRole({}), Rules.seatRole(null)], ["drive", "gun", "ride", "ride"]);
 });
 
 /* ---------------------------------------- */
@@ -702,6 +702,7 @@ test("the Action HUD: the wheel positions and Maneuvers, the other seat helps", 
 
 test("leaps between vehicles: within MOVE, off the far end or the near one", async () => {
   const { doc, lattice, bike, car, combat } = await pursuit();
+  bike.actor.flags[VAS].positions.push({ id: "back", name: "Pillion", order: 1, skills: "Evasion", occupants: [], maxOccupants: 1 });
   // 3 squares: 25 m/yds from the far end, and MOVE 5 covers 10
   assert.deepEqual(Chase.leaps(lattice, Chase.of(combat)), []);
   assert.equal(await Chase.leap(lattice, car.token.id, bike.token.id), null);
@@ -722,7 +723,13 @@ test("leaps between vehicles: within MOVE, off the far end or the near one", asy
   assert.equal(Chase.info(bike.token.id).driver.name, "Tyger Claw");
   assert.equal(await Chase.leap(lattice, car.token.id, bike.token.id), null);
   assert.match(notes.at(-1)[1], /Only someone aboard/);
-  // the driver goes too: no one's left at the wheel
+  // the driver would go too, but there's no seat left: nothing's posted
+  const cards = chat.length;
+  assert.equal(await Chase.leap(doc, car.token.id, bike.token.id), null);
+  assert.match(notes.at(-1)[1], /Kusanagi has no free seat/);
+  assert.equal(chat.length, cards);
+  // with one, he goes, and no one's left at the wheel
+  bike.actor.flags[VAS].positions[1].maxOccupants = 2;
   await Chase.leap(doc, car.token.id, bike.token.id);
   assert.match(lastCard().content, /No one is left at MaiMai's wheel/);
   assert.equal(Chase.info(car.token.id).driver, null);
