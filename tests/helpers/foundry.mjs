@@ -241,11 +241,12 @@ globalThis.Roll = class Roll {
     this._evaluated = false;
     this.resetFormula();
   }
+  /** As Foundry keeps it: written down when the roll is made, and again by resetFormula(), not read off the terms. */
   get formula() {
-    return this.terms.map((t) => t.expression).join("");
+    return this._formula;
   }
   resetFormula() {
-    return (this._formula = this.formula);
+    return (this._formula = this.terms.map((t) => t.expression).join(""));
   }
   get dice() {
     return this.terms.filter((t) => t instanceof Die);

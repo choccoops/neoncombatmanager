@@ -1,11 +1,25 @@
 /**
- * Cyberpunk RED - CORE 0.93.2's rolls, as far as this module touches them (src/modules/rolls/cpr-rolls.js
+ * Cyberpunk RED - CORE 0.93.3's rolls (and 0.93.2's, with `asOf`), as far as this module touches them (src/modules/rolls/cpr-rolls.js
  * and cpr-die-extended.js): rolls that are Foundry rolls, made by create(), whose formula setter does
  * nothing; a fumble's second die as a negative criticalRoll; damage whose Critical Injury is the dice's own.
  */
 import { Die } from "./foundry.mjs";
 
 const compare = { ">=": (a, b) => a >= b, ">": (a, b) => a > b, "<=": (a, b) => a <= b, "<": (a, b) => a < b, "=": (a, b) => a === b };
+
+/** Which release's rolls these are: 0.93.2 left an Autofire roll's formula at the weapon's own damage. */
+export const system = { version: "0.93.3" };
+
+/** Run something under another release's rolls. */
+export async function asOf(version, fn) {
+  const was = system.version;
+  system.version = version;
+  try {
+    return await fn();
+  } finally {
+    system.version = was;
+  }
+}
 
 export class CPRDie extends Die {
   red() {
@@ -42,7 +56,7 @@ export class CPRRoll extends globalThis.Roll {
     return super.formula;
   }
   set formula(_value) {
-    // As in Cyberpunk RED: the formula is what the terms say.
+    // As in Cyberpunk RED: writing it does nothing.
   }
   static appendDieModifier(formula, modifier) {
     return modifier ? String(formula).replace(/(\d*d\d+)([^\s(){}[\]+\-*/]*)/i, (m) => `${m}${modifier}`) : String(formula);
@@ -130,6 +144,7 @@ export class CPRDamageRoll extends CPRRoll {
   }
   setAutofire() {
     this.isAutofire = true;
+    if (system.version !== "0.93.2") this._formula = "2d6dmg";
     this.terms = this.constructor.parse("2d6dmg", this.data);
     this.die = "d6";
   }

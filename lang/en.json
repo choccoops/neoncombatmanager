@@ -1730,7 +1730,7 @@
       },
       "fumbleRecoveryFix": {
         "name": "Fumble Recovery spares attacks (works around a system bug)",
-        "hint": "A temporary fix for a bug in Cyberpunk RED 0.93.2, on by default: a Solo with Fumble Recovery (Combat Awareness) still loses a second d10 on an attack's natural 1. On, that second die isn't rolled for them, and the 1 counts as a 1. Turn it off once a system update fixes this."
+        "hint": "A temporary fix for a bug in Cyberpunk RED 0.93.2 and 0.93.3, on by default: a Solo with Fumble Recovery (Combat Awareness) still loses a second d10 on an attack's natural 1. On, that second die isn't rolled for them, and the 1 counts as a 1. Turn it off once a system update fixes this."
       },
       "blastLights": {
         "name": "Blasts light the scene",

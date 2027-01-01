@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.91.1
+
+Checked against Cyberpunk RED 0.93.3 and Night City Messenger 2.6.4. Tested with stand-ins, not yet at a live table.
+
+- **Autofire damage with a rule of ours on it rolls the right dice.** On Cyberpunk RED 0.93.2, a Heavy Barrel, a Linked
+  Attack, or a weapon whose 5s count as 6s (or that makes no Critical Injuries) could roll the weapon's own damage times
+  the multiplier (5d6 for an assault rifle) in place of Autofire's 2d6. It's 2d6 on 0.93.2 and 0.93.3 now.
+- **Fumble Recovery spares attacks** stays on by default: 0.93.3 doesn't fix that bug.
+- Night City Messenger 2.6.4 needs no change here.
+
 ## 1.91.0
 
 - **Neon Vehicles is the vehicle sheet this module works with now.** Chases, quickhacks, cover, the Action HUD, the
