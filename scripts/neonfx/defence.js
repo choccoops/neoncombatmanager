@@ -90,6 +90,12 @@ export const Defence = {
     const self = this;
     const apply = proto._applyDamage;
     proto._applyDamage = function (...args) {
+      // Damage is applied by whoever owns the target (the GM, for an NPC). The card's button is there for
+      // everyone, so a player pressing it on someone else's character is told so, not handed a permission error.
+      if (!this.isOwner) {
+        ui.notifications.warn(L(`${LANG}.Guard.NotOwner`, { name: this.name }));
+        return undefined;
+      }
       return self.applyDamage(this, apply, args);
     };
     if (typeof proto._ablateArmor === "function") {
