@@ -6,6 +6,8 @@
  * A keyframe: { at (ms), dim, bright (m/yds), angle, rotation (degrees, added to where the light
  * points), alpha, luminosity, color, ease }; `ease` is how the light gets from it to the next one.
  * Anything a keyframe leaves out keeps the value of the keyframe before it.
+ * `pingpong` plays a loop there and back. Placed lights' timelines (timeline.js) come through here too, with
+ * `hidden` on a keyframe (dark until the next one) and `mix: "hue"` (colours go round by hue).
  */
 
 /** Ways from one keyframe to the next: 0..1 in, 0..1 out. */
@@ -22,7 +24,7 @@ export const EASE = {
 };
 
 /** What each number may be, whoever asks: [low, high, default]. Radii in m/yds. */
-const RANGE = {
+export const RANGE = {
   dim: [0, 200, 0],
   bright: [0, 200, 0],
   angle: [1, 360, 360],
@@ -38,7 +40,7 @@ export const MAX_MS = 10 * 60 * 1000;
 const MAX_KEYFRAMES = 120;
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const number = (v, [lo, hi, or]) => (v !== null && v !== "" && Number.isFinite(Number(v)) ? clamp(Number(v), lo, hi) : or);
+export const number = (v, [lo, hi, or]) => (v !== null && v !== "" && Number.isFinite(Number(v)) ? clamp(Number(v), lo, hi) : or);
 
 /** A colour as "#rrggbb", from that, "#rgb" or a number; null for anything else. */
 export function hex(c) {
@@ -48,11 +50,50 @@ export function hex(c) {
   if (/^#[0-9a-f]{3}$/.test(s)) return `#${[...s.slice(1)].map((x) => x + x).join("")}`;
   return null;
 }
-const channels = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+export const channels = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 
 export function mixColor(a, b, t) {
   const [x, y] = [channels(a), channels(b)];
   return `#${x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/* Oklab (Björn Ottosson's constants): colours by lightness, chroma and hue as the eye has them. */
+const unlinear = (v) => Math.round(255 * clamp(v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055, 0, 1));
+function toLch(c) {
+  const [r, g, b] = channels(c).map(linear);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, Math.hypot(A, B), Math.atan2(B, A)];
+}
+function rgbOf([L, C, h]) {
+  const [a, b] = [C * Math.cos(h), C * Math.sin(h)];
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+}
+
+/**
+ * From one colour to another by hue (OKLCH), the short way round: red to green goes through yellow, pink
+ * to cyan through violet, and never through the gray that lies between them in RGB. A colour with no hue
+ * of its own (white, gray) takes the other's. What a screen can't show is paled until it can.
+ */
+export function blendColor(a, b, t) {
+  if (t <= 0 || a === b) return a;
+  if (t >= 1) return b;
+  const [x, y] = [toLch(a), toLch(b)];
+  if (x[1] < 0.02) x[2] = y[2];
+  else if (y[1] < 0.02) y[2] = x[2];
+  let turn = y[2] - x[2];
+  if (turn > Math.PI) turn -= 2 * Math.PI;
+  if (turn < -Math.PI) turn += 2 * Math.PI;
+  const at = [x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + turn * t];
+  let rgb = rgbOf(at);
+  for (let i = 0; i < 12 && rgb.some((v) => v < -0.001 || v > 1.001); i++) rgb = rgbOf([at[0], (at[1] *= 0.9), at[2]]);
+  return `#${rgb.map((v) => unlinear(Math.max(0, v)).toString(16).padStart(2, "0")).join("")}`;
 }
 
 /** A profile made whole and sane from whatever was given (another module's, or a socket's), or null. */
@@ -70,23 +111,44 @@ export function cleanProfile(def, id = def?.id) {
   const duration = Math.max(number(def.duration, [1, MAX_MS, 0]), keyframes.at(-1).at, 1);
   const config = {};
   for (const [k, [lo, hi]] of Object.entries(CONFIG)) if (def.config && Number.isFinite(Number(def.config[k])) && def.config[k] !== null) config[k] = clamp(Number(def.config[k]), lo, hi);
-  return { id: String(id ?? "custom"), label: String(def.label ?? id ?? "custom"), kind: def.kind === "glow" ? "glow" : "flash", loop: !!def.loop, duration, keyframes, config };
+  return { id: String(id ?? "custom"), label: String(def.label ?? id ?? "custom"), kind: def.kind === "glow" ? "glow" : "flash", loop: !!(def.loop || def.pingpong), ...(def.pingpong ? { pingpong: true } : {}), duration, keyframes, config };
 }
 
-/** The light at a moment of a clean profile: { dim, bright, angle, rotation, alpha, luminosity, color }. */
+/** How long a profile takes to come round to where it began: there and back for a ping-pong. */
+export const periodOf = (p) => (p.pingpong ? p.duration * 2 : p.duration);
+
+/** The light at a moment of a clean profile: { dim, bright, angle, rotation, alpha, luminosity, color, hidden }. */
 export function sampleAt(profile, ms) {
-  const { keyframes: ks, loop, duration } = profile;
-  const t = loop ? ((ms % duration) + duration) % duration : clamp(ms, 0, duration);
+  const { keyframes: ks, loop, duration, pingpong } = profile;
+  let t;
+  if (loop) {
+    const period = periodOf(profile);
+    t = ((ms % period) + period) % period;
+    if (pingpong && t > duration) t = period - t;
+  } else t = clamp(ms, 0, duration);
+  const round = loop && !pingpong;
   let i = 0;
   while (i + 1 < ks.length && ks[i + 1].at <= t) i++;
-  const a = ks[i];
-  // A loop goes on from its last keyframe to its first.
-  const b = ks[i + 1] ?? (loop && duration > a.at ? { ...ks[0], at: duration + ks[0].at } : null);
-  const span = b ? b.at - a.at : 0;
-  const p = !b || span <= 0 || t < a.at ? 0 : EASE[a.ease](clamp((t - a.at) / span, 0, 1));
+  let a = ks[i];
+  let from = a.at;
+  // A loop goes on from its last keyframe to its first, past the end and round to the start.
+  let b = ks[i + 1] ?? null;
+  let to = b ? b.at : from;
+  if (round && t < a.at) {
+    b = a;
+    to = a.at;
+    a = ks.at(-1);
+    from = a.at - duration;
+  } else if (round && !b && duration > a.at) {
+    b = ks[0];
+    to = duration + b.at;
+  }
+  const span = to - from;
+  const p = !b || span <= 0 || t < from ? 0 : EASE[a.ease](clamp((t - from) / span, 0, 1));
   const out = {};
   for (const n of NUMBERS) out[n] = b ? a[n] + (b[n] - a[n]) * p : a[n];
-  out.color = b && a.color !== b.color ? mixColor(a.color, b.color, p) : a.color;
+  out.color = b && a.color !== b.color ? (profile.mix === "hue" ? blendColor : mixColor)(a.color, b.color, p) : a.color;
+  if (a.hidden) out.hidden = true;
   return out;
 }
 
@@ -111,6 +173,7 @@ const linear = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055)
 
 /** How much light there is, for telling a flash: [overall, red] (a swing to red counts by itself). */
 export function level(s) {
+  if (s.hidden) return [0, 0];
   const [r, g, b] = channels(s.color).map(linear);
   const size = (s.dim + 2 * s.bright) * (0.25 + s.alpha) * (1 + s.luminosity / 2);
   return [size * (0.25 + 0.75 * (0.2126 * r + 0.7152 * g + 0.0722 * b)), size * r];
@@ -121,17 +184,17 @@ export function level(s) {
  * brightest, after falling as much (or from nothing). Read off the light itself, so easing and
  * whatever a registered profile does are counted as seen.
  */
-export function flashesOf(profile) {
-  const length = profile.duration;
+export function flashesOf(profile, levelOf = level) {
+  const length = periodOf(profile);
   // A loop is read twice through: the second time round is how it goes on.
   const end = profile.loop ? length * 2 : length;
-  const marks = new Set(profile.keyframes.map((k) => k.at));
+  const marks = new Set(profile.keyframes.flatMap((k) => (profile.pingpong ? [k.at, length - k.at] : [k.at])));
   const step = Math.max(5, length / 4000);
   const times = [];
   for (let t = 0; t <= end; t += step) times.push(t);
   for (const m of marks) times.push(m, Math.max(0, m - 0.01), ...(profile.loop ? [m + length, m + length - 0.01] : []));
   const at = [...new Set(times)].filter((t) => t <= end).sort((a, b) => a - b);
-  const seen = at.map((t) => level(sampleAt(profile, t)));
+  const seen = at.map((t) => levelOf(sampleAt(profile, t)));
   const found = [];
   for (const c of [0, 1]) {
     const top = Math.max(...seen.map((v) => v[c]));
@@ -163,8 +226,8 @@ export function flashesOf(profile) {
 }
 
 /** The shortest time between two of a profile's flashes (Infinity with fewer than two). */
-export function flashGap(profile) {
-  const f = flashesOf(profile);
+export function flashGap(profile, levelOf = level) {
+  const f = flashesOf(profile, levelOf);
   return f.slice(1).reduce((min, t, i) => Math.min(min, t - f[i]), Infinity);
 }
 

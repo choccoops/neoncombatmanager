@@ -2,14 +2,15 @@ import { NEON_HUB_ID, MODULE_ID, FLAGS } from "../constants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { CPR } from "../cpr.js";
+import { SceneLights } from "../lights/scene-lights.js";
 import { slug } from "../util.js";
 import { activeWeather, manualWeather } from "./weather-data.js";
 import { lightLevel, litBy } from "./visibility-data.js";
 
 /**
  * Where the environment comes from: Neon Hub's calendar weather (or the GM's manual pick), the
- * scene's darkness (SmallTime drives it from the clock), its light sources (DF Active Lights and
- * token lights are ordinary light sources), regions marking shelter, and each character's gear.
+ * scene's darkness (SmallTime drives it from the clock), its light sources (placed lights, animated
+ * ones as they're saved, and token lights), regions marking shelter, and each character's gear.
  */
 /** The breathing gear named before a Cyber-Mask counted as some (it works as Nasal Filters). */
 const OLD_BREATHING = ["Nasal Filters", "Anti-Smog Breathing Mask", "Anti-Smog Mask"];
@@ -97,7 +98,8 @@ export const Sources = {
   lightAt(doc) {
     const scene = doc?.parent ?? canvas?.scene;
     const center = this.center(doc);
-    const sources = Compat.lightSources().map((s) => ({
+    // An animated light counts as it's saved, not as it flickers.
+    const sources = Compat.lightSources().filter((s) => !SceneLights.animates(s)).map((s) => ({
       x: s.x ?? s.data?.x ?? 0,
       y: s.y ?? s.data?.y ?? 0,
       bright: s.data?.bright ?? 0,
@@ -107,7 +109,7 @@ export const Sources = {
     return lightLevel({
       darkness: Compat.darkness(scene),
       global: Compat.globalLight(scene),
-      lit: litBy(center, sources),
+      lit: litBy(center, [...sources, ...SceneLights.steady()]),
       unlit: Compat.insideDarkness(center, doc.elevation ?? 0),
       lowAt: Number(Settings.get("lowLightAt")),
       darkAt: Number(Settings.get("darkAt"))

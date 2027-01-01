@@ -70,7 +70,7 @@ export const Security = {
   },
 
   init() {
-    const soon = debounce(() => this.draw(), 120);
+    const soon = debounce(() => this.draw(), 120, { max: 1000 });
     Hooks.on("getSceneControlButtons", (controls) => Compat.addSceneTools(controls, [
       { name: "ncm-security", title: `${LANG}.Security.Tool`, icon: "fa-solid fa-video", order: 125, visible: !!game.user?.isGM, onClick: () => this.open() }
     ], "tiles"));

@@ -1,0 +1,56 @@
+<section class="ncm-light-edit">
+  {{#each this.notes}}<p class="ncm-warn" role="status">{{this}}</p>{{/each}}
+  <div class="ncm-light-presets">
+    <label>{{localize "NEONCOMBAT.PlacedLights.Presets"}}
+      <select name="preset">{{#each this.presets}}<optgroup label="{{this.label}}">{{#each this.list}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}</optgroup>{{/each}}</select>
+    </label>
+    <button type="button" name="usePreset" data-action="usePreset"><i class="fa-solid fa-wand-magic-sparkles" inert></i> {{localize "NEONCOMBAT.PlacedLights.UsePreset"}}</button>
+    <button type="button" name="savePreset" data-action="savePreset"><i class="fa-solid fa-bookmark" inert></i> {{localize "NEONCOMBAT.PlacedLights.SavePreset"}}</button>
+    {{#if this.mine}}<button type="button" name="deletePreset" class="is-danger" data-action="deletePreset"><i class="fa-solid fa-trash" inert></i> {{localize "NEONCOMBAT.PlacedLights.DeletePreset"}}</button>{{/if}}
+    <span class="ncm-light-clip">
+      <button type="button" name="copyAnimation" data-action="copyAnimation"><i class="fa-solid fa-copy" inert></i> {{localize "NEONCOMBAT.PlacedLights.Copy"}}</button>
+      <button type="button" name="pasteAnimation" data-action="pasteAnimation" {{#unless this.canPaste}}disabled{{/unless}}><i class="fa-solid fa-paste" inert></i> {{localize "NEONCOMBAT.PlacedLights.Paste"}}</button>
+      <button type="button" name="giveAnimation" data-action="giveAnimation"><i class="fa-solid fa-share-nodes" inert></i> {{localize "NEONCOMBAT.PlacedLights.Give"}}</button>
+    </span>
+  </div>
+  <div class="ncm-grid">
+    <label>{{localize "NEONCOMBAT.PlacedLights.Name"}}<input type="text" name="label" value="{{this.label}}" maxlength="80"></label>
+    <label>{{localize "NEONCOMBAT.PlacedLights.Duration"}}<input type="number" name="duration" value="{{this.duration}}" min="0.1" max="{{this.max}}" step="any"></label>
+    <label>{{localize "NEONCOMBAT.PlacedLights.ModeLabel"}}<select name="mode">{{#each this.modes}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}</select></label>
+    <label data-tooltip="NEONCOMBAT.PlacedLights.PhaseHint">{{localize "NEONCOMBAT.PlacedLights.Phase"}}<input type="number" name="phase" value="{{this.phase}}" min="0" max="{{this.max}}" step="any"></label>
+  </div>
+  <div class="ncm-light-strip" role="group" aria-label="{{localize "NEONCOMBAT.PlacedLights.Strip"}}">
+    {{#each this.frames}}<button type="button" name="go-{{this.key}}" data-action="goFrame" data-key="{{this.key}}" class="{{#if this.hidden}}is-off{{/if}}" style="left: {{this.left}}%; --c: {{this.color}}" aria-label="{{this.name}}" data-tooltip></button>{{/each}}
+  </div>
+  <p class="ncm-hint">{{localize "NEONCOMBAT.PlacedLights.BlankHint"}}</p>
+  <div class="ncm-light-frames">
+    <table>
+      <thead><tr><th scope="col">#</th>{{#each this.columns}}<th scope="col" data-tooltip="{{this.hint}}">{{this.label}}</th>{{/each}}<th scope="col">{{localize "NEONCOMBAT.PlacedLights.Actions"}}</th></tr></thead>
+      <tbody>
+        {{#each this.frames}}
+        <tr {{#if this.still}}class="is-still"{{/if}}>
+          <th scope="row">{{this.n}}</th>
+          <td><input type="number" name="at-{{this.key}}" value="{{this.at}}" min="0" max="{{../max}}" step="any" aria-label="{{localize "NEONCOMBAT.PlacedLights.AtOf" n=this.n}}"></td>
+          <td><input type="checkbox" name="hidden-{{this.key}}" {{#if this.hidden}}checked{{/if}} aria-label="{{localize "NEONCOMBAT.PlacedLights.HiddenOf" n=this.n}}"></td>
+          <td class="ncm-light-color"><input type="checkbox" name="colored-{{this.key}}" {{#if this.colored}}checked{{/if}} aria-label="{{localize "NEONCOMBAT.PlacedLights.ColoredOf" n=this.n}}"><input type="color" name="color-{{this.key}}" value="{{this.color}}" aria-label="{{localize "NEONCOMBAT.PlacedLights.ColorOf" n=this.n}}"></td>
+          {{#each this.numbers}}<td><input type="number" name="{{this.name}}" value="{{this.value}}" placeholder="{{this.own}}" min="{{this.min}}" max="{{this.max}}" step="any" aria-label="{{this.label}}"></td>{{/each}}
+          <td><select name="ease-{{this.key}}" aria-label="{{localize "NEONCOMBAT.PlacedLights.EaseOf" n=this.n}}">{{#each this.eases}}<option value="{{this.value}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}</select></td>
+          <td class="ncm-light-row-tools">
+            <button type="button" name="show-{{this.key}}" data-action="showFrame" data-key="{{this.key}}" class="{{#if this.still}}on{{/if}}" aria-pressed="{{#if this.still}}true{{else}}false{{/if}}" aria-label="{{localize "NEONCOMBAT.PlacedLights.ShowFrame" n=this.n}}" data-tooltip><i class="fa-solid fa-eye" inert></i></button>
+            <button type="button" name="dup-{{this.key}}" data-action="copyFrame" data-key="{{this.key}}" aria-label="{{localize "NEONCOMBAT.PlacedLights.DuplicateFrame" n=this.n}}" data-tooltip {{#if ../full}}disabled{{/if}}><i class="fa-solid fa-clone" inert></i></button>
+            <button type="button" name="del-{{this.key}}" data-action="removeFrame" data-key="{{this.key}}" class="is-danger" aria-label="{{localize "NEONCOMBAT.PlacedLights.DeleteFrame" n=this.n}}" data-tooltip {{#if this.last}}disabled{{/if}}><i class="fa-solid fa-trash" inert></i></button>
+          </td>
+        </tr>
+        {{/each}}
+      </tbody>
+    </table>
+  </div>
+  <button type="button" name="addFrame" data-action="addFrame" {{#if this.full}}disabled{{/if}}><i class="fa-solid fa-plus" inert></i> {{localize "NEONCOMBAT.PlacedLights.AddFrame"}}</button>
+  <p class="ncm-hint">{{localize "NEONCOMBAT.PlacedLights.PreviewHint"}}</p>
+  <footer class="ncm-foot">
+    {{#if this.hasSaved}}<button type="button" name="removeAnimation" class="is-danger" data-action="removeAnimation"><i class="fa-solid fa-trash" inert></i> {{localize "NEONCOMBAT.PlacedLights.Remove"}}</button>{{/if}}
+    {{#if this.once}}<button type="button" name="replay" data-action="replay"><i class="fa-solid fa-play" inert></i> {{localize "NEONCOMBAT.PlacedLights.Replay"}}</button>{{/if}}
+    <button type="button" name="revert" data-action="revert"><i class="fa-solid fa-rotate-left" inert></i> {{localize "NEONCOMBAT.PlacedLights.Revert"}}</button>
+    <button type="submit" name="save" class="ncm-cta"><i class="fa-solid fa-floppy-disk" inert></i> {{localize "NEONCOMBAT.Common.Save"}}</button>
+  </footer>
+</section>

@@ -30,7 +30,7 @@ export const Environment = {
   state: { weather: null, rows: [] },
 
   init() {
-    const soon = debounce(() => this.refresh(), 350);
+    const soon = debounce(() => this.refresh(), 350, { max: 2000 });
     this.soon = soon;
     const tokenKeys = ["x", "y", "elevation", "light", "hidden", "width", "height"];
     Hooks.on("canvasReady", () => this.sweep().then(() => soon()));

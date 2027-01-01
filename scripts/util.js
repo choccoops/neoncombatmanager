@@ -14,17 +14,27 @@ export const esc = (s) =>
  */
 export const countsAs = (item) => String(item?.flags?.["cpr-neon-hub"]?.countsAs ?? item?.name ?? "");
 
-/** Run fn once calls stop for `wait` ms. */
-export function debounce(fn, wait = 250) {
+/**
+ * Run fn once calls stop for `wait` ms. `max`: but no later than this after the first of them, for
+ * hooks that may never stop calling (a sweeping light refreshes the lighting and sight all the time).
+ */
+export function debounce(fn, wait = 250, { max = Infinity } = {}) {
   let timer = null;
+  let first = null;
   const wrapped = (...args) => {
+    const now = Date.now();
+    first ??= now;
     clearTimeout(timer);
     timer = setTimeout(() => {
       timer = null;
+      first = null;
       fn(...args);
-    }, wait);
+    }, Math.max(0, Math.min(wait, first + max - now)));
   };
-  wrapped.cancel = () => clearTimeout(timer);
+  wrapped.cancel = () => {
+    clearTimeout(timer);
+    first = null;
+  };
   return wrapped;
 }
 

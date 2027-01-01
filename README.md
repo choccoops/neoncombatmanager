@@ -1030,7 +1030,7 @@ bloom, a sniper rifle's reach), its fire mode (a burst flickers for as long as i
 its ammo; a Tech gun's is blue, a gun with a silencer's is almost nothing, and a rocket launcher
 has a backblast. Bows, thrown weapons and paintballs don't flash. Grenades, rockets and missiles
 light up where they go off and leave embers glowing (settings); smoke and gas don't. Walls stop
-the light, and only those who can see the spot see it. Nothing is ever added to the scene, no GM
+the light, and only those who can see the spot see it. A flash adds nothing to the scene, no GM
 has to be online, and a flash doesn't count as light for the visibility penalties. With 3D dice,
 the flash waits for them, and with Automated Animations for its first frame. A hidden token's flash
 shows to the GM alone.
@@ -1039,6 +1039,50 @@ shows to the GM alone.
 lights together, and brightness is capped: when many shots land at once, some wait a moment or
 aren't drawn. Each player's **Flashing lights** setting softens them into slow swells, or turns
 them off; a system set to reduced motion gets the soft ones. The *Test Neon Lights* macro plays any of them.
+
+<a id="animated-scene-lights"></a>
+**Animated scene lights.** Any light you place on a map can change over time: a neon sign that cycles
+its colours, a lamp that fails in a pattern you write, a lighthouse beam. In three steps:
+
+1. Open the light's settings and press **Add an animation** on its *Animation* tab. The *Animate with
+   Neon Lights* entry in that window's header menu, the film button in the Lighting controls and the
+   *Animate a Light* macro open the same editor.
+2. Pick a **preset** and press *Use it*. Change it, or write your own: each row is a moment, and a
+   field left blank is the light's own setting. The map shows it as you type, to you alone.
+3. Press **Save**. Everyone sees it, in step.
+
+*Presets*: neon sign, failing fluorescent, slow pulse, police lights, lighthouse, fire, alarm strobe,
+candle, TV, alarm beacon and embers. They suit a lamp of any size. **Save as my preset** keeps yours
+in this world.
+
+*Keyframes* set the colour, its strength, brightness, bright and dim reach, beam width, turn, and
+on or off, each with a way to the next: steady, smooth, or stay and then jump. Turn counts from where
+the light points, and 0 to 360 is one full circle (give it a beam narrower than 360 to see it). At the
+end it starts again, plays backward, or stops there. One that stops plays again when you save it or
+switch the light on.
+
+*Copy and paste* in the editor, or with the two buttons in the Lighting controls, which ask for the
+lights and tick the ones you've selected. *Each one later by* sets lights off one after another, so
+they don't all pulse together.
+
+*What the scene keeps.* The animation is saved on the light, and goes with it when you copy the light
+or export the scene. The light's own settings are never changed: **Remove animation**, or turning this
+module off, leaves the plain light. A light that's switched off, or outside its darkness range, stays
+dark. Foundry's own light animation on it waits while ours plays. The visibility penalties go by the
+light's own settings, so a flicker doesn't switch them on and off.
+
+*Flashing* keeps to the same cap as the shots. An animation that flashes more than three times a
+second is slowed down, and the editor says so. When several lights flash at once, some hold still for a
+moment. With **Flashing lights** on Softened (or reduced motion), a player sees them slower and half as
+strong. On Off, or with Foundry's *Light Source Animation* off, they see the plain light. A turning
+beam is kept to a safe speed by itself, but isn't counted together with the other lights. This is a
+design limit, not a medical guarantee.
+
+*Limits.* 24 play at once on a scene; the rest stay plain, and the GM is told. Colour and brightness
+cost little. A changing reach, beam or direction costs more, because the light is cut against the walls
+again each time, so keep those to a few on a map with many walls. Darkness sources can't be animated.
+Animations made with DF Active Lights aren't read: the editor tells you when a light has one, and
+leaves it alone.
 
 **The DV display.** With one of your tokens selected, point at someone: what each of your equipped
 ranged weapons needs to hit them shows in the [hover info](#hover-info), or as labels beside their
@@ -1709,8 +1753,8 @@ their target is while they have one (setting):
 - **Scene darkness** (which SmallTime moves with the clock): low light from 0.3, dark from 0.7
   (settings). Global illumination lights the scene up to its threshold (night in a lit city is
   still low light).
-- **Light sources**: ambient lights and token lights (a character with a light
-  on, a flashlight, a lit token next to them). Bright light means no penalty; dim light is low
+- **Light sources**: ambient lights (an [animated one](#animated-scene-lights) by its own settings)
+  and token lights (a character with a light on, a flashlight, a lit token next to them). Bright light means no penalty; dim light is low
   light. Walls block light as Foundry draws it. Darkness sources make a spot dark.
 - **Weather** obscurement adds on, in full. The weather's own penalty (Heavy Rain -2, Inversion Smog -4...) doesn't wait for
   a fight: everyone the weather reaches carries it as **Obscured (-2)**, in an encounter or not.
@@ -1739,6 +1783,7 @@ window, for the hotbar, the Action HUD's Macros group, a Neon Hub page button or
 - **Weapon Rebuilds**: the switches for the selected token's weapons (a Power gun's Ricochet, a
   Tech gun's Charge)
 - **Install Weapon Animations** (GM): Neon Arsenal's profile into Automated Animations
+- **Animate a Light** (GM): the animation editor for a light on the map
 
 Drop one on the Action HUD to add it to the HUD's Macros group.
 

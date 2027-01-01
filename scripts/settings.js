@@ -249,6 +249,8 @@ const DEFS = [
   ["blastLights", "world", Boolean, true, {}],
   ["blastGlow", "world", Boolean, true, {}],
   ["lightsMode", "client", String, "full", { config: true, choices: { full: K("LightsMode.full"), reduced: K("LightsMode.reduced"), off: K("LightsMode.off") }, onChange: () => Hooks.callAll(`${MODULE_ID}.lightsChanged`) }],
+  // The GM's own animations for placed lights (the light editor keeps them: scripts/lights/light-editor.js)
+  ["lightPresets", "world", Array, [], { config: false }],
   // The table's own hit sounds (their list has a window: scripts/apps/hit-sounds.js), and MISS on the map
   ["arsenalHitSoundsOn", "world", Boolean, true, {}],
   ["arsenalHitSounds", "world", Array, [], { config: false }],
