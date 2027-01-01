@@ -6,15 +6,16 @@ import { Stakes } from "../stakes/stakes.js";
 import { plotResult } from "../stakes/plot-die.js";
 import { Bridge, CHECKS } from "./bridge.js";
 import { diceSettled } from "../arsenal/dice-wait.js";
+import { Quality } from "../arsenal/quality.js";
 import { chainFrom, chainPayout, edgeOptions, EDGE, drawsTarot } from "./rules.js";
 import { L, esc } from "../util.js";
 
 const DIE_IMG = "icons/dice/d10black.svg";
 
-/** Roll one d10 (shown with Dice So Nice). */
-async function d10() {
+/** Roll one d10 (shown with Dice So Nice, to whoever may see it: see Quality.reach). */
+async function d10({ whisper = null, gmOnly = false } = {}) {
   const r = await new Roll("1d10").evaluate();
-  await game.dice3d?.showForRoll?.(r, game.user, true);
+  await game.dice3d?.showForRoll?.(r, game.user, true, whisper, gmOnly);
   return r.total;
 }
 
@@ -89,7 +90,10 @@ export const Roller = {
     if (n.push && actor) await Stakes.setLuck(actor, -EDGE.push);
     if (!CHECKS.includes(n.kind) || !Settings.get("chainReactions") || !roll.calculateCritical || !roll.criticalRoll) return;
     const kind = roll.wasCritFail?.() ? "implode" : roll.wasCritSuccess?.() ? "explode" : null;
-    if (kind) n.chain = await chainFrom(kind, Math.abs(roll.criticalRoll), d10);
+    if (!kind) return;
+    // No card yet to say who the roll is for: the chat's roll mode does, as it will for the card.
+    const reach = Quality.reach(ChatMessage.applyRollMode?.({}, "roll"));
+    n.chain = await chainFrom(kind, Math.abs(roll.criticalRoll), () => d10(reach));
   },
 
   /** What a roll card needs to remember about its roll (kept in the message's flags). */
@@ -141,7 +145,7 @@ export const Roller = {
     const r = message.flags?.[MODULE_ID]?.roll;
     if (!r) return;
     await diceSettled(message);
-    if (r.chain) await this.chainCard(r);
+    if (r.chain) await this.chainCard(r, { message });
     if (r.kind === "damage" && Settings.get("tarotCriticals") && drawsTarot(r.faces, { area: r.autofire || this.isArea(r) })) {
       const { Tarot } = await import("./tarot.js");
       await Tarot.offer(r);
@@ -152,8 +156,8 @@ export const Roller = {
   /*  Chain Reactions                         */
   /* ---------------------------------------- */
 
-  /** The chain's card: its dice, its links, and its payout, with buttons to collect. */
-  chainCard(r, { from = null } = {}) {
+  /** The chain's card: its dice, its links, and its payout, with buttons to collect. For whoever the roll's own card (`message`) was for. */
+  chainCard(r, { from = null, message = null } = {}) {
     const actor = r.actorId ? game.actors.get(r.actorId) : null;
     const attack = r.kind === "attack";
     const pay = chainPayout(r.chain, { attack });
@@ -179,6 +183,7 @@ export const Roller = {
       body: `<p class="ncm-roll">${esc(from ?? r.title)} · ${L(`${LANG}.Roller.ChainDice`, { dice: [r.crit, ...r.chain.dice].join(" → ") })}</p>`
         + `<ul class="ncm-chain-pay">${lines.map((l) => `<li>${l}</li>`).join("")}</ul><p class="ncm-ref">${L(`${LANG}.Roller.ChainHint`)}</p>`,
       buttons,
+      ...Quality.reach(message),
       flags: { roller: { type: "chain" } }
     });
   },
@@ -249,12 +254,13 @@ export const Roller = {
     }
     await Stakes.setLuck(actor, -EDGE.secondChance);
     await this._markEdge(message, "secondChance");
-    const die = await d10();
+    const roll = () => d10(Quality.reach(message));
+    const die = await roll();
     let crit = 0;
     let chain = null;
     if (die === 10 || die === 1) {
-      crit = await d10();
-      if (Settings.get("chainReactions")) chain = await chainFrom(die === 10 ? "explode" : "implode", crit, d10);
+      crit = await roll();
+      if (Settings.get("chainReactions")) chain = await chainFrom(die === 10 ? "explode" : "implode", crit, roll);
     }
     const total = r.flat + die + (die === 10 ? crit : die === 1 ? -crit : 0);
     const dice = crit ? `${die} ${die === 10 ? "+" : "−"} ${crit}` : String(die);
@@ -266,7 +272,7 @@ export const Roller = {
       tone: "yellow",
       body: `<p class="ncm-roll">${esc(r.title)} · d10: ${dice}</p><p>${L(`${LANG}.Roller.Was`, { total: r.total })}</p>`
     });
-    if (chain) await this.chainCard({ ...r, crit, chain }, { from: L(`${LANG}.Roller.SecondChance`) });
+    if (chain) await this.chainCard({ ...r, crit, chain }, { from: L(`${LANG}.Roller.SecondChance`), message });
     return total;
   },
 
@@ -293,7 +299,7 @@ export const Roller = {
     return Cards.mark(message, { edge: what });
   },
 
-  /** Chain card buttons (from Cards). */
+  /** Chain card buttons (from Cards). What they bring is for whoever the chain's card was for. */
   async click(message, btn, event, actor) {
     const d = btn.dataset;
     const done = async () => {
@@ -304,15 +310,17 @@ export const Roller = {
       case "roller-opps":
         if (!actor.isOwner) return null;
         await done();
-        return Stakes.result(actor, plotResult(6), { granted: true, count: Number(d.count) || 1, kicker: L(`${LANG}.Roller.ChainKicker`) });
+        return Stakes.result(actor, plotResult(6), { granted: true, count: Number(d.count) || 1, kicker: L(`${LANG}.Roller.ChainKicker`), message });
       case "roller-comps":
         if (!game.user.isGM) return null;
         await done();
-        return Stakes.result(actor, { face: 0, kind: "complication", bonus: 0 }, { granted: true, count: Number(d.count) || 1, kicker: L(`${LANG}.Roller.ChainKicker`) });
+        return Stakes.result(actor, { face: 0, kind: "complication", bonus: 0 }, { granted: true, count: Number(d.count) || 1, kicker: L(`${LANG}.Roller.ChainKicker`), message });
       case "roller-damage": {
         if (!actor.isOwner) return null;
         btn.disabled = true;
         const roll = await new Roll(`${Number(d.dice) || 1}d6`).evaluate();
+        // Kept from the table: the card alone, since a whisper with dice says something was rolled.
+        if (Quality.audience(message)) return Cards.post({ actor, title: L(`${LANG}.Roller.ChainDamage`), body: await roll.render(), ...Quality.reach(message) });
         return roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: L(`${LANG}.Roller.ChainDamage`) });
       }
       case "roller-crit":
