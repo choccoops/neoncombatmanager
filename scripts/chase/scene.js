@@ -25,7 +25,7 @@ export const ChaseScene = {
   init(chase) {
     this.chase = chase;
     const redraw = debounce(() => this.draw(), 60);
-    for (const h of ["canvasReady", "updateCombat", "deleteCombat", "updateCombatant", "createCombatant", "deleteCombatant", "controlToken", "refreshToken", "deleteToken", "createToken"]) Hooks.on(h, redraw);
+    for (const h of ["canvasReady", "updateCombat", "deleteCombat", "updateCombatant", "createCombatant", "deleteCombatant", "controlToken", "refreshToken", "deleteToken", "createToken"]) Hooks.on(h, () => { redraw(); });
     Hooks.on("updateToken", (doc, changed, options) => {
       this.onTokenMoved(doc, changed, options).catch((err) => console.error(`${MODULE_ID} | chase`, err));
       redraw();
@@ -84,7 +84,7 @@ export const ChaseScene = {
     const updates = tokens
       .map((t) => ({ _id: t.id, y: this._y(t.document, cols[t.id], fit) }))
       .filter((u) => Math.abs(u.y - (Number(this.chase.token(u._id)?.document?.y) || 0)) > 1);
-    if (updates.length) await scene.updateEmbeddedDocuments("Token", updates, { ncmChase: true });
+    if (updates.length) await scene.updateEmbeddedDocuments("Token", updates, { ...Compat.unblocked(...updates.map((u) => u._id)), ncmChase: true });
     return updates.length;
   },
 

@@ -85,7 +85,7 @@ export const Chase = {
     Hooks.on("updateActor", (actor) => {
       if (this.of() && Vehicles.isVehicle(actor)) this.refresh();
     });
-    Hooks.on("canvasReady", () => this._seeWheels());
+    Hooks.on("canvasReady", () => { this._seeWheels(); });
     for (const h of ["createActiveEffect", "deleteActiveEffect", "updateActiveEffect", "updateCombatant"]) Hooks.on(h, () => this.refresh());
     Hooks.on(`${MODULE_ID}.refreshUI`, () => this.refresh());
   },

@@ -32,7 +32,7 @@ export const Carousel = {
     for (const h of ["createCombat", "updateCombat", "deleteCombat", "createCombatant", "updateCombatant", "deleteCombatant",
       "updateActor", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "updateToken", "canvasReady",
       "updateWorldTime", "updateItem", `${MODULE_ID}.refreshUI`, `${MODULE_ID}.environmentChanged`]) {
-      Hooks.on(h, () => soon());
+      Hooks.on(h, () => { soon(); });
     }
     // Keep the queue reachable when the sidebar is toggled.
     Hooks.on("collapseSidebar", () => setTimeout(() => this.place(), 250));
@@ -98,10 +98,11 @@ export const Carousel = {
     const left = middle?.width ? middle.left : 0;
     const width = middle?.width ? middle.width : window.innerWidth;
     let top = 4;
+    // v13's scene tabs are a column of their own beside the play area, as tall as the screen: nothing to sit under, unless a module puts them back over it.
     if (Settings.get("carouselPlacement") === "belowNav") {
-      const nav = document.querySelector("#navigation, #scene-navigation");
+      const nav = document.querySelector("#scene-navigation");
       const r = nav?.getBoundingClientRect();
-      if (r && r.height > 0 && getComputedStyle(nav).visibility !== "hidden") top = Math.round(r.bottom) + 4;
+      if (r && r.height > 0 && r.right > left + 1 && r.left < left + width && getComputedStyle(nav).visibility !== "hidden") top = Math.round(r.bottom) + 4;
     }
     return { top, center: Math.round(left + width / 2), room: Math.max(240, Math.round(width - 16)) };
   },
@@ -364,7 +365,7 @@ export const Carousel = {
         return Awareness.open(cb?.actor ?? null);
       }
       case "tracker":
-        return ui.combat?.renderPopout?.() ?? ui.sidebar?.activateTab?.("combat");
+        return ui.combat?.renderPopout?.() ?? ui.sidebar?.changeTab?.("combat", "primary");
       default:
         return null;
     }

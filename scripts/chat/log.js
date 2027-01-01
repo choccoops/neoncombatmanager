@@ -89,7 +89,7 @@ export async function archiveChat(name = "") {
   if (!messages.length) return ui.notifications.info(L(`${LANG}.Chat.Archive.Empty`));
   const rows = messages.map((m) => {
     const when = new Date(m.timestamp ?? Date.now());
-    const who = m.speaker?.alias || m.author?.name || m.user?.name || "";
+    const who = m.speaker?.alias || m.author?.name || "";
     return `<div class="ncm-arch"><p class="ncm-arch-head"><b>${esc(who)}</b> <small>${esc(stamp(when))}</small></p>${m.flavor ? `<p class="ncm-arch-flavor">${m.flavor}</p>` : ""}<div class="ncm-arch-body">${m.content ?? ""}</div></div>`;
   });
   const title = L(`${LANG}.Chat.Archive.Title`, { name: name || stamp() });

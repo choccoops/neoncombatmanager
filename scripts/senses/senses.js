@@ -46,7 +46,7 @@ export const Senses = {
       });
     }
     for (const h of ["renderDrawingConfig", "renderTileConfig"]) Hooks.on(h, (app, html) => this.markConfig(app, html));
-    for (const h of ["controlToken", "canvasReady", "updateToken", "refreshToken", "sightRefresh", "createActiveEffect", "deleteActiveEffect", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => soon());
+    for (const h of ["controlToken", "canvasReady", "updateToken", "refreshToken", "sightRefresh", "createActiveEffect", "deleteActiveEffect", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => { soon(); });
     Hooks.on("canvasTearDown", () => this.clearHeat());
     // What gave the sight or the light is gone (unequipped, removed, uninstalled): it goes off.
     const check = (item, userId) => {

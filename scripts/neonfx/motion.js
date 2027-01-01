@@ -1,3 +1,4 @@
+import { MODULE_ID } from "../constants.js";
 import { Flight } from "./flight.js";
 
 /**
@@ -92,7 +93,16 @@ export const Motion = {
     const ticker = canvas?.app?.ticker;
     if (!ticker) return;
     if (this.active.size && !this._ticker) {
-      this._ticker = () => this.tick(performance.now());
+      this._ticker = () => {
+        try {
+          this.tick(performance.now());
+        } catch (err) {
+          // Once, not every frame.
+          console.error(`${MODULE_ID} | token motion`, err);
+          this.active.clear();
+          this._ensureTicker();
+        }
+      };
       ticker.add(this._ticker);
     } else if (!this.active.size && this._ticker) {
       ticker.remove(this._ticker);

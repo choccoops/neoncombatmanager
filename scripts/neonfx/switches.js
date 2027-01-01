@@ -94,7 +94,7 @@ export const Switches = {
     Hooks.on("createItem", onItem);
     Hooks.on("updateItem", onItem);
     Hooks.on("deleteItem", onItem);
-    Hooks.on("canvasReady", () => this.syncScene());
+    Hooks.on("canvasReady", () => { this.syncScene(); });
     Hooks.on("renderTokenHUD", (hud, html) => this.tokenHud(hud, html));
   },
 

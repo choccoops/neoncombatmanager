@@ -77,13 +77,13 @@ export const Security = {
     for (const [action, fn] of Object.entries({ secStep: "_step", secSearch: "_search", secCounter: "_counter", secControl: "_control", secToggle: "_toggle", secTurn: "_turn", secPass: "_pass", secClaim: "_claim", secFeed: "_feed" })) Socket.on(action, (data, userId) => this[fn](data, userId));
     Socket.on("event:secFx", (data) => this.fxLocal(data));
     Mail.register("pass", (entry, message, context) => this.passButtons(entry, message, context));
-    for (const h of ["canvasReady", "createTile", "updateTile", "deleteTile", "updateToken", "deleteToken", "controlToken", "sightRefresh", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => soon());
-    for (const h of ["createWall", "updateWall", "deleteWall", "canvasReady"]) Hooks.on(h, () => this.polys.clear());
+    for (const h of ["canvasReady", "createTile", "updateTile", "deleteTile", "updateToken", "deleteToken", "controlToken", "sightRefresh", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => { soon(); });
+    for (const h of ["createWall", "updateWall", "deleteWall", "canvasReady"]) Hooks.on(h, () => { this.polys.clear(); });
     // Brought to a camera's scene to look through it: open the feed once the scene has settled.
     Hooks.on("canvasReady", () => {
       if (this.pending) setTimeout(() => this.arrived(), 250);
     });
-    Hooks.once("canvasReady", () => this.queue(() => this.syncDives()));
+    Hooks.once("canvasReady", () => { this.queue(() => this.syncDives()); });
     Hooks.on("canvasTearDown", () => {
       this.clear();
       // The scene is going anyway (the GM moved them, or they left): no trip back for a feed watched from afar.
@@ -1242,8 +1242,8 @@ export const Security = {
     const g = this.grid();
     const origin = centreOf(dev.tile);
     const back = this.feed?.back ?? { ...(canvas.scene?._viewPosition ?? {}) };
-    // Whose eyes: a token of theirs here, or (watching from somewhere else) the camera's own token or Tile.
-    const viewer = canvas.tokens?.controlled?.[0] ?? canvas.tokens?.placeables?.find((t) => t.isOwner) ?? this.body(canvas.scene, dev.id)?.object ?? canvas.tiles?.get?.(dev.id) ?? null;
+    // Whose eyes: a token of theirs here, or (watching from somewhere else) the camera's own token, or the camera itself.
+    const viewer = canvas.tokens?.controlled?.[0] ?? canvas.tokens?.placeables?.find((t) => t.isOwner) ?? this.body(canvas.scene, dev.id)?.object ?? (canvas.tiles?.get?.(dev.id) ? this.onlooker(dev) : null);
     if (viewer) this._source = this.eye(SOURCE_ID, viewer, { x: origin.x, y: origin.y, elevation: viewer.document?.elevation ?? 0, radius: (dev.d.range / g.distance) * g.size, externalRadius: 0, angle: dev.d.angle, rotation: dev.tile.rotation, visionMode: "basic", blinded: false, disabled: false });
     this.feed = { id: dev.id, back };
     canvas.animatePan?.({ x: origin.x, y: origin.y, duration: 450 });
@@ -1251,6 +1251,19 @@ export const Security = {
     this.frame(dev, cams);
     this.draw();
     return true;
+  },
+
+  /**
+   * A camera as something that sees, for one with no token standing in for it: Foundry asks whose
+   * eyes a point of view is for how they see (a Tile can't answer, and sight on the scene would stop).
+   */
+  onlooker(dev) {
+    const g = this.grid();
+    const doc = {
+      id: dev.id, name: dev.name, flags: {}, actor: null, elevation: Number(dev.tile?.elevation) || 0, hasStatusEffect: () => false,
+      detectionModes: [{ id: "basicSight", enabled: true, range: dev.d.range }, { id: "lightPerception", enabled: true, range: Infinity }]
+    };
+    return { id: dev.id, document: doc, isPreview: false, getLightRadius: (units) => (units === Infinity ? Infinity : (units / g.distance) * g.size) };
   },
 
   /**
@@ -1265,7 +1278,7 @@ export const Security = {
       src.initialize(data);
       if (typeof src.add === "function") src.add();
       else canvas.effects?.visionSources?.set?.(sourceId, src);
-      if (refresh) canvas.perception?.update?.({ refreshVision: true, refreshLighting: true });
+      if (refresh) canvas.perception?.update?.({ initializeVisionModes: true, refreshVision: true, refreshLighting: true });
       return src;
     } catch (err) {
       console.warn(`${MODULE_ID} | security: no view through it`, err);
@@ -1276,9 +1289,10 @@ export const Security = {
   dropEye(src, sourceId, { refresh = true } = {}) {
     if (!src) return;
     try {
-      (src.remove ?? src.destroy)?.call(src);
+      // destroy: taking it off the canvas alone would leave what it draws with in memory.
+      (src.destroy ?? src.remove)?.call(src);
       canvas?.effects?.visionSources?.delete?.(sourceId);
-      if (refresh) canvas?.perception?.update?.({ refreshVision: true, refreshLighting: true });
+      if (refresh) canvas?.perception?.update?.({ initializeVisionModes: true, refreshVision: true, refreshLighting: true });
     } catch {
       /* gone with the canvas */
     }

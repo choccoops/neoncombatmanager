@@ -63,7 +63,7 @@ export const NeonFX = {
       Trail.forget(doc.id);
     });
     Hooks.on("refreshToken", (token) => Trail.onRefresh(token));
-    Hooks.on("canvasReady", () => this.refreshScene({ settle: true }));
+    Hooks.on("canvasReady", () => { this.refreshScene({ settle: true }); });
     Hooks.on("canvasTearDown", () => {
       Motion.clear();
       Trail.clear();

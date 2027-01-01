@@ -50,7 +50,7 @@ export const Climb = {
     Socket.on("climbDrop", (data, userId) => this._drop(data, userId));
     Socket.on("climbDive", (data, userId) => this._dive(data, userId));
     // A climber dragged off the climb is held where it is, and whoever moved it is asked first.
-    Compat.onPreMove((doc, changes, options, userId) => this.hold(doc, changes, options, userId));
+    Compat.onPreMove((doc, changes, options, userId) => this.hold(doc, changes, options, userId)); // may cancel
     // Falling characters fall at the end of their own Turn; a fight that ends lands them.
     Hooks.on(HOOKS.turnEnd, (combat, combatant) => {
       if (Compat.isActiveGM) this.fallOn(combatant?.token ?? null).catch((err) => console.error(`${MODULE_ID} | fall`, err));
@@ -65,7 +65,7 @@ export const Climb = {
     Hooks.on("getSceneControlButtons", (controls) => Compat.addSceneTools(controls, [
       { name: "ncm-climb-wall", title: `${LANG}.Climb.WallTool`, icon: "fa-solid fa-water-ladder", order: 120, visible: !!game.user?.isGM, onClick: () => this.markWalls() }
     ], "walls"));
-    for (const h of ["canvasReady", "updateToken", "deleteToken", "createTile", "updateTile", "deleteTile", "updateWall", "deleteWall", "updateScene", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => soon());
+    for (const h of ["canvasReady", "updateToken", "deleteToken", "createTile", "updateTile", "deleteTile", "updateWall", "deleteWall", "updateScene", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => { soon(); });
     Hooks.on("canvasTearDown", () => this.clear());
     Compat.onMoved((doc, changed, options) => {
       this.onMove(doc, changed, options).catch((err) => console.error(`${MODULE_ID} | climb`, err));
@@ -555,7 +555,7 @@ export const Climb = {
         ],
         rejectClose: false
       });
-      if (pick === "move") return await doc.update(to, { [MODULE_ID]: { ledge: true } });
+      if (pick === "move") return await doc.update(to, { ...Compat.unblocked(doc.id), [MODULE_ID]: { ledge: true } });
       if (pick !== "fall") return null;
       const r = await Socket.request("climbDrop", { scene: doc.parent.id, token: doc.id, x: to.x, y: to.y });
       Hooks.callAll(`${MODULE_ID}.fxChanged`);
@@ -617,13 +617,13 @@ export const Climb = {
       const edge = this.falling(doc) ? null : this.ledge(doc, to);
       if (!edge) return null;
       const under = this.under(doc, edge.land, user)?.id ?? null;
-      await doc.update({ ...edge.land, elevation: edge.drop }, this.opts());
+      await doc.update({ ...edge.land, elevation: edge.drop }, { ...Compat.unblocked(doc.id), ...this.opts() });
       const fell = await this.fall(doc, { drop: edge.drop, base: 0 }, { why: L(`${LANG}.Climb.Edge.${edge.opening ? "WentIn" : "WentOff"}`, { name: esc(doc.name ?? "") }), target: under });
       return { height: fell };
     }
     const target = this.under(doc, to, user)?.id ?? null;
     await doc.unsetFlag(MODULE_ID, CLIMB_FLAG);
-    await doc.update(to, this.opts());
+    await doc.update(to, { ...Compat.unblocked(doc.id), ...this.opts() });
     const height = await this.fall(doc, { drop: heightAt(st), base: st.base }, { why: L(`${LANG}.Climb.Fall.LetGo`, { name: esc(doc.name ?? "") }), target });
     return { height };
   },
@@ -734,7 +734,7 @@ export const Climb = {
         const head = sc.tiles?.get(st.to);
         const foot = sc.tiles?.get(st.id);
         await doc.unsetFlag(MODULE_ID, CLIMB_FLAG);
-        await doc.update({ ...(head ? landing(head, size.w, size.h) : {}), elevation: elevationAfter({ base: st.base, height: st.height, floorFrom: foot ? this.floorAt(this.mid(foot), sc) : 0, floorTo: head ? this.floorAt(this.mid(head), sc) : 0 }) }, this.opts());
+        await doc.update({ ...(head ? landing(head, size.w, size.h) : {}), elevation: elevationAfter({ base: st.base, height: st.height, floorFrom: foot ? this.floorAt(this.mid(foot), sc) : 0, floorTo: head ? this.floorAt(this.mid(head), sc) : 0 }) }, { ...Compat.unblocked(doc.id), ...this.opts() });
       } else {
         await doc.setFlag(MODULE_ID, CLIMB_FLAG, { ...st, at: land.at });
         await doc.update({ elevation: Math.round((st.base + land.at) * 10) / 10 }, this.opts());

@@ -106,7 +106,7 @@ export const HackFx = {
     const touched = (changes) => Object.keys(foundry.utils.flattenObject(changes ?? {})).some((k) => k.includes(`flags.${MODULE_ID}.hack`) || k.includes(`flags.${MODULE_ID}.-=hack`));
     Hooks.on("updateActor", (actor, changes, options, userId) => touched(changes) && this.syncLinks(userId));
     Hooks.on("updateToken", (doc, changes, options, userId) => touched(changes) && this.syncLinks(userId));
-    Hooks.on("canvasReady", () => setTimeout(() => this.syncLinks(), 2500));
+    Hooks.on("canvasReady", () => { setTimeout(() => this.syncLinks(), 2500); });
     Hooks.on(`${MODULE_ID}.fxChanged`, () => this.syncLinks());
   },
 

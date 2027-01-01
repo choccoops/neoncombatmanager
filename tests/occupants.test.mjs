@@ -761,7 +761,7 @@ const tagged = (content = '<div class="rollcard"></div>') => {
 
 test("shooting at someone aboard: the range to the vehicle, their own REF and dodge, their seat's glass, and the card says so", async () => {
   const { Dv } = await import("../scripts/arsenal/dv.js");
-  game.tables = { getName: (name) => (name === "DV Pistol" ? { results: [{ range: [0, 6], text: "13" }, { range: [7, 12], text: "15" }] } : null) };
+  game.tables = { getName: (name) => (name === "DV Pistol" ? { results: [{ range: [0, 6], description: "13" }, { range: [7, 12], description: "15" }] } : null) };
   Dv.clear();
   const fury = person("Fury", [gun]);
   const me = makeToken(fury, 0);

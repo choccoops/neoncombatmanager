@@ -84,7 +84,7 @@ export const Screen = {
   init() {
     const soon = debounce(() => this.refresh(), 120);
     Hooks.on("pauseGame", () => this.refresh());
-    for (const h of ["updateCombat", "deleteCombat", "createActiveEffect", "deleteActiveEffect", "updateActiveEffect", "controlToken", "canvasReady", `${MODULE_ID}.fxChanged`, `${MODULE_ID}.refreshUI`]) Hooks.on(h, () => soon());
+    for (const h of ["updateCombat", "deleteCombat", "createActiveEffect", "deleteActiveEffect", "updateActiveEffect", "controlToken", "canvasReady", `${MODULE_ID}.fxChanged`, `${MODULE_ID}.refreshUI`]) Hooks.on(h, () => { soon(); });
   },
 
   /** What this client's characters have running. */

@@ -47,12 +47,12 @@ export const Cover = {
       Compat.addSceneTools(controls, [{ name: "ncm-cover-repair", title: T("Tool.Repair"), icon: "fa-solid fa-trowel-bricks", onClick: () => this.repair() }]);
     });
     const soon = debounce(() => this.drawLabels(), 150);
-    for (const h of ["canvasReady", "createWall", "updateWall", "deleteWall", `${MODULE_ID}.coverChanged`]) Hooks.on(h, () => soon());
+    for (const h of ["canvasReady", "createWall", "updateWall", "deleteWall", `${MODULE_ID}.coverChanged`]) Hooks.on(h, () => { soon(); });
     Hooks.on("canvasTearDown", () => this.clearLabels());
-    Compat.onPreMove((doc, changes, options, userId) => this.moveWarning(doc, changes, userId));
+    Compat.onPreMove((doc, changes, options, userId) => { this.moveWarning(doc, changes, userId); });
     // Cover pieces as barriers: the GM's client keeps each piece's walls in step with its token.
     const pieces = debounce(() => this.syncPieces(), 100);
-    Hooks.on("canvasReady", () => pieces());
+    Hooks.on("canvasReady", () => { pieces(); });
     Hooks.on(`${MODULE_ID}.coverChanged`, (scene) => (scene && scene !== canvas?.scene ? this.syncPieces(scene) : pieces()));
     for (const h of ["createToken", "updateToken", "deleteToken"]) {
       Hooks.on(h, (doc) => {
@@ -64,8 +64,10 @@ export const Cover = {
     }
     Hooks.once("ready", () => this.wrapCollision());
     Socket.on("coverDamage", (data) => this.damageAsGM(data));
-    Socket.on("coverRepair", (data) => this.repairAsGM(data));
-    Socket.on("coverTag", (data) => this.tagAsGM(data));
+    // Repairing and tagging are the GM's (their tools are): nobody else's request is taken.
+    const gm = (fn) => (data, userId) => (game.users?.get?.(userId)?.isGM ? fn(data) : 0);
+    Socket.on("coverRepair", gm((data) => this.repairAsGM(data)));
+    Socket.on("coverTag", gm((data) => this.tagAsGM(data)));
   },
 
   get on() {

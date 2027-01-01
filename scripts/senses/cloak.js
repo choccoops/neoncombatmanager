@@ -97,7 +97,7 @@ export const Cloak = {
 
   init() {
     const soon = debounce(() => this.sweep().catch((err) => console.error(`${MODULE_ID} | cloak`, err)), 400);
-    for (const h of ["updateToken", "createActiveEffect", "deleteActiveEffect", "canvasReady", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => soon());
+    for (const h of ["updateToken", "createActiveEffect", "deleteActiveEffect", "canvasReady", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => { soon(); });
     // In any light: Foundry decides who's drawn as it refreshes sight and each token; a cloak has the last word.
     Hooks.on("sightRefresh", () => this.veilAll());
     Hooks.on("refreshToken", (token) => this.veil(token));

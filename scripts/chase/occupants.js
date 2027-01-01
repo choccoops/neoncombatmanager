@@ -70,7 +70,7 @@ export const Occupants = {
       // who's in which seat, the GM's concealment, a portrait
       "updateActor",
       // driving by Personal Link
-      "createActiveEffect", "deleteActiveEffect"]) Hooks.on(h, () => soon());
+      "createActiveEffect", "deleteActiveEffect"]) Hooks.on(h, () => { soon(); });
     Hooks.on("targetToken", (user) => {
       if (user?.id === game.user?.id) this._onTargets();
       soon();

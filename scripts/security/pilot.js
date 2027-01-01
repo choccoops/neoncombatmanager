@@ -48,7 +48,7 @@ export const Pilot = {
     for (const [action, fn] of Object.entries({ secPilotTake: "_take", secPilotLet: "_let", secPilotSpend: "_spend" })) Socket.on(action, (data, userId) => this[fn](data, userId));
     // Everything handed out is checked again on load, on every scene, and whenever the setting moves.
     Hooks.once("ready", () => this.later());
-    for (const h of ["canvasReady", `${MODULE_ID}.securityPilots`]) Hooks.on(h, () => this.later());
+    for (const h of ["canvasReady", `${MODULE_ID}.securityPilots`]) Hooks.on(h, () => { this.later(); });
     Hooks.on("updateScene", (doc, changed) => {
       if ("active" in (changed ?? {})) this.later();
     });
@@ -65,14 +65,14 @@ export const Pilot = {
       if (this.of(doc)) Security.queue(() => this.moved(doc, userId));
     });
     // A dive with no NET Actions left this Turn can't start the unit's move (as Neon At Home refuses the Action).
-    Compat.onPreMove((doc, changes) => this.mayMove(doc, changes));
+    Compat.onPreMove((doc, changes) => this.mayMove(doc, changes)); // may cancel
     // The pilot's own client: its eyes, following it.
     const look = debounce(() => this.see(), 60);
     Hooks.on("updateToken", (doc, changed) => {
       const f = changed?.flags?.[MODULE_ID];
       if (this.eyes.has(doc.id) || (f && (PILOT_FLAG in f || `-=${PILOT_FLAG}` in f)) || ("x" in (changed ?? {}) || "y" in (changed ?? {}) || "rotation" in (changed ?? {})) && this.mine(doc)) look();
     });
-    Hooks.on("canvasReady", () => look());
+    Hooks.on("canvasReady", () => { look(); });
     Hooks.on(`${MODULE_ID}.securityPilots`, () => look());
     Hooks.on("canvasTearDown", () => this.blind());
     Hooks.on("renderTokenHUD", (hud, html) => this.hud(hud, html));
@@ -658,7 +658,7 @@ export const Pilot = {
       const src = Security.eye(eyeId(id), t, this.eyeData(t.document), { refresh: false });
       if (src) this.eyes.set(id, src);
     }
-    canvas.perception?.update?.({ refreshVision: true, refreshLighting: true });
+    canvas.perception?.update?.({ initializeVisionModes: true, refreshVision: true, refreshLighting: true });
     return this.eyes.size;
   },
 

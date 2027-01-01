@@ -23,10 +23,10 @@ game.socket.emit = (name, msg) => emitted.push(msg);
 const diwako = (on) => (on ? game.modules.set(DIWAKO, { id: DIWAKO, active: true }) : game.modules.delete(DIWAKO));
 
 const TABLES = {
-  "DV Rifle": [{ range: [0, 6], text: "17" }, { range: [7, 12], text: "16" }, { range: [13, 50], text: "15" }],
-  "Autofire (Rifle 4)": [{ range: [0, 12], text: "22" }, { range: [13, 25], text: "20" }, { range: [26, 999], text: "-1" }],
-  "DV Grenade": [{ range: [0, 6], text: "16" }, { range: [7, 50], text: "15" }],
-  "Autofire (SMG 3)": [{ range: [0, 50], text: "19" }]
+  "DV Rifle": [{ range: [0, 6], description: "17" }, { range: [7, 12], description: "16" }, { range: [13, 50], description: "15" }],
+  "Autofire (Rifle 4)": [{ range: [0, 12], description: "22" }, { range: [13, 25], description: "20" }, { range: [26, 999], description: "-1" }],
+  "DV Grenade": [{ range: [0, 6], description: "16" }, { range: [7, 50], description: "15" }],
+  "Autofire (SMG 3)": [{ range: [0, 50], description: "19" }]
 };
 game.tables = { getName: (n) => (TABLES[n] ? { results: TABLES[n] } : null) };
 

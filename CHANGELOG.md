@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.92.2
+
+**Checked against Foundry 13.351's and Cyberpunk RED 0.93.3's own source** before its first live table.
+What was wrong is fixed below. Tested with stand-ins that behave as the source does; most of it still wants a look at a table.
+
+- **Looking through a camera with no token of your own on the map broke sight there.** With *Security:
+  tokens to attack* off, or a camera with no HP, Foundry failed each time it worked out what you could see. It works now.
+- **Walls stopped moves this module makes.** Foundry v13 holds them to walls, where v12 didn't. Someone held in a Grapple
+  was left behind at a corner, and letting go of a climb or going off a ledge could leave the token where it was, still up
+  high. Carried, thrown, falling and chased tokens now get where they should.
+- **More listeners that could stop other features.** As with No Signal in 1.92.1: a setting that was off, or nothing to do,
+  could end a Foundry step for every module after it (a map loading, a token or an Item changing). Each is fixed, and
+  the release checks now look for them.
+- **Players' requests go by who really sent them.** A player who knew how could have sent one in the GM's name. Repairing
+  and tagging cover is now the GM's alone.
+- **Chat:** Up in an empty box opens your last message to edit again (it stopped after the first thing you sent). The
+  speak-as controls come back when the chat box moves between the sidebar and the map. Merged messages lose their
+  repeated header again, and narration has its look back.
+- **Visual novel stage:** the chat box and notifications no longer disappear with the rest of the screen.
+- **An Item dropped on a character's token** is picked up once, and nothing else also takes the drop.
+- **Initiative carousel:** *Under the scene tabs* could put it at the bottom of the screen. v13's tabs are down the side, so it
+  stays at the top.
+- **The Neon look** reaches v13's chat, sidebar tabs, scene controls, scene tabs and hotbar again.
+- The Humanity Loss window shows its hint in the *what happened* box again.
+- Camera and far-sight views no longer leave pictures behind in memory. An animation that fails stops, instead of failing
+  every frame.
+- **Quieter console:** no more warnings from here about a message's `user`, a table result's `text`, a token's `target` or the
+  sidebar's `activateTab`. `api.lights.flash(token)` takes a token by itself.
+
 ## 1.92.1
 
 **Lights, checked against Foundry 13.351's own source.** 1.92.0 was written from memory of it. What was wrong is fixed

@@ -102,7 +102,7 @@ export const Stage = {
     Hooks.on("createChatMessage", (message) => this.onMessage(message));
     Hooks.on("updateActor", (actor) => (this.cast.some((c) => c.id === actor.id) ? this.render() : this.renderDock()));
     // Who you can speak as follows the scene.
-    for (const hook of ["canvasReady", "createToken", "deleteToken", "updateToken"]) Hooks.on(hook, () => this.renderDock());
+    for (const hook of ["canvasReady", "createToken", "deleteToken", "updateToken"]) Hooks.on(hook, () => { this.renderDock(); });
     Hooks.on("collapseSidebar", () => this.render());
   },
 
@@ -382,7 +382,8 @@ export const Stage = {
    */
   renderDock() {
     if (typeof document === "undefined") return;
-    const form = document.querySelector("#chat-form, #chat-message")?.closest("form") ?? document.querySelector("#chat-form");
+    // The log's form, while the chat box is in it (Foundry keeps the box by the notifications when the chat tab is shut).
+    const form = document.querySelector("#chat-message")?.closest(".chat-form") ?? null;
     let dock = document.getElementById("ncm-stage-dock");
     if (!form || !(Settings.get("chatSpeakAs") || this.enabled)) {
       dock?.remove();

@@ -66,7 +66,7 @@ export const Humanity = {
     const any = list.some((c) => c.picked);
     const rows = list.map((c, i) => `<label class="ncm-check"><input type="checkbox" name="who-${i}"${!any || c.picked ? " checked" : ""}> ${esc(c.actor.name)} <em>(${L(`${LANG}.Humanity.Has`, { n: Number(c.actor.system?.derivedStats?.humanity?.value) || 0 })})</em></label>`).join("");
     const content = `<div class="ncm-grid ncm-humanity">`
-      + `<label>${L(`${LANG}.Humanity.What`)}<textarea name="text" rows="3" placeholder="${esc(L(`${LANG}.Humanity.WhatHint`))}"></textarea></label>`
+      + `<label>${L(`${LANG}.Humanity.What`)}<textarea name="text" rows="3"></textarea></label>`
       + `<label>${L(`${LANG}.Humanity.Amount`)}<select name="formula">${FORMULAS.map((f) => `<option value="${f}">${f}</option>`).join("")}<option value="">${L(`${LANG}.Humanity.Other`)}</option></select></label>`
       + `<label>${L(`${LANG}.Humanity.OtherAmount`)}<input type="text" name="custom" placeholder="5d6, 1d10, 3"></label>`
       + `<p class="ncm-ref">${L(`${LANG}.Humanity.Who`)}</p>${rows}</div>`;
@@ -74,6 +74,8 @@ export const Humanity = {
       window: { title: L(`${LANG}.Humanity.Title`) },
       classes: ["neon-combat", "ncm-dialog"],
       content,
+      // Foundry takes a textarea's placeholder out of a dialog's content: given to it here.
+      render: (event, dialog) => dialog?.element?.querySelector?.('textarea[name="text"]')?.setAttribute("placeholder", L(`${LANG}.Humanity.WhatHint`)),
       ok: {
         label: L(`${LANG}.Humanity.Call`),
         callback: (event, button) => {

@@ -125,7 +125,7 @@ export const WeatherFx = {
     const soon = debounce(() => this.syncAll().catch((err) => console.error(`${MODULE_ID} | scene weather`, err)), 500);
     this.soon = soon;
     for (const h of [`${NEON_HUB_ID}.weatherChanged`, `${NEON_HUB_ID}.calendarChanged`, `${MODULE_ID}.environmentConfig`, "updateWorldTime", "canvasReady"]) {
-      Hooks.on(h, () => soon());
+      Hooks.on(h, () => { soon(); });
     }
     // A player arriving on a scene, or a scene's weather mode changing.
     Hooks.on("updateUser", (user, changed) => {
@@ -135,7 +135,7 @@ export const WeatherFx = {
       if (changed?.flags?.[MODULE_ID] && FLAG_KEYS.some((k) => k in changed.flags[MODULE_ID])) soon();
       if (scene.id === canvas?.scene?.id && ("weather" in (changed ?? {}) || changed?.flags?.[MODULE_ID])) this.ambience();
     });
-    Hooks.on("canvasReady", () => this.ambience());
+    Hooks.on("canvasReady", () => { this.ambience(); });
     Hooks.on("canvasTearDown", () => this.stopAmbience());
     Hooks.on(`${MODULE_ID}.fxChanged`, () => this.ambience());
   },
