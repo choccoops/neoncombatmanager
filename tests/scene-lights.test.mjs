@@ -2,6 +2,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { registerSettings, asGM, notes, missingKeys } from "./helpers/foundry.mjs";
+import { LightSource, PlacedLight, Collection, lightCanvas, deprecated } from "./helpers/lights.mjs";
 
 const M = "cpr-neon-combat-manager";
 const Settings = await registerSettings();
@@ -197,36 +198,7 @@ let updates;
 let sources;
 let written;
 
-/** A light source as far as it's used: data kept with the colour as a number, a shape for each initialize, uniforms set by the layers' updates. */
-class Source {
-  constructor({ sourceId, object }) {
-    Object.assign(this, { sourceId, object, data: { color: null }, shapes: 0, paints: 0, colorRGB: [1, 1, 1] });
-    this.layers = Object.fromEntries(["background", "coloration", "illumination"].map((l) => [l, { shader: { uniforms: {} } }]));
-  }
-  get active() {
-    return !this.data.disabled;
-  }
-  initialize(d) {
-    Object.assign(this.data, d);
-    if ("color" in d) this.data.color = d.color === null ? null : typeof d.color === "string" ? parseInt(d.color.slice(1), 16) : Number(d.color);
-    this.shape = { n: ++this.shapes, contains: () => true };
-    this.update();
-  }
-  update() {
-    this.colorRGB = this.data.color === null ? [1, 1, 1] : [16, 8, 0].map((s) => ((this.data.color >> s) & 255) / 255);
-    this._updateColorationUniforms();
-    this._updateIlluminationUniforms();
-  }
-  _updateColorationUniforms() {
-    this.paints++;
-    Object.assign(this.layers.coloration.shader.uniforms, { color: this.colorRGB, colorationAlpha: this.data.alpha * 2 });
-  }
-  _updateIlluminationUniforms() {
-    this.layers.illumination.shader.uniforms.exposure = this.data.luminosity;
-  }
-  _updateBackgroundUniforms() {}
-}
-let SourceClass = Source;
+let stage;
 
 const applied = (o, path, v) => {
   const keys = path.split(".");
@@ -241,16 +213,7 @@ function light(id, { config = {}, ...data } = {}) {
     id, documentName: "AmbientLight", parent: canvas.scene, x: 500, y: 500, rotation: 0, hidden: false, flags: {},
     config: { ...BASE, darkness: { min: 0, max: 1 }, negative: false, animation: { type: "torch" }, ...config }, ...data
   };
-  doc.object = {
-    document: doc,
-    initializeLightSource() {
-      this.lightSource ??= new SourceClass({ sourceId: `AmbientLight.${id}`, object: this });
-      const c = doc.config;
-      const dark = canvas.environment.darknessLevel;
-      this.lightSource.initialize({ x: doc.x, y: doc.y, rotation: doc.rotation, dim: c.dim * 50, bright: c.bright * 50, angle: c.angle, alpha: c.alpha, luminosity: c.luminosity, color: c.color, animation: c.animation, disabled: doc.hidden || dark < c.darkness.min || dark > c.darkness.max });
-      sources.set(this.lightSource.sourceId, this.lightSource);
-    }
-  };
+  doc.object = new PlacedLight(doc);
   canvas.scene.lights.set(id, doc);
   doc.object.initializeLightSource();
   return doc;
@@ -259,7 +222,7 @@ const src = (doc) => doc.object.lightSource;
 const step = (ms) => {
   now += ms;
   server += ms;
-  for (const f of [...ticks]) f();
+  stage.frame();
 };
 const PULSE = { duration: 1000, keyframes: [{ at: 0, alpha: 0.2 }, { at: 500, alpha: 0.8 }] };
 
@@ -275,32 +238,43 @@ beforeEach(async () => {
   SceneLights.live.clear();
   SceneLights.previews.clear();
   SceneLights.rest();
-  Object.assign(SceneLights, { _mode: null, _down: false, over: 0, clipboard: null, _sight: -Infinity, cheap: { color: null, alpha: null, luminosity: null } });
+  Object.assign(SceneLights, { _mode: null, _down: false, over: 0, clipboard: null, _sight: -Infinity });
   SceneLights._told.clear();
   Lights.gate.clear();
-  SourceClass = Source;
+  CONFIG.Canvas = { lightSourceClass: LightSource };
+  deprecated.length = 0;
   now += 100000;
   // On a whole second, so that a timeline of a second starts here.
   server = Math.ceil(server / 60000) * 60000;
-  [ticks, updates, sources, written] = [new Set(), [], new Map(), []];
-  const lights = new (class extends Map {
-    [Symbol.iterator]() {
-      return this.values();
-    }
-  })();
+  written = [];
+  const lights = new Collection();
   const scene = { id: "s1", grid: { size: 100 }, lights, async updateEmbeddedDocuments(type, list) {
     written.push(...list);
     for (const { _id, ...change } of list) {
       const doc = lights.get(_id);
       for (const [k, v] of Object.entries(change)) applied(doc, k, v);
+      // Foundry sets the light up again on any update, its flags' too.
+      doc.object.initializeLightSource();
       Hooks.callAll("updateAmbientLight", doc, change, {}, "gm1");
     }
   } };
-  globalThis.canvas = {
-    ready: true, scene, environment: { darknessLevel: 0.5 }, dimensions: { size: 100, distance: 2, distancePixels: 50, maxR: 10000 }, effects: { lightSources: sources },
-    lighting: { controlled: [], preview: { children: [] } }, perception: { update: (f) => updates.push(f) }, app: { ticker: { add: (f) => ticks.add(f), remove: (f) => ticks.delete(f) } }
-  };
+  stage = lightCanvas({ scene });
+  ({ ticks, updates } = stage);
+  sources = canvas.effects.lightSources;
 });
+
+/** A light's window or a drag: its stand-in out, the light's own source off. */
+function standIn(doc, change = {}) {
+  const stand = doc.object.clone(change);
+  stand.initializeLightSource();
+  doc.object.initializeLightSource({ deleted: true });
+  return stand;
+}
+/** And back: as Foundry does when the window closes or the drag ends. */
+function standDown(doc, stand) {
+  stand.destroySource();
+  doc.object.initializeLightSource();
+}
 
 test("it plays on the light's own source, in step with the clock, and writes nothing", async () => {
   const doc = light("a");
@@ -320,7 +294,7 @@ test("it plays on the light's own source, in step with the clock, and writes not
   assert.deepEqual([src(other).shapes, src(other).data.alpha], [1, 0.5], "a plain light is left alone");
   await SceneLights.clear(doc);
   assert.deepEqual([src(doc).data.alpha, src(doc).data.animation.type, doc.flags[M].animation], [0.5, "torch", undefined], "its saved self again");
-  assert.equal(ticks.size, 0, "nothing runs with nothing to play");
+  assert.equal(ticks.length, 0, "nothing runs with nothing to play");
 });
 
 test("colour and brightness cost no shape and no refresh; reach and direction do, and not every frame", async () => {
@@ -333,7 +307,6 @@ test("colour and brightness cost no shape and no refresh; reach and direction do
   for (let i = 0; i < 100; i++) step(16);
   assert.equal(src(lamp).shapes, before);
   assert.deepEqual(updates, []);
-  assert.deepEqual(SceneLights.cheap, { color: true, alpha: true, luminosity: true });
   await SceneLights.set(beam, "lighthouse");
   step(40);
   const turned = src(beam).shapes;
@@ -343,23 +316,6 @@ test("colour and brightness cost no shape and no refresh; reach and direction do
   assert.ok(shapes > 20 && shapes <= 1600 / 33 + 1, `${shapes} in 1.6 s`);
   const sight = updates.filter((u) => u.refreshVision).length;
   assert.ok(sight > 5 && sight <= 17, `${sight} for sight`);
-});
-
-test("where the shaders won't take a colour by itself, the whole light is set up instead", async () => {
-  SourceClass = class extends Source {
-    _updateColorationUniforms() {}
-  };
-  const doc = light("a");
-  await SceneLights.set(doc, { duration: 2000, keyframes: [{ at: 0, color: "#ff0000" }, { at: 1000, color: "#0000ff" }] });
-  const info = console.info;
-  const said = [];
-  console.info = (m) => said.push(m);
-  for (let i = 0; i < 30; i++) step(40);
-  console.info = info;
-  assert.equal(SceneLights.cheap.color, false);
-  assert.ok(src(doc).shapes > 20);
-  assert.equal(said.length, 1, "said once");
-  assert.notEqual(src(doc).data.color, 0xff0000);
 });
 
 test("a light switched off, outside its darkness, or off in its timeline isn't drawn; the tab away, nothing moves", async () => {
@@ -373,6 +329,7 @@ test("a light switched off, outside its darkness, or off in its timeline isn't d
   assert.equal(src(doc).data.disabled, false);
   doc.hidden = true;
   doc.object.initializeLightSource();
+  step(40);
   const n = src(doc).shapes;
   for (let i = 0; i < 60; i++) step(40);
   assert.deepEqual([src(doc).data.disabled, src(doc).shapes], [true, n]);
@@ -405,19 +362,16 @@ test("Foundry sets a light up again (edited, a wall): it goes on from the new se
   assert.equal(src(doc).data.animation.type, null);
   assert.ok(Math.abs(src(doc).data.dim - 50 * (30 - 20 * 0.44)) < 20, `from its new reach: ${src(doc).data.dim}`);
   // Foundry takes the light's own source off while its stand-in is out.
-  sources.delete("AmbientLight.a");
-  const copy = { ...doc, x: 900 };
-  const stand = new Source({ sourceId: "AmbientLight.a.preview" });
-  stand.initialize({ x: 900, alpha: 0.5, dim: 1500, bright: 300, angle: 360, rotation: 0, luminosity: 0.5, color: "#ffffff", animation: { type: "torch" }, disabled: false });
-  sources.set(stand.sourceId, stand);
-  canvas.lighting.preview.children.push({ document: copy, lightSource: stand });
-  const n = src(doc).shapes;
+  const stand = standIn(doc, { x: 900 });
   step(40);
-  assert.equal(stand.data.animation.type, null);
-  assert.deepEqual([stand.data.x, src(doc).shapes], [900, n]);
-  sources.delete(stand.sourceId);
+  assert.equal(stand.lightSource.data.animation.type, null);
+  assert.deepEqual([stand.lightSource.data.x, sources.size], [900, 1]);
+  stand.destroySource();
   step(40);
   assert.equal(SceneLights.live.get("a").drawn, null, "none out: nothing to draw on");
+  doc.object.initializeLightSource();
+  step(40);
+  assert.equal(src(doc).data.animation.type, null, "and on, from where it was put down");
 });
 
 test("deleted, or the scene left: nothing goes on", async () => {
@@ -427,12 +381,12 @@ test("deleted, or the scene left: nothing goes on", async () => {
   canvas.scene.lights.delete("a");
   sources.clear();
   Hooks.callAll("deleteAmbientLight", doc);
-  assert.deepEqual([SceneLights.live.size, ticks.size], [0, 0]);
+  assert.deepEqual([SceneLights.live.size, ticks.length], [0, 0]);
   const two = light("b");
   await SceneLights.set(two, PULSE);
   Hooks.callAll("canvasTearDown", canvas);
   Hooks.callAll("updateAmbientLight", two, {});
-  assert.deepEqual([SceneLights.live.size, ticks.size], [0, 0]);
+  assert.deepEqual([SceneLights.live.size, ticks.length], [0, 0]);
   Hooks.callAll("canvasReady", canvas);
   assert.equal(SceneLights.live.size, 1);
 });
@@ -466,12 +420,13 @@ test("all the lights on a screen keep to three flashes a second, muzzle flashes 
   const docs = Array.from({ length: 10 }, (_, i) => light(`l${i}`));
   for (const [i, d] of docs.entries()) await SceneLights.set(d, { duration: 700 + i * 37, phase: i * 90, keyframes: [{ at: 0, alpha: 1, luminosity: 1, ease: "hold" }, { at: 300, alpha: 0, luminosity: 0, ease: "hold" }] });
   const rises = [];
-  const last = new Map();
+  // From the first frame on: a flash in it counts.
+  const last = new Map(docs.map((d) => [d, src(d).data.alpha]));
   for (let i = 0; i < 1500; i++) {
     step(16);
     for (const d of docs) {
       const v = src(d).data.alpha;
-      if (v - (last.get(d) ?? v) > 0.1 && !(now - rises.at(-1) <= 30)) rises.push(now);
+      if (v - last.get(d) > 0.1 && !(now - rises.at(-1) <= 30)) rises.push(now);
       last.set(d, v);
     }
   }
@@ -509,6 +464,124 @@ test("one turn works out only so many shapes, and every light gets its share", a
   }
   const got = docs.map((d, i) => src(d).shapes - start[i]);
   assert.ok(Math.min(...got) > 20 && Math.max(...got) - Math.min(...got) <= 10, got.join());
+});
+
+test("its window open, its stand-in plays; saved from the editor meanwhile, the plain light doesn't shine under it", async () => {
+  const doc = light("a");
+  await SceneLights.set(doc, PULSE);
+  step(40);
+  const stand = standIn(doc);
+  await SceneLights.set(doc, { duration: 2000, keyframes: [{ at: 0, alpha: 0.2, color: "#00ff00" }, { at: 1000, alpha: 0.4 }] });
+  assert.equal(sources.size, 2, "Foundry puts the light's own back");
+  for (let i = 0; i < 30; i++) step(40);
+  assert.deepEqual([...sources.keys()], ["AmbientLight.a.preview"]);
+  assert.ok(stand.lightSource.data.alpha < 0.45);
+  // Taken off with the window still open: one plain light, not two.
+  await SceneLights.clear(doc);
+  assert.equal(sources.size, 1);
+  assert.deepEqual([stand.lightSource.data.alpha, stand.lightSource.data.animation.type], [0.5, "torch"]);
+  standDown(doc, stand);
+  step(40);
+  assert.deepEqual([...sources.keys()], ["AmbientLight.a"]);
+});
+
+test("dragged while it's off in its timeline: the stand-in plays, and the light's own stays dark", async () => {
+  const doc = light("a");
+  await SceneLights.set(doc, { duration: 2000, keyframes: [{ at: 0, hidden: true }, { at: 1000, alpha: 0.9 }] });
+  step(40);
+  assert.equal(src(doc).data.disabled, true);
+  const stand = standIn(doc, { x: 900 });
+  for (let i = 0; i < 30; i++) step(40);
+  assert.deepEqual([stand.lightSource.active, sources.size], [true, 1], "Foundry leaves a disabled one on; it's taken off");
+  standDown(doc, stand);
+  for (let i = 0; i < 60; i++) step(40);
+  assert.equal(SceneLights.live.get("a").source, src(doc));
+});
+
+test("Foundry's own animation is held with its shaders, and both come back, whenever the light is off", async () => {
+  const kinds = (doc) => Object.values(src(doc).layers).map((l) => l.shader?.kind);
+  // It starts off: the change of animation may only be made once it's lit.
+  const doc = light("a");
+  step(40);
+  assert.deepEqual(kinds(doc), ["torch", "torch", "torch"]);
+  await SceneLights.set(doc, { duration: 2000, keyframes: [{ at: 0, hidden: true }, { at: 1000, alpha: 0.9 }] });
+  step(40);
+  assert.equal(src(doc).data.disabled, true);
+  for (let i = 0; i < 30; i++) step(40);
+  assert.deepEqual(kinds(doc), ["plain", "plain", "plain"]);
+  stage.animated.clear();
+  step(40);
+  assert.equal(stage.animated.size, 0, "Foundry doesn't animate it too");
+  // Switched off by the GM, the animation taken off, then switched on.
+  const turn = (hidden) => {
+    doc.hidden = hidden;
+    doc.object.initializeLightSource();
+  };
+  turn(true);
+  step(40);
+  await SceneLights.clear(doc);
+  turn(false);
+  step(40);
+  assert.deepEqual([src(doc).data.animation.type, ...kinds(doc)], ["torch", "torch", "torch", "torch"]);
+  // The same with no frame between.
+  await SceneLights.set(doc, PULSE);
+  for (let i = 0; i < 10; i++) step(40);
+  assert.equal(kinds(doc)[0], "plain");
+  turn(true);
+  await SceneLights.clear(doc);
+  turn(false);
+  step(40);
+  assert.equal(kinds(doc)[0], "torch");
+});
+
+test("every frame is whole: an outline at its own size, and each layer on the map that has something to show", async () => {
+  const size = light("size");
+  const glow = light("glow");
+  const gray = light("gray", { config: { color: null, animation: { type: null } } });
+  await SceneLights.set(size, { duration: 2000, keyframes: [{ at: 0, dim: 12, bright: 6 }, { at: 1000, dim: 4, bright: 2 }] });
+  await SceneLights.set(glow, { duration: 2000, keyframes: [{ at: 0, luminosity: 0.5, ease: "hold" }, { at: 500, luminosity: 0.7 }, { at: 1000, luminosity: 0.5, ease: "hold" }] });
+  await SceneLights.set(gray, { duration: 2000, keyframes: [{ at: 0, color: "#ff0000" }, { at: 1000, color: "#0000ff" }] });
+  step(16);
+  stage.torn.length = 0;
+  const seen = new Set();
+  for (let i = 0; i < 250; i++) {
+    step(16);
+    seen.add(stage.onMap.get(src(glow)).includes("background"));
+  }
+  assert.deepEqual(stage.torn, []);
+  assert.deepEqual([...seen].sort(), [false, true], "the background layer came and went");
+  assert.ok(stage.onMap.get(src(gray)).includes("coloration"), "a light with no colour of its own gets one");
+});
+
+test("a light with a priority takes the darkness it holds back along as it changes, and only then", async () => {
+  const doc = light("a", { config: { priority: 2 } });
+  await SceneLights.set(doc, "lighthouse");
+  step(40);
+  const asked = () => {
+    updates.length = 0;
+    for (let i = 0; i < 30; i++) step(40);
+    return updates.filter((u) => u.refreshEdges && u.initializeLighting && u.initializeVision).length;
+  };
+  assert.equal(asked(), 0, "no darkness on the map");
+  canvas.effects.darknessSources.set("d", {});
+  const n = asked();
+  assert.ok(n > 5 && n <= 13, String(n));
+  assert.equal(src(doc).data.animation.type, null, "its animation goes on through it");
+});
+
+test("the scene's global light isn't a lamp, and nothing Foundry warns about is asked", () => {
+  const everywhere = new LightSource({ sourceId: "globalLight" });
+  everywhere.initialize({ dim: 12000 });
+  everywhere.add();
+  canvas.environment.globalLightSource = everywhere;
+  canvas.scene.environment = { darknessLevel: 1, globalLight: { enabled: true, darkness: { max: 0.3 } } };
+  const asked = [];
+  canvas.effects.testInsideDarkness = (...a) => (asked.push(a), false);
+  assert.equal(Sources.lightAt({ x: 3000, y: 3000, width: 1, height: 1, elevation: 4, parent: canvas.scene }), "dark", "too dark for it");
+  assert.deepEqual(asked, [[{ x: 3050, y: 3050, elevation: 4 }]]);
+  light("a");
+  assert.equal(Compat.lightSources().length, 1);
+  assert.deepEqual(deprecated, []);
 });
 
 test("the visibility penalties go by the light as it's saved, lit or not at this moment", async () => {
@@ -571,12 +644,13 @@ test("players can't write: not through the API, and they're offered no buttons",
 test("copy and paste, to one light or several, in step or one after another", async () => {
   const [a, b, c] = ["a", "b", "c"].map((id) => light(id));
   await SceneLights.set(a, { ...PULSE, label: "Pulse" });
-  canvas.lighting.controlled = [a.object];
+  // v13's lights can't be selected: the one under the pointer.
+  canvas.lighting.hover = a.object;
   assert.ok(await SceneLights.copy());
   assert.equal(await SceneLights.paste([b, c], { stagger: 250 }), 2);
   assert.deepEqual([b, c].map((d) => SceneLights.of(d).phase), [0, 250]);
   assert.deepEqual(SceneLights.of(c).keyframes, SceneLights.of(a).keyframes);
-  // Without lights given: asked, with the selected ones ticked.
+  // Without lights given: asked, with that one ticked.
   const { prompt } = Compat.DialogV2;
   let asked = "";
   Compat.DialogV2.prompt = async (o) => {

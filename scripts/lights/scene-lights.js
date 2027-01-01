@@ -40,8 +40,6 @@ export const SceneLights = {
   clipboard: null,
   /** How many lights with an animation had no room, last time round. */
   over: 0,
-  /** Does changing only the uniforms work for color, alpha, luminosity? null: not tried yet. */
-  cheap: { color: null, alpha: null, luminosity: null },
   /** Injected in tests. */
   server: () => Compat.serverTime,
   _told: new Set(),
@@ -68,7 +66,7 @@ export const SceneLights = {
       foundry.utils.setProperty(changed, `flags.${MODULE_ID}.${ANIMATION}.startedAt`, Math.round(this.server()));
     });
     Hooks.on("getHeaderControlsAmbientLightConfig", (app, controls) => {
-      if (!game.user?.isGM || !isLight(app.document)) return;
+      if (!game.user?.isGM || !isLight(app.document) || !app.document.id) return;
       controls.unshift({ label: `${LANG}.PlacedLights.Animate`, icon: "fa-solid fa-film", action: "ncmAnimateLight", onClick: () => this.edit(app.document) });
     });
     Hooks.on("renderAmbientLightConfig", (app, html) => this.configButton(app, html));
@@ -100,9 +98,9 @@ export const SceneLights = {
     return old;
   },
 
-  /** Lights as documents, from whatever was given (placeables, documents, ids, uuids, or a list); default: the selected ones. */
+  /** Lights as documents, from whatever was given (placeables, documents, ids, uuids, or a list); default: the one under the pointer (v13's lights can't be selected). */
   docs(lights = null) {
-    const given = lights === null || lights === undefined ? canvas?.lighting?.controlled ?? [] : typeof lights === "string" || lights.document || isLight(lights) ? [lights] : [...lights];
+    const given = lights === null || lights === undefined ? [canvas?.lighting?.hover].filter(Boolean) : typeof lights === "string" || lights.document || isLight(lights) ? [lights] : [...lights];
     const found = given.map((l) => {
       if (typeof l !== "string") return l?.document ?? l;
       return canvas?.scene?.lights?.get?.(l) ?? fromUuidSync(l);
@@ -230,7 +228,7 @@ export const SceneLights = {
         continue;
       }
       if (old) this.restore(old);
-      this.live.set(doc.id, { id: doc.id, doc, timeline, key, still: trying?.still ?? null, source: null, drawn: null, held: null, last: -Infinity, sight: null, base: null, profile: null, mode: null, watch: null, shape: null, broken: false });
+      this.live.set(doc.id, { id: doc.id, doc, timeline, key, still: trying?.still ?? null, source: null, drawn: null, held: null, stilled: false, last: -Infinity, sight: null, base: null, profile: null, mode: null, watch: null, shape: null, broken: false });
     }
     // Deleted: Foundry has taken the source away with it.
     if (this.live.size) this.run();
@@ -246,15 +244,11 @@ export const SceneLights = {
   },
 
   run() {
-    const ticker = canvas?.app?.ticker;
-    if (this._ticking || !ticker) return;
-    const fn = () => this.tick();
-    ticker.add(fn);
-    this._ticking = { ticker, fn };
+    this._ticking ??= Compat.everyFrame(() => this.tick());
   },
 
   rest() {
-    this._ticking?.ticker.remove(this._ticking.fn);
+    this._ticking?.();
     this._ticking = null;
   },
 
@@ -297,7 +291,7 @@ export const SceneLights = {
       this._sight = now;
       for (const e of seen) e.sight = e.drawn;
     }
-    if (turn.lighting || seen?.length) Lights.refresh(!!seen?.length);
+    if (turn.lighting || seen?.length) Compat.refreshLights({ sight: !!seen?.length, edges: !!seen?.some?.((e) => Compat.castsEdges(e.source)) });
   },
 
   step(e, turn) {
@@ -306,14 +300,21 @@ export const SceneLights = {
       e.source = e.drawn = null;
       return;
     }
-    const { source, doc } = shown;
-    // A new source, or Foundry has set it up again (moved, edited, a wall changed): it's its saved self.
-    if (e.source !== source || (e.drawn && !this.holds(source, e.held))) {
-      if (e.source !== source) e.watch = null;
-      e.source = source;
+    const { source, doc, object, under } = shown;
+    // The light was updated while its stand-in is out (saved from the editor, say): one of them is enough.
+    if (under) Compat.dropLight(under);
+    if (e.source !== source) Object.assign(e, { source, drawn: null, watch: null, stilled: false });
+    else if (e.drawn && !this.holds(source, e.held)) {
+      // Foundry has set it up again (moved, edited, switched): it's its saved self.
       e.drawn = null;
+      if (e.stilled && source.data.disabled) {
+        Compat.rebuildLight(object);
+        e.source = object.lightSource;
+      }
+      e.stilled = false;
+      if (e.source !== source) return;
     }
-    if (!e.on) {
+    if (!e.on || !this.lit(doc)) {
       if (e.drawn) this.restore(e);
       return;
     }
@@ -323,19 +324,26 @@ export const SceneLights = {
     const want = this.dataAt(e, doc, s);
     const shape = shapeChanged(e.drawn, want);
     const paint = !want.disabled && e.drawn ? PAINT.filter((k) => k in want && want[k] !== e.drawn[k]) : [];
-    const again = shape || paint.some((k) => this.cheap[k] === false);
+    // A light with no colour of its own has no colour layer to change yet.
+    const again = shape || (paint.includes("color") && source.data.color === null);
     if (again && turn.shapes <= 0) return;
     e.last = turn.now;
     e.watch ??= new FlashWatch(e.profile, placedLevel(ownLook(e.base)));
     if (!e.watch.pass(s, turn.now, () => Lights.gate.reserve([turn.now], { gap: turn.mode === "reduced" ? SOFT_GAP : FLASH_GAP, wait: 0 }) !== null)) return;
     if (!again && !paint.length) return;
     if (!e.drawn) e.shape = source.shape ?? null;
-    if (again || !this.paint(source, want, paint)) {
+    if (again) {
       turn.shapes--;
-      source.initialize(e.drawn ? want : { ...want, animation: { ...STILL } });
+      // A disabled source would take the change of animation and keep the old one's shaders: it's held once it's lit.
+      const still = !want.disabled && !!source.data.animation?.type;
+      source.initialize(still ? { ...want, animation: { ...STILL } } : want);
+      e.stilled ||= still;
       turn.lighting = true;
       e.drawn = want;
-    } else e.drawn = { ...e.drawn, ...Object.fromEntries(paint.map((k) => [k, want[k]])) };
+    } else {
+      if (Compat.paintLight(source, Object.fromEntries(paint.map((k) => [k, want[k]])))) turn.lighting = true;
+      e.drawn = { ...e.drawn, ...Object.fromEntries(paint.map((k) => [k, want[k]])) };
+    }
     e.held = this.take(source, want);
   },
 
@@ -364,22 +372,6 @@ export const SceneLights = {
     return out;
   },
 
-  /** Colour and the like without the light's shape: tried one at a time until each is known to reach the shaders. */
-  paint(source, want, keys) {
-    // A light with no colour of its own has no colour layer to change yet.
-    if (keys.includes("color") && plain(source.data.color) === null) return false;
-    const pick = (list) => Object.fromEntries(list.map((k) => [k, want[k]]));
-    const known = keys.filter((k) => this.cheap[k]);
-    if (known.length && !Compat.paintLight(source, pick(known), { sure: true })) return false;
-    for (const k of keys.filter((x) => !this.cheap[x])) {
-      this.cheap[k] = Compat.paintLight(source, pick([k]));
-      if (this.cheap[k]) continue;
-      console.info(`${MODULE_ID} | Neon Lights: a light's ${k} can't be changed by itself on this Foundry; the whole light is set up again each time, which costs more.`);
-      return false;
-    }
-    return true;
-  },
-
   /** What a source holds after being given data (it keeps some of it in its own form), and whether it still does. */
   take(source, want) {
     return { ...Object.fromEntries(Object.keys(want).map((k) => [k, plain(source.data?.[k])])), still: source.data?.animation?.type ?? null };
@@ -390,15 +382,16 @@ export const SceneLights = {
 
   /** Back to the light as it's saved. */
   restore(e) {
-    const was = e.drawn;
-    const source = e.source;
-    Object.assign(e, { drawn: null, held: null, sight: null, watch: null, profile: null, last: -Infinity });
-    if (!was) return;
+    const { drawn, source, stilled } = e;
+    Object.assign(e, { drawn: null, held: null, stilled: false, sight: null, watch: null, profile: null, last: -Infinity });
+    if (!drawn) return;
     const shown = Compat.shownLight(e.doc);
     if (shown?.source !== source) return;
     try {
-      Compat.resetLight(shown);
-      Lights.refresh();
+      if (shown.under) Compat.dropLight(shown.under);
+      // Foundry's own animation back with its own shaders, even if the light is off.
+      if (stilled) Compat.rebuildLight(shown.object);
+      else Compat.resetLight(shown.object);
     } catch (err) {
       console.warn(`${MODULE_ID} | Neon Lights`, err);
     }
@@ -427,7 +420,7 @@ export const SceneLights = {
   steady() {
     const d = canvas?.dimensions ?? {};
     const px = d.distancePixels || (d.size ?? 100) / (d.distance || 2);
-    return [...this.live.values()].filter((e) => e.drawn && e.base).map((e) => ({
+    return [...this.live.values()].filter((e) => e.drawn && e.base && !e.source.suppressed).map((e) => ({
       x: e.source.data?.x ?? e.doc.x, y: e.source.data?.y ?? e.doc.y, dim: (Number(e.base.dim) || 0) * px, bright: (Number(e.base.bright) || 0) * px,
       contains: (x, y) => (typeof e.shape?.contains === "function" ? e.shape.contains(x, y) : true)
     }));
@@ -440,8 +433,8 @@ export const SceneLights = {
   /** A button in the light's own window, on its Animation tab. */
   configButton(app, html) {
     const root = Compat.element(html);
-    if (!root || !game.user?.isGM || !isLight(app.document) || root.querySelector(".ncm-animate-light")) return;
-    const tab = ["animation", "advanced", "basic"].map((t) => root.querySelector(`.tab[data-tab="${t}"]`)).find(Boolean) ?? root.querySelector(".window-content") ?? root;
+    if (!root || !game.user?.isGM || !isLight(app.document) || !app.document.id || root.querySelector(".ncm-animate-light")) return;
+    const tab = root.querySelector('.tab[data-tab="animation"]') ?? root.querySelector(".window-content") ?? root;
     const group = document.createElement("div");
     group.className = "form-group ncm-animate-light";
     group.innerHTML = `<label>${L(`${LANG}.PlacedLights.Title`)}</label><div class="form-fields"><button type="button"><i class="fa-solid fa-film" inert></i> ${L(`${LANG}.PlacedLights.${this.of(app.document) ? "EditAnimation" : "AddAnimation"}`)}</button></div><p class="hint">${L(`${LANG}.PlacedLights.ConfigHint`)}</p>`;
@@ -456,7 +449,7 @@ export const SceneLights = {
     return doc.name || L(`${LANG}.PlacedLights.LightName`, { n });
   },
 
-  /** GM: the editor for a light: the one given, the one selected, or one picked from a list. */
+  /** GM: the editor for a light: the one given, the one under the pointer, or one picked from a list. */
   async edit(light = null) {
     if (!this.allowed()) return null;
     let [doc] = this.docs(light);
@@ -478,7 +471,7 @@ export const SceneLights = {
     return t;
   },
 
-  /** GM: put what was copied on lights: those given, or picked from a list (the selected ones ticked). */
+  /** GM: put what was copied on lights: those given, or picked from a list. */
   async paste(lights = null, { stagger = 0 } = {}) {
     if (!this.allowed()) return 0;
     if (!this.clipboard) {

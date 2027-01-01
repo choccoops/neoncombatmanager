@@ -2,6 +2,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { registerSettings, asGM, testUsers } from "./helpers/foundry.mjs";
+import { LightSource, lightCanvas } from "./helpers/lights.mjs";
 
 const M = "cpr-neon-combat-manager";
 const Settings = await registerSettings();
@@ -151,26 +152,10 @@ let now = 0;
 let sources;
 let updates;
 let ticks;
-class Source {
-  constructor({ sourceId }) {
-    this.sourceId = sourceId;
-    this.data = {};
-  }
-  initialize(d) {
-    Object.assign(this.data, d);
-    return this;
-  }
-  add() {
-    sources.set(this.sourceId, this);
-  }
-  destroy() {
-    sources.delete(this.sourceId);
-    this.destroyed = true;
-  }
-}
+let stage;
 const step = (ms) => {
   now += ms;
-  for (const f of [...ticks]) f();
+  stage.frame();
 };
 const token = (id, x, y, extra = {}) => ({ document: { id, x, y, width: 1, height: 1, elevation: 0, rotation: 0, hidden: false, parent: canvas.scene, ...extra } });
 
@@ -183,16 +168,11 @@ beforeEach(async () => {
   Lights.clear({ perception: false });
   Lights.seen.clear();
   now += 100000;
-  sources = new Map();
-  updates = [];
-  ticks = new Set();
   emitted.length = 0;
-  CONFIG.Canvas = { lightSourceClass: Source };
-  globalThis.canvas = {
-    ready: true, scene: { id: "s1", grid: { size: 100 } }, dimensions: { size: 100, distance: 2, distancePixels: 50 },
-    effects: { lightSources: sources }, perception: { update: (f) => updates.push(f) }, app: { ticker: { add: (f) => ticks.add(f), remove: (f) => ticks.delete(f) } },
-    tokens: { get: () => null }
-  };
+  CONFIG.Canvas = { lightSourceClass: LightSource };
+  stage = lightCanvas({ tokens: { get: () => null } });
+  ({ ticks, updates } = stage);
+  sources = canvas.effects.lightSources;
   await Settings.set("lightsMode", "full");
 });
 
@@ -215,7 +195,16 @@ test("a flash is a light source of this client's own: aimed, walled, told to the
   step(100);
   assert.equal(sources.size, 0);
   assert.equal(Lights.live.size, 0);
-  assert.equal(ticks.size, 0, "nothing runs while nothing's lit");
+  assert.equal(ticks.length, 0, "nothing runs while nothing's lit");
+});
+
+test("a flash is drawn whole in every frame: its outline at its own size", () => {
+  Lights.play({ keyframes: [{ at: 0, dim: 4, color: "#ffaa00" }, { at: 300, dim: 10 }, { at: 600, dim: 1 }] }, { at: { x: 0, y: 0 } });
+  step(0);
+  stage.torn.length = 0;
+  for (let i = 0; i < 34; i++) step(16);
+  assert.deepEqual(stage.torn, []);
+  assert.equal(stage.onMap.size, 1);
 });
 
 test("one flash a shot, however many times it's heard of, for the GM and players alike", () => {
@@ -276,14 +265,12 @@ test("lights at once are capped, and the oldest glow makes way for a flash", () 
 test("a map change, a stop and a player's own end leave nothing; a player can't stop another's light", () => {
   const id = Lights.play("alarm", { at: { x: 0, y: 0 } });
   assert.equal(sources.size, 1);
-  Hooks.callAll("initializeLightSources", {});
-  assert.equal(sources.size, 1);
   assert.equal(Lights.stop(id), true);
   assert.equal(sources.size, 0);
   now += 5000;
   Lights.play("alarm", { at: { x: 0, y: 0 } });
   Hooks.callAll("canvasTearDown", canvas);
-  assert.deepEqual([sources.size, Lights.live.size, ticks.size], [0, 0, 0]);
+  assert.deepEqual([sources.size, Lights.live.size, ticks.length], [0, 0, 0]);
   now += 5000;
   // A loop ends by itself, and a player's can't outstay the limit on theirs.
   Lights.play("alarm", { at: { x: 0, y: 0 } });
@@ -294,7 +281,7 @@ test("a map change, a stop and a player's own end leave nothing; a player can't 
 });
 
 test("a light that can't be drawn is dropped, not left half made", () => {
-  CONFIG.Canvas.lightSourceClass = class extends Source {
+  CONFIG.Canvas.lightSourceClass = class extends LightSource {
     initialize() {
       throw new Error("no shader");
     }

@@ -638,7 +638,7 @@ moved by up to 0.4 seconds, or left out.
 ### Placed lights: `ncm.lights.placed`
 
 Animations kept on Ambient Lights. `light` is a light on the canvas, its document, its id (on the viewed scene), its
-uuid, or a list of them; without one, the lights selected.
+uuid, or a list of them; without one, the light under the pointer (Foundry v13 has no selected lights).
 
 | | |
 | --- | --- |
