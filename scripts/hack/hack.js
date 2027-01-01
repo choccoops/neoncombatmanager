@@ -725,10 +725,19 @@ export const Hack = {
     return candidates.filter((t) => (ids ?? []).includes(t.id)).slice(0, max);
   },
 
+  /** The WILL a target resists a Netrunner with: 2 at least on the sheet, less whatever lowers it. */
+  will(target) {
+    const now = CPR.stat(target, "will");
+    const sheet = Number(target?._source?.system?.stats?.will?.value ?? now) || 0;
+    // (mode 2 adds; any other kind of change gives the STAT its number)
+    const set = [...(target?.appliedEffects ?? [])].some((e) => (e.changes ?? []).some((c) => c.key === "system.stats.will.value" && Number(c.mode) !== 2));
+    return Rules.resistWill(sheet, now, set);
+  },
+
   /** What a target rolls against a Jack In or a rattled port: WILL + 1d10; a Netrunner against a Ghost, Interface + 1d10. */
   async resist(target, { ghost = false } = {}) {
     const rank = this.rig(target).rank;
-    const base = ghost && rank ? rank : CPR.stat(target, "will");
+    const base = ghost && rank ? rank : this.will(target);
     // A Polska Watchdog notices Ghosts.
     const dog = ghost ? Rules.watchdog(target.items) : 0;
     const netrunner = ghost && !!rank;
@@ -1293,7 +1302,7 @@ export const Hack = {
     const runner = found.runner;
     const key = found.key;
     if (!runner.actor?.isOwner && !Socket.ready()) return null;
-    const check = await CPR.skillCheck(target, "Concentration", { event, stat: "will" });
+    const check = await CPR.skillCheck(target, "Concentration", { event, stat: "will", statValue: this.will(target) });
     if (!check) return null;
     const dog = Rules.watchdog(target.items);
     const mineTotal = (Number(check.total ?? check.resultTotal) || 0) + dog;
@@ -1361,7 +1370,7 @@ export const Hack = {
   async spike(driver, message, { event = null } = {}) {
     if (!driver?.isOwner) return this._fail("NotYours");
     if (message?.getFlag?.(MODULE_ID, "done")) return null;
-    const check = await CPR.skillCheck(driver, Rules.NEURO_SPIKE.skill, { event, stat: "will" });
+    const check = await CPR.skillCheck(driver, Rules.NEURO_SPIKE.skill, { event, stat: "will", statValue: this.will(driver) });
     if (!check) return null;
     await Cards.mark(message);
     const total = Number(check.total ?? check.resultTotal) || 0;

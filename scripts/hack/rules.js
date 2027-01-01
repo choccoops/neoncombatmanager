@@ -569,6 +569,20 @@ export function quickhack({ total, dv, quiet = false, ghosted = false, targetNet
   return { hit, aware: !stays, ghostBroken: ghosted && !stays, noticeRoll: stays && targetNetrunner };
 }
 
+/** The least WILL anyone resists a Netrunner with, before what lowers it (most mooks' sheets say 0). */
+export const WILL_MIN = 2;
+
+/**
+ * The WILL a target resists with: the sheet's own number is at least WILL_MIN, and what raises or
+ * lowers it still counts on top (so a penalty may take it below).
+ * @param {number} sheet - the STAT before any effect
+ * @param {number} now - the STAT with its effects
+ * @param {boolean} [set] - an effect sets the STAT to a number of its own: that number stands
+ */
+export function resistWill(sheet, now, set = false) {
+  return set ? now : now + Math.max(0, WILL_MIN - sheet);
+}
+
 /** Getting kicked out: WILL + Concentration + 1d10 against Interface + 1d10. */
 export const eject = ({ target, runner }) => ({ ejected: Number(target) > Number(runner) });
 

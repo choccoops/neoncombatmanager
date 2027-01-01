@@ -322,14 +322,16 @@ export const CPR = {
    * Roll a Skill Check through Cyberpunk RED's own roll: its dialog (unless Ctrl-clicked), LUCK,
    * situational modifiers (including this module's conditions), critical dice and its roll card.
    * Without the skill it's the STAT alone. `secret` and `gmOnly`: who its card is for (see `say`).
+   * `statValue`: what `stat` counts as on this roll, when it isn't the sheet's number.
    * @returns {Promise<{total: number}|null>} null when cancelled
    */
-  async skillCheck(actor, skillName, { event = null, stat = "will", secret = false, gmOnly = false } = {}) {
+  async skillCheck(actor, skillName, { event = null, stat = "will", statValue = null, secret = false, gmOnly = false } = {}) {
     const skill = this.skill(actor, skillName);
     let roll = null;
     if (skill && typeof skill.createRoll === "function") roll = skill.createRoll("skill", actor);
     else if (typeof actor?.createRoll === "function") roll = actor.createRoll("stat", stat);
     if (!roll) return null;
+    if (statValue !== null && (skill?.system?.stat ?? stat) === stat) roll.statValue = statValue;
     const ev = event ?? { type: "click", ctrlKey: false, metaKey: false };
     if (typeof roll.handleRollDialog === "function") {
       const go = await roll.handleRollDialog(ev, actor, skill);
