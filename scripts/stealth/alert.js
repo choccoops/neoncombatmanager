@@ -152,12 +152,14 @@ export const Alert = {
     const all = Object.values(Rules.AWARE_CONDITIONS);
     for (const { actor, out } of this.enemies(combat)) {
       const mine = !out ? want : null;
-      const drop = all.filter((id) => id !== mine && Conditions.effects(actor, id).some((e) => e.getFlag?.(MODULE_ID, "managed") === MANAGED));
-      if (drop.length) await Conditions.remove(drop, actor, { managed: MANAGED });
-      if (mine && !Conditions.has(mine, actor)) await Conditions.add(mine, actor, { managed: MANAGED });
-      // Any that did stack (an older version, two GMs): one stays.
-      const twins = mine ? Conditions.effects(actor, mine).filter((e) => e.getFlag?.(MODULE_ID, "managed") === MANAGED).slice(1) : [];
-      if (twins.length && actor.isOwner) await actor.deleteEmbeddedDocuments("ActiveEffect", twins.map((e) => e.id));
+      await Conditions.queued(actor, async () => {
+        const drop = all.filter((id) => id !== mine && Conditions.effects(actor, id).some((e) => e.getFlag?.(MODULE_ID, "managed") === MANAGED));
+        if (drop.length) await Conditions._remove(drop, actor, { managed: MANAGED });
+        if (mine && !Conditions.has(mine, actor)) await Conditions._add(mine, actor, { managed: MANAGED });
+        // Any that did stack (an older version, two GMs): one stays.
+        const twins = mine ? Conditions.effects(actor, mine).filter((e) => e.getFlag?.(MODULE_ID, "managed") === MANAGED).slice(1) : [];
+        if (twins.length && actor.isOwner) await Conditions._delete(actor, twins.map((e) => e.id));
+      });
     }
   },
 

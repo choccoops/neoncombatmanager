@@ -10,6 +10,7 @@ const { CONDITIONS, BY_ID, CORE_STATUS_IDS } = await import("../scripts/conditio
 const { Registry, sightChanges } = await import("../scripts/conditions/registry.js");
 const { Conditions } = await import("../scripts/conditions/engine.js");
 const { Triggers } = await import("../scripts/conditions/triggers.js");
+const { Environment } = await import("../scripts/environment/environment.js");
 const { CLT, fromClt } = await import("../scripts/conditions/clt.js");
 const { needsRepair } = await import("../scripts/conditions/cpr-flags.js");
 // The engine loads this the first time a Critical Injury item is made. Loaded here, so that first hook isn't
@@ -164,7 +165,7 @@ test("Critical Injury conditions add CPR's own item; the item and the marker go 
   });
   const actor = makeActor({ name: "Limp" });
   await Conditions.add("brokenLeg", actor);
-  await settle();
+  await settle(12); // the condition is on first, then the item and the marker
   const item = actor.items.find((i) => i.type === "criticalInjury");
   assert.equal(item?.name, "Broken Leg");
   const marker = Conditions.effects(actor, "brokenLeg")[0];
@@ -355,9 +356,52 @@ test("an actor's trigger passes run one after another, each on what the last one
   assert.equal(asked.length, 1, "only the first had anything to delete");
   assert.deepEqual(Conditions.active(actor), []);
   // A pass that fails is its caller's to hear of, and doesn't stop the next.
-  const bad = Triggers.queued(actor, async () => { throw new Error("no"); });
-  const next = Triggers.queued(actor, async () => "ran");
+  const bad = Conditions.queued(actor, async () => { throw new Error("no"); });
+  const next = Conditions.queued(actor, async () => "ran");
   await assert.rejects(bad, /no/);
   assert.equal(await next, "ran");
-  assert.equal(Triggers._queue.size, 0);
+  assert.equal(Conditions._queue.size, 0);
+});
+
+test("everything at once on one actor: nothing is left, and nothing is asked for twice", async () => {
+  const actor = makeActor({ name: "Crowded" });
+  const ids = ["sleep", "blind", "deaf", "grappled", "suppressed"];
+  await Conditions.add(ids, actor);
+  await settle();
+  assert.ok(Conditions.has("prone", actor), "Sleep brought Prone along");
+  const { asked } = strictDeletes(actor);
+  const strict = actor.deleteEmbeddedDocuments;
+  const refused = [];
+  actor.deleteEmbeddedDocuments = function (...args) {
+    return strict.apply(this, args).catch((err) => {
+      refused.push(err.message);
+      throw err;
+    });
+  };
+  const all = Conditions.active(actor).map((c) => c.id);
+  assert.equal(all.length, 6);
+  const done = await Promise.allSettled([
+    Conditions.removeAll(actor),
+    Conditions.removeAll(actor),
+    Conditions.remove(["prone", "sleep", "onFireMild", "blind"], actor),
+    Conditions.remove(all, actor)
+  ]);
+  await settle();
+  assert.deepEqual(done.map((d) => d.status), Array(4).fill("fulfilled"));
+  assert.deepEqual(Conditions.active(actor), []);
+  assert.deepEqual(refused, []);
+  assert.equal(asked.flat().length, 6, "each effect once");
+  // The cascades, a toggle, the environment and the triggers in between: still no clash, and no one waits for themselves.
+  await Promise.all([
+    Conditions.add("sleep", actor),
+    Conditions.toggle("grappled", actor),
+    Conditions.removeAll(actor),
+    Environment.apply(actor, new Map()),
+    Triggers.evaluate(actor),
+    Conditions.removeAll(actor)
+  ]);
+  for (let i = 0; i < 50 && Conditions._queue.size; i++) await settle();
+  assert.equal(Conditions._queue.size, 0);
+  assert.deepEqual(Conditions.active(actor), [], "Sleep, gone again, brings no Prone");
+  assert.deepEqual(refused, []);
 });

@@ -105,10 +105,11 @@ export const EffectsCheck = {
    */
   async purge(actor, { expired = true } = {}) {
     if (!game.user?.isGM || !actor) return [];
-    const gone = this.report(actor).filter((r) => r.state === "orphan" || (expired && r.state === "expired"));
-    if (!gone.length) return [];
-    await Conditions.deleteEffects(actor, gone.map((r) => r.id));
-    return gone.map((r) => r.name);
+    return Conditions.queued(actor, async () => {
+      const gone = this.report(actor).filter((r) => r.state === "orphan" || (expired && r.state === "expired"));
+      await Conditions._delete(actor, gone.map((r) => r.id));
+      return gone.map((r) => r.name);
+    });
   },
 
   /** GM: delete one of an actor's own effects, whatever its state. */

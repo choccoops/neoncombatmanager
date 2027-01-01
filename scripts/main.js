@@ -820,7 +820,7 @@ Hooks.once("ready", async () => {
       const players = game.actors.filter((a) => a.type === "character" && a.hasPlayerOwner);
       const actors = new Set([...players, ...(game.combat?.combatants ?? []).map((c) => c.actor).filter(Boolean)]);
       for (const actor of actors) {
-        await Triggers.queued(actor, async () => {
+        await Conditions.queued(actor, async () => {
           await Triggers.syncWound(actor);
           await Triggers.syncPsychosis(actor);
         });

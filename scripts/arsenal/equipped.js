@@ -117,16 +117,21 @@ export const Equipped = {
   /** Put on the conditions for the flavors in hand, and take off Neon Arsenal's own for the rest. */
   async sync(actor, flavorOfItem = null) {
     if (!actor || !["character", "mook"].includes(actor.type)) return;
+    await Conditions.queued(actor, () => this._sync(actor, flavorOfItem));
+  },
+
+  /** Inside a queued job, as are syncStrain, syncEdge and syncTower. */
+  async _sync(actor, flavorOfItem) {
     const on = !!Settings.get("arsenalRebuildConditions");
     const want = on ? flavorsInHand(actor, flavorOfItem) : new Set();
     const stale = [];
     for (const [flavor, id] of Object.entries(REBUILD_CONDITION)) {
       if (Registry.get(id)?.disabled) continue;
       const mine = Conditions.effects(actor, id).filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === MANAGED);
-      if (want.has(flavor) && !Conditions.has(id, actor)) await Conditions.add(id, actor, { managed: MANAGED });
+      if (want.has(flavor) && !Conditions.has(id, actor)) await Conditions._add(id, actor, { managed: MANAGED });
       else if (!want.has(flavor)) stale.push(...mine.map((e) => e.id));
     }
-    if (stale.length) await actor.deleteEmbeddedDocuments("ActiveEffect", stale, QUIET);
+    if (stale.length) await Conditions._delete(actor, stale, QUIET);
     await this.syncStrain(actor);
     await this.syncEdge(actor);
     await this.syncTower(actor);
@@ -137,8 +142,8 @@ export const Equipped = {
     if (Registry.get(TOWER)?.disabled) return null;
     const want = !!towerCarried([...(actor.items ?? [])]);
     const mine = Conditions.effects(actor, TOWER).filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === MANAGED);
-    if (want && !Conditions.has(TOWER, actor)) await Conditions.add(TOWER, actor, { managed: MANAGED });
-    else if (!want && mine.length) await actor.deleteEmbeddedDocuments("ActiveEffect", mine.map((e) => e.id), QUIET);
+    if (want && !Conditions.has(TOWER, actor)) await Conditions._add(TOWER, actor, { managed: MANAGED });
+    else if (!want && mine.length) await Conditions._delete(actor, mine.map((e) => e.id), QUIET);
     return want;
   }
 
@@ -152,8 +157,8 @@ export const Equipped = {
     const mine = Conditions.effects(actor, EDGE).filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === MANAGED);
     const had = mine.length === 1 ? Number((mine[0].changes ?? []).find((c) => c.key === "bonuses.initiative")?.value) || 0 : null;
     if (had === value || (!value && !mine.length)) return value;
-    if (mine.length) await actor.deleteEmbeddedDocuments("ActiveEffect", mine.map((e) => e.id), QUIET);
-    if (value) await Conditions.add(EDGE, actor, { managed: MANAGED, changes: [{ key: "bonuses.initiative", value }] });
+    if (mine.length) await Conditions._delete(actor, mine.map((e) => e.id), QUIET);
+    if (value) await Conditions._add(EDGE, actor, { managed: MANAGED, changes: [{ key: "bonuses.initiative", value }] });
     return value;
   }
 
@@ -175,8 +180,8 @@ export const Equipped = {
     const want = strain ? Object.entries(strain).map(([st, value]) => ({ key: `system.stats.${st}.value`, value })) : [];
     const same = mine.length === 1 && want.length === (mine[0].changes ?? []).length && want.every((w) => (mine[0].changes ?? []).some((c) => c.key === w.key && Number(c.value) === w.value));
     if (same) return strain;
-    if (mine.length) await actor.deleteEmbeddedDocuments("ActiveEffect", mine.map((e) => e.id), QUIET);
-    if (want.length) await Conditions.add(STRAIN, actor, { managed: MANAGED, changes: want });
+    if (mine.length) await Conditions._delete(actor, mine.map((e) => e.id), QUIET);
+    if (want.length) await Conditions._add(STRAIN, actor, { managed: MANAGED, changes: want });
     return strain;
   }
 };

@@ -195,23 +195,20 @@ export const Switches = {
     if (!actor || !["character", "mook"].includes(actor.type) || Registry.get(KERENZIKOV)?.disabled) return null;
     const { installed: has, boost: fitted, given } = this.on ? kerenzikovOf(this.items(actor)) : { installed: false, boost: false, given: false };
     const boost = fitted && !given;
-    const mine = Conditions.effects(actor, KERENZIKOV).filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === MANAGED);
-    if (!has) {
-      if (mine.length) await actor.deleteEmbeddedDocuments("ActiveEffect", mine.map((e) => e.id), QUIET);
-      await Chrome._flag(actor, "kerenzikov", null);
-      return false;
-    }
-    const c = Registry.get(KERENZIKOV);
-    const base = c?.rawChanges ?? [];
-    const want = boost ? base : base.filter((ch) => ch.key !== "bonuses.initiative");
-    const boosted = mine.some((e) => (e.changes ?? []).some((ch) => ch.key === "bonuses.initiative"));
-    if (mine.length && boosted !== boost) {
-      await actor.deleteEmbeddedDocuments("ActiveEffect", mine.map((e) => e.id), QUIET);
-      mine.length = 0;
-    }
-    if (!mine.length && !Conditions.has(KERENZIKOV, actor)) await Conditions.add(KERENZIKOV, actor, { managed: MANAGED, changes: want });
-    await Chrome._flag(actor, "kerenzikov", true);
-    return true;
+    await Conditions.queued(actor, async () => {
+      const mine = Conditions.effects(actor, KERENZIKOV).filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === MANAGED);
+      const boosted = mine.some((e) => (e.changes ?? []).some((ch) => ch.key === "bonuses.initiative"));
+      if (mine.length && (!has || boosted !== boost)) {
+        await Conditions._delete(actor, mine.map((e) => e.id), QUIET);
+        mine.length = 0;
+      }
+      if (!has || mine.length || Conditions.has(KERENZIKOV, actor)) return;
+      const base = Registry.get(KERENZIKOV)?.rawChanges ?? [];
+      const want = boost ? base : base.filter((ch) => ch.key !== "bonuses.initiative");
+      await Conditions._add(KERENZIKOV, actor, { managed: MANAGED, changes: want });
+    });
+    await Chrome._flag(actor, "kerenzikov", has ? true : null);
+    return !!has;
   },
 
   /* ---------------------------------------- */

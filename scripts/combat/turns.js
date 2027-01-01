@@ -109,11 +109,13 @@ export const Turns = {
     for (const c of conditions) if (c.turnEnd?.damage && !this.burnsAtStart(actor, c)) await this._damage(actor, c, c.turnEnd);
 
     // What lasts "until the end of your Turn" goes (one marked to sit this Turn out stays for the next).
-    for (const e of Conditions.effects(actor)) {
-      if (!Registry.ofEffect(e)?.endsTurn) continue;
-      if (e.getFlag(MODULE_ID, "skipTurn")) await e.update({ [`flags.${MODULE_ID}.skipTurn`]: false }, { [MODULE_ID]: { quiet: true } });
-      else await actor.deleteEmbeddedDocuments("ActiveEffect", [e.id]);
-    }
+    await Conditions.queued(actor, async () => {
+      for (const e of Conditions.effects(actor)) {
+        if (!Registry.ofEffect(e)?.endsTurn) continue;
+        if (e.getFlag(MODULE_ID, "skipTurn")) await e.update({ [`flags.${MODULE_ID}.skipTurn`]: false }, { [MODULE_ID]: { quiet: true } });
+        else await Conditions._delete(actor, [e.id]);
+      }
+    });
     const metres = this.moved.get(combatant.id)?.metres ?? 0;
     // ThreatEvac: Mortally Wounded, moving doesn't reopen anything.
     const evac = CPR.woundState(actor) === "mortallyWounded" && CPR.hasGear(actor, ["ThreatEvac"]);

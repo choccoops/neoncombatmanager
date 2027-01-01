@@ -282,12 +282,14 @@ export const Chrome = {
     const bonus = Number((c.rawChanges ?? []).find((ch) => ch.key === "bonuses.initiative")?.value) || 0;
     if (added) {
       // The same condition placed twice at once (two clients, two switches): one stays.
-      const twins = effect ? Conditions.effects(actor, c.id).filter((e) => e.id !== effect.id) : [];
-      if (twins.length && actor.isOwner) {
+      const dropped = effect && actor.isOwner && await Conditions.queued(actor, async () => {
+        if (!actor.effects.get(effect.id)) return true; // gone already
+        const twins = Conditions.effects(actor, c.id).filter((e) => e.id !== effect.id);
         const drop = twins.some((e) => e.id < effect.id) ? [effect.id] : twins.map((e) => e.id);
-        await actor.deleteEmbeddedDocuments("ActiveEffect", drop).catch(() => {}); // already gone: fine
-        if (drop.includes(effect.id)) return;
-      }
+        await Conditions._delete(actor, drop);
+        return drop.includes(effect.id);
+      });
+      if (dropped) return;
       // An Axolotl set on the piece (or its Operating System): it runs twice as long.
       if (effect?.duration?.seconds && actor.isOwner && !effect.getFlag?.(MODULE_ID, "stretched")) {
         const { Timed } = await import("./timed.js");

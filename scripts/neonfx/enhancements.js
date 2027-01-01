@@ -103,12 +103,14 @@ export const Enhancements = {
   async syncPainducer(actor) {
     if (!actor || !["character", "mook"].includes(actor.type) || Registry.get(PAINDUCER)?.disabled) return null;
     const want = CPR.woundState(actor) === "mortallyWounded" && fittedTo(actor, /^painducer\b/i, /pain editor/i);
-    const mine = Conditions.effects(actor, PAINDUCER).filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === MANAGED);
-    // The MOVE comes back only where Mortally Wounded's condition took it (the Wound State mirror).
-    const taken = Conditions.effects(actor, "mortallyWounded").some((e) => (e.changes ?? []).some((ch) => /stats\.move/.test(ch.key)));
-    const changes = (Registry.get(PAINDUCER)?.rawChanges ?? []).filter((ch) => taken || !/stats\.move/.test(ch.key));
-    if (want && (mine.length || !Conditions.has(PAINDUCER, actor))) await Conditions.add(PAINDUCER, actor, { managed: MANAGED, changes });
-    else if (!want && mine.length) await actor.deleteEmbeddedDocuments("ActiveEffect", mine.map((e) => e.id), QUIET);
+    await Conditions.queued(actor, async () => {
+      const mine = Conditions.effects(actor, PAINDUCER).filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === MANAGED);
+      // The MOVE comes back only where Mortally Wounded's condition took it (the Wound State mirror).
+      const taken = Conditions.effects(actor, "mortallyWounded").some((e) => (e.changes ?? []).some((ch) => /stats\.move/.test(ch.key)));
+      const changes = (Registry.get(PAINDUCER)?.rawChanges ?? []).filter((ch) => taken || !/stats\.move/.test(ch.key));
+      if (want && (mine.length || !Conditions.has(PAINDUCER, actor))) await Conditions._add(PAINDUCER, actor, { managed: MANAGED, changes });
+      else if (!want && mine.length) await Conditions._delete(actor, mine.map((e) => e.id), QUIET);
+    });
     return want;
   }
 };

@@ -37,27 +37,12 @@ export const Triggers = {
     return (Settings.get("triggers") ?? []).filter((t) => t && t.path && t.condition);
   },
 
-  /** The last job queued for each actor, by uuid. */
-  _queue: new Map(),
-
-  /** Run a job for an actor after the ones already queued for them: two at once would undo the same effect twice. */
-  async queued(actor, fn) {
-    const key = actor.uuid;
-    const job = (this._queue.get(key) ?? Promise.resolve()).then(fn);
-    const settled = job.catch(() => {});
-    this._queue.set(key, settled);
-    try {
-      return await job;
-    } finally {
-      if (this._queue.get(key) === settled) this._queue.delete(key);
-    }
-  },
-
   /** Run every trigger and the Wound State mirror for an actor (active GM), one pass at a time. */
   async evaluate(actor) {
-    if (actor) await this.queued(actor, () => this._evaluate(actor));
+    if (actor) await Conditions.queued(actor, () => this._evaluate(actor));
   },
 
+  /** Inside a queued job, as are syncWound and syncPsychosis. */
   async _evaluate(actor) {
     await this.syncWound(actor);
     await this.syncPsychosis(actor);
@@ -66,12 +51,12 @@ export const Triggers = {
       if (t.types?.length && !t.types.includes(actor.type)) continue;
       const holds = testTrigger(t, getProperty(actor, t.path));
       const has = Conditions.has(t.condition, actor);
-      if (holds && t.action === "remove" && has) await Conditions.remove(t.condition, actor);
-      else if (holds && t.action !== "remove" && !has) await Conditions.add(t.condition, actor, { flags: { [MODULE_ID]: { trigger: t.id } } });
+      if (holds && t.action === "remove" && has) await Conditions._remove(t.condition, actor);
+      else if (holds && t.action !== "remove" && !has) await Conditions._add(t.condition, actor, { flags: { [MODULE_ID]: { trigger: t.id } } });
       else if (!holds && t.revert && t.action !== "remove" && has) {
         // Only undo what this trigger did.
         const mine = Conditions.effects(actor, t.condition).filter((e) => e.getFlag(MODULE_ID, "trigger") === t.id);
-        if (mine.length) await Conditions.deleteEffects(actor, mine.map((e) => e.id));
+        if (mine.length) await Conditions._delete(actor, mine.map((e) => e.id));
       }
     }
   },
@@ -85,12 +70,12 @@ export const Triggers = {
     const want = WOUND_CONDITION[CPR.woundState(actor)] ?? null;
     const have = actor.effects.filter((e) => Registry.ofEffect(e)?.mirror === "wound");
     const stale = have.filter((e) => Registry.ofEffect(e).id !== want);
-    if (stale.length) await Conditions.deleteEffects(actor, stale.map((e) => e.id), { [MODULE_ID]: { quiet: true } });
+    if (stale.length) await Conditions._delete(actor, stale.map((e) => e.id), { [MODULE_ID]: { quiet: true } });
     if (!want || Registry.get(want)?.disabled) return;
     // ThreatEvac: Mortally Wounded takes no MOVE. The condition is kept in step either way.
     const evac = want === "mortallyWounded" && CPR.hasGear(actor, ["ThreatEvac"]);
     const changes = want === "mortallyWounded" ? { changes: evac ? [] : Registry.get(want).rawChanges } : {};
-    if (!have.some((e) => Registry.ofEffect(e).id === want) || want === "mortallyWounded") await Conditions.add(want, actor, { managed: "wound", ...changes });
+    if (!have.some((e) => Registry.ofEffect(e).id === want) || want === "mortallyWounded") await Conditions._add(want, actor, { managed: "wound", ...changes });
   },
 
   /**
@@ -104,9 +89,9 @@ export const Triggers = {
     if (!Number.isFinite(humanity)) return;
     const mine = Conditions.effects(actor, "extremeCyberpsychosis").filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === "humanity");
     if (humanity < 0 && !Conditions.has("extremeCyberpsychosis", actor)) {
-      await Conditions.add("extremeCyberpsychosis", actor, { managed: "humanity" });
+      await Conditions._add("extremeCyberpsychosis", actor, { managed: "humanity" });
     } else if (humanity > 0 && mine.length) {
-      await Conditions.deleteEffects(actor, mine.map((e) => e.id));
+      await Conditions._delete(actor, mine.map((e) => e.id));
     }
   },
 
