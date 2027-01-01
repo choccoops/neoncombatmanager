@@ -70,6 +70,7 @@ import { Hover, HOVER_HOOK } from "./hover/hover.js";
 import { Flash } from "./arsenal/flash.js";
 import { SquareTool } from "./arsenal/place.js";
 import { Lights } from "./lights/lights.js";
+import { SceneLights } from "./lights/scene-lights.js";
 import { CreateCover } from "./cover/create.js";
 import { HitSounds } from "./apps/hit-sounds.js";
 import { RebuildRegistry } from "./arsenal/rebuilds.js";
@@ -206,7 +207,7 @@ const api = {
     /** Each part, shown or not and why, for the console. */
     why: (token) => Hover.why(token)
   },
-  /** Neon Lights: animated lights, drawn on every client and never saved in the scene. */
+  /** Neon Lights: short lights drawn on every client and never saved, and (placed) animations kept on a scene's own lights. */
   lights: {
     /** A muzzle flash: { token, target, item } (with ammo, upgrades), or { token, target, weapon: "smg", mode, rounds, ammoType, flavor, silenced }. */
     flash: (options) => Flash.api(options),
@@ -218,7 +219,24 @@ const api = {
     registerProfile: (id, profile) => Lights.registerProfile(id, profile),
     profiles: () => Lights.profiles(),
     /** GM: pick a profile and see it at the selected token. */
-    test: () => Lights.test()
+    test: () => Lights.test(),
+    /** Animations on placed lights. `light`: a light, its document, id or uuid, or a list; default the selected ones. */
+    placed: {
+      /** A light's animation, or null. */
+      get: (light) => SceneLights.of(SceneLights.docs(light)[0]),
+      /** GM: put an animation (or a preset's id) on lights; { stagger } ms between them. Returns how many. */
+      set: (light, animation, options) => SceneLights.set(light, animation, options),
+      /** GM: take it off; the light is its saved self again. */
+      clear: (light) => SceneLights.clear(light),
+      /** Every preset: [{ id, label, mine }]; preset(id, light): one as a timeline, for that light's size. */
+      presets: () => SceneLights.presets(),
+      preset: (id, light) => SceneLights.preset(id, SceneLights.docs(light)[0]),
+      savePreset: (label, animation) => SceneLights.savePreset(label, animation),
+      /** GM: the editor, and copy and paste between lights (each asks which light without one). */
+      edit: (light) => SceneLights.edit(light),
+      copy: (light) => SceneLights.copy(light),
+      paste: (light, options) => SceneLights.paste(light, options)
+    }
   },
   /** The Alert that follows the Awareness Ladder (2070 ch.06): its countdown to the security response. */
   alert: {
@@ -662,6 +680,7 @@ Hooks.once("init", () => {
     `${TEMPLATE_PATH}/settings-menu.hbs`,
     `${TEMPLATE_PATH}/stakes.hbs`,
     `${TEMPLATE_PATH}/awareness.hbs`,
+    `${TEMPLATE_PATH}/light-editor.hbs`,
     `${TEMPLATE_PATH}/hub.hbs`,
     `${TEMPLATE_PATH}/hub-panel.hbs`,
     `${TEMPLATE_PATH}/hub-route.hbs`,
@@ -736,6 +755,7 @@ Hooks.once("init", () => {
   TrackerHooks.init();
   NeonFX.init();
   Lights.init();
+  SceneLights.init();
   Arsenal.init();
   Hack.init();
   Alert.init();

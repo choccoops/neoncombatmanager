@@ -105,7 +105,7 @@ export const Xray = {
   drawn: new Map(),
 
   init() {
-    const soon = debounce(() => this.refresh(), 120);
+    const soon = debounce(() => this.refresh(), 120, { max: 1000 });
     for (const hook of ["controlToken", "createToken", "deleteToken", "updateToken", "sightRefresh", "createWall", "updateWall", "deleteWall", "createActiveEffect", "deleteActiveEffect", `${MODULE_ID}.xrayChanged`, `${MODULE_ID}.fxChanged`]) {
       Hooks.on(hook, () => soon());
     }

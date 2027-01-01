@@ -598,7 +598,8 @@ To keep a weapon or armor off it for those it doesn't belong to, set the item's
 
 ## Neon Lights: `ncm.lights`
 
-Animated lights drawn on every client that has the scene open, and never saved in it.
+Short animated lights drawn on every client that has the scene open, and never saved in it. For animations kept on
+a scene's own lights, see [Placed lights](#placed-lights-ncmlightsplaced).
 
 | | |
 | --- | --- |
@@ -633,3 +634,43 @@ A keyframe has `at` (ms), `dim` and `bright` (m/yds), `angle`, `rotation` (added
 Every light is held to each player's *Flashing lights* setting and to the caps: at most three flashes a second across all
 lights, and limited radius and brightness. A profile that would flash faster is slowed down; a flash with no room is
 moved by up to 0.4 seconds, or left out.
+
+### Placed lights: `ncm.lights.placed`
+
+Animations kept on Ambient Lights. `light` is a light on the canvas, its document, its id (on the viewed scene), its
+uuid, or a list of them; without one, the lights selected.
+
+| | |
+| --- | --- |
+| `get(light)` | its animation, or null |
+| `set(light, animation, { stagger })` | GM: put an animation, or a preset by id, on lights; each starts `stagger` ms after the one before. Returns how many |
+| `clear(light)` | GM: take it off |
+| `presets()` / `preset(id, light)` | `[{ id, label, mine }]`; one as an animation, sized for a light |
+| `savePreset(label, animation)` | GM: keep one in this world. Returns its id |
+| `edit(light)` | GM: the editor (asks which light without one) |
+| `copy(light)` / `paste(light, { stagger })` | GM: copy and paste (each asks without a light) |
+
+```js
+await ncm.lights.placed.set("AbCdEf0123456789", {
+  label: "Searchlight", duration: 6000, mode: "pingpong",
+  keyframes: [
+    { at: 0, angle: 30, rotation: -45, ease: "quadInOut" },
+    { at: 6000, angle: 30, rotation: 45 }
+  ]
+});
+await ncm.lights.placed.set(canvas.lighting.placeables, "fluorescent", { stagger: 700 });
+```
+
+| | |
+| --- | --- |
+| `duration` | ms, 100 to 600000 |
+| `mode` | `loop`, `pingpong` or `once` |
+| `phase` | ms it runs behind the shared clock |
+| `keyframes` | up to 60: `at` (ms), `ease`, and any of `color`, `alpha` and `luminosity` (0 to 1), `bright` and `dim` (m/yds), `angle`, `rotation` (degrees from where the light points), `hidden` |
+
+**A blank means something else here than in a flash's profile:** it's the light's own setting, not the keyframe before.
+Colours go from one to the next by hue (OKLCH, the short way round).
+
+It's saved as `flags.cpr-neon-combat-manager.animation` on the light, with `v: 1` and `startedAt` (server time, for
+`once`). Whatever is there is checked before it's played. Built-in preset ids: `neonSign`, `fluorescent`, `pulse`,
+`police`, `lighthouse`, `fire`, `alarm`, `candle`, `tv`, `beacon`, `embers`.

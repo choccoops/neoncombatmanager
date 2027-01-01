@@ -300,6 +300,29 @@
 .neon-combat .ncm-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; font-size: 12px; border: 1px solid rgba(5, 217, 232, 0.4); color: var(--ncm-cyan); background: rgba(5, 217, 232, 0.06); }
 .neon-combat .ncm-chip img { width: 20px; height: 20px; }
 
+/* Placed lights: the animation editor, and the list of lights to choose from */
+.ncm-light-editor .ncm-hint { color: var(--ncm-text); opacity: 0.8; margin-top: 6px; }
+.ncm-light-editor .ncm-light-presets { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; margin-bottom: 10px; }
+.ncm-light-editor .ncm-light-presets label { display: grid; gap: 3px; flex: 1 1 190px; font-family: var(--ncm-display); font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ncm-dim); }
+.ncm-light-editor .ncm-light-clip { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.ncm-light-editor .ncm-light-strip { position: relative; height: 26px; margin: 12px 8px 8px; border-bottom: 2px solid var(--ncm-line-2); }
+.ncm-light-editor .ncm-light-strip button { position: absolute; bottom: -7px; width: 14px; height: 22px; padding: 0; transform: translateX(-50%); background: var(--c); border: 1px solid #fff; clip-path: none; }
+.ncm-light-editor .ncm-light-strip button.is-off { background: var(--ncm-bg); border-style: dashed; }
+.ncm-light-editor button:focus-visible { outline: 2px solid var(--ncm-yellow); outline-offset: 1px; }
+.ncm-light-editor .ncm-light-frames { max-height: 46vh; overflow: auto; margin: 8px 0; }
+.ncm-light-editor table { width: 100%; margin: 0; border: 0; border-collapse: collapse; background: none; }
+.ncm-light-editor :is(th, td) { padding: 3px; text-align: left; vertical-align: middle; }
+.ncm-light-editor thead th { position: sticky; top: 0; z-index: 1; background: var(--ncm-bg); font-size: 11px; font-weight: 400; color: var(--ncm-text); }
+.ncm-light-editor tbody tr { border-top: 1px solid var(--ncm-line); background: none; }
+.ncm-light-editor tbody tr.is-still { background: rgba(243, 230, 0, 0.1); }
+.ncm-light-editor td input[type=number] { width: 66px; }
+.ncm-light-editor td select { width: 118px; }
+.ncm-light-editor td input[type=color] { width: 30px; height: 26px; padding: 1px; border: 1px solid var(--ncm-line-2); background: var(--ncm-bg-2); }
+.ncm-light-editor :is(.ncm-light-color, .ncm-light-row-tools) { white-space: nowrap; }
+.ncm-light-editor .ncm-light-row-tools button { padding: 4px 6px; font-family: inherit; }
+.neon-combat .ncm-light-pick { display: grid; gap: 4px; max-height: 50vh; overflow-y: auto; margin: 0 0 8px; padding: 8px; border: 1px solid var(--ncm-line-2); }
+.neon-combat .ncm-light-pick em { color: var(--ncm-cyan); }
+
 /* Lab */
 .ncm-lab .window-content { display: flex; flex-direction: column; min-height: 0; }
 .ncm-lab .ncm-lab-wrap { display: flex; flex-direction: column; min-height: 0; height: 100%; }

@@ -36,7 +36,7 @@ export const Senses = {
     const soon = debounce(() => {
       this.drawHeat();
       this.refreshMarks();
-    }, 80);
+    }, 80, { max: 1000 });
     this.soon = soon;
     // UV-only marks: hidden as they're drawn, unless this client looks in UV (or is the GM).
     for (const h of ["refreshDrawing", "refreshTile"]) {

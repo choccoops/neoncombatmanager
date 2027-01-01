@@ -24,6 +24,7 @@ const GLYPHS = {
   chasemap: `<path d="M96 400l80-288M416 400l-80-288M256 128v48M256 224v56M256 328v64"/>`,
   chasespeed: `<path d="M96 400l80-288M416 400l-80-288"/><path d="M216 300l40-60 40 60M216 220l40-60 40 60"/>`,
   lights: `<circle cx="196" cy="256" r="52"/><path d="M272 256h132M262 206l108-56M262 306l108 56"/>`,
+  placedlight: `<path d="M196 300a84 84 0 1 1 120 0c-14 14-18 26-18 44h-84c0-18-4-30-18-44zM222 384h68"/><path d="M256 96V64M116 236H84M428 236h-32M157 137l-22-22M355 137l22-22"/>`,
   cover: `<path d="M112 336h288v56H112zM112 264h136v72M264 264h136v72M188 192h136v72H188z"/>`,
   square: `<path d="M144 144h64M304 144h64v64M368 304v64h-64M208 368h-64v-64M144 208v-64"/><path d="M256 220v72M220 256h72"/>`,
   arsenal: `<circle cx="256" cy="256" r="120"/><path d="M256 100v86M256 326v86M100 256h86M326 256h86"/><circle cx="256" cy="256" r="18"/>`
@@ -51,6 +52,7 @@ const MACROS = [
   { key: "chasemap", name: "Chase Highway (new scene)", call: "ncm.chaseMap.create()", what: "", doing: "make the chase scene: a Night City highway that runs past the vehicles (Tile Scroll)", gm: true, gmWhat: "Making the chase scene" },
   { key: "chasespeed", name: "Chase Highway: road speed", call: "ncm.chaseMap.pickSpeed()", what: "", doing: "set how fast the road runs past on the chase scene you're viewing", gm: true, gmWhat: "Setting the road speed" },
   { key: "lights", name: "Test Neon Lights", call: "ncm.lights.test()", what: "", doing: "pick a muzzle flash, blast or glow and see it at the selected token", gm: true, gmWhat: "Testing the lights" },
+  { key: "placedlight", name: "Animate a Light", call: "ncm.lights.placed.edit()", what: "", doing: "give a light on the map an animation: keyframes of colour, brightness, size and direction", gm: true, gmWhat: "Animating a light" },
   { key: "cover", name: "Create Cover", call: "ncm.cover.create()", what: "", doing: "make a piece of cover and put it on the map", gm: true, gmWhat: "Creating cover" },
   { key: "square", name: "Square Area", call: "ncm.arsenal.square()", what: "", doing: "put a square area template on the map, as big as you say" }
 ];

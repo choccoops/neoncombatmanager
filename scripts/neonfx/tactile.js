@@ -54,7 +54,7 @@ export const Tactile = {
   pulses: new Map(),
 
   init() {
-    const soon = debounce(() => this.refresh(), 150);
+    const soon = debounce(() => this.refresh(), 150, { max: 1000 });
     Hooks.on("updateToken", (doc, changes) => {
       if (("x" in changes || "y" in changes) && doc.parent === canvas?.scene) this.moved(doc);
       soon();

@@ -94,7 +94,73 @@ export const Compat = {
     return list.filter((s) => s && s.active !== false && !s.isDarkness && !s.isPreview && !String(s.sourceId ?? "").startsWith(LIGHT_SOURCE) && !s.object?.document?.flags?.[MODULE_ID]?.flash);
   },
 
-  /** Is a canvas point inside a darkness source (a darkness light)? */
+  /** The canvas's darkness this moment (a scene's darkness fades in and out), 0 to 1. */
+  get canvasDarkness() {
+    const now = canvas?.environment?.darknessLevel;
+    return Number.isFinite(now) ? now : this.darkness(canvas?.scene);
+  },
+
+  /** The clock every client shares (ms). */
+  get serverTime() {
+    const t = Number(game.time?.serverTime);
+    return Number.isFinite(t) && t > 0 ? t : Date.now();
+  },
+
+  /**
+   * The light source a placed light is showing with right now, with the document it goes by: the light's own,
+   * or its stand-in's while it's dragged or its settings are open (Foundry takes the light's own off then).
+   * Null for one that isn't drawn, and for a darkness source.
+   * @returns {{ source: object, doc: object, object: object }|null}
+   */
+  shownLight(doc) {
+    const all = canvas?.effects?.lightSources;
+    if (!all || !doc) return null;
+    const on = (s) => !!s && (typeof all.get === "function" ? all.get(s.sourceId) === s : [...all].includes(s));
+    const own = doc.object;
+    if (on(own?.lightSource)) return { source: own.lightSource, doc, object: own };
+    const stand = (canvas.lighting?.preview?.children ?? []).find((c) => c?.document?.id === doc.id && on(c.lightSource));
+    return stand ? { source: stand.lightSource, doc: stand.document, object: stand } : null;
+  },
+
+  /** Put a light source back to what its document says. */
+  resetLight({ object }) {
+    object?.initializeLightSource?.();
+  },
+
+  /**
+   * Change a light source's colour, intensity or luminosity without working out its shape again: its data, then
+   * the shaders' own uniforms, as Foundry sets them when it draws. Answers whether the shaders took it (`sure`:
+   * known to work, so not looked at); if not, nothing has changed, and the source has to be initialized with it instead.
+   * @param {object} source
+   * @param {{ color?: string, alpha?: number, luminosity?: number }} want
+   */
+  paintLight(source, want, { sure = false } = {}) {
+    const fns = ["_updateColorationUniforms", "_updateIlluminationUniforms", "_updateBackgroundUniforms"];
+    const layers = source?.layers;
+    if (!layers?.coloration?.shader?.uniforms || !fns.every((f) => typeof source[f] === "function")) return false;
+    const read = () => !sure && JSON.stringify(Object.values(layers).map((l) => Object.entries(l?.shader?.uniforms ?? {})
+      .map(([k, v]) => (typeof v === "number" ? [k, v] : v?.length > 0 && v.length <= 4 && typeof v !== "string" ? [k, [...v].map(Number)] : null)).filter(Boolean)));
+    const before = read();
+    const data = Object.fromEntries(Object.keys(want).map((k) => [k, source.data[k]]));
+    const rgb = source.colorRGB;
+    try {
+      for (const [k, v] of Object.entries(want)) source.data[k] = k === "color" ? parseInt(v.slice(1), 16) : v;
+      if (want.color) source.colorRGB = [1, 3, 5].map((i) => parseInt(want.color.slice(i, i + 2), 16) / 255);
+      for (const f of fns) source[f]();
+      if (sure || read() !== before) return true;
+    } catch {
+      /* not this way, then */
+    }
+    Object.assign(source.data, data);
+    try {
+      if (want.color) source.colorRGB = rgb;
+    } catch {
+      /* it can only be read */
+    }
+    return false;
+  },
+
+  /** Is a point inside a darkness source (a darkness light)? */
   insideDarkness(point, elevation = 0) {
     try {
       if (typeof canvas?.effects?.testInsideDarkness === "function") return !!canvas.effects.testInsideDarkness(point, elevation);

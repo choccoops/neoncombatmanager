@@ -3,7 +3,7 @@ import { Compat, LIGHT_SOURCE } from "../compat.js";
 import { Settings } from "../settings.js";
 import { Socket } from "../socket.js";
 import { FX } from "../fx.js";
-import { cleanProfile, sampleAt, safeProfile, flashesOf, FlashGate, FLASH_GAP, SOFT_GAP, MAX_MS } from "./keyframes.js";
+import { cleanProfile, sampleAt, safeProfile, flashesOf, FlashGate, FLASH_GAP, SOFT_GAP, MAX_MS, periodOf } from "./keyframes.js";
 import { builtIns } from "./profiles.js";
 import { L, esc } from "../util.js";
 
@@ -18,7 +18,8 @@ const PLAYER_LIFE = 15000;
 const KEY_MS = 60000;
 
 /**
- * Neon Lights: animated lights that are only ever drawn, never saved. Each client adds a light
+ * Neon Lights' flashes and blasts: short lights that are only ever drawn, never saved (the animations a GM
+ * gives a placed light are saved on it, and played by scene-lights.js). Each client adds a light
  * source of its own to the canvas (nothing goes in the scene, so nothing can be left behind in
  * it), and Foundry treats it as any other: walls stop it, darkness and token vision decide who
  * sees what it lights. Whoever plays one tells the others over the module's socket, and each
@@ -181,9 +182,10 @@ export const Lights = {
   flashTimes(p, life) {
     const once = flashesOf(p);
     if (!p.loop) return once.filter((t) => t <= life);
-    const again = once.filter((t) => t >= p.duration).map((t) => t - p.duration);
-    const out = once.filter((t) => t < p.duration && t <= life);
-    for (let n = 1; n * p.duration < life && again.length; n++) for (const t of again) if (n * p.duration + t <= life) out.push(n * p.duration + t);
+    const period = periodOf(p);
+    const again = once.filter((t) => t >= period).map((t) => t - period);
+    const out = once.filter((t) => t < period && t <= life);
+    for (let n = 1; n * period < life && again.length; n++) for (const t of again) if (n * period + t <= life) out.push(n * period + t);
     return out;
   },
 

@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.92.0
+
+**Lights on the map can be animated.** Tested with stand-ins, not yet at a live table. Most in need of a look: that
+colours and brightness really change on the map, that a turning beam is cut by walls, and the button in the light's
+own window (docs/V13.md has the list).
+
+- **Animate any placed light** with keyframes: colour, strength, brightness, reach, beam width, direction, on and off.
+  It's saved on the light, everyone sees it in step, and the light's own settings are never changed. *Remove
+  animation*, or turning this module off, leaves the plain light.
+- **An editor** from the light's own window, the Lighting controls or the *Animate a Light* macro. The map shows your
+  changes as you make them, to you alone, until you save.
+- **Eleven presets**, from a neon sign to a lighthouse, and your own, kept in the world. **Copy and paste** between lights,
+  all in step or one after another.
+- **Photosensitivity.** Animated lights keep to three flashes a second together with the muzzle flashes. *Flashing
+  lights* softens or stops them for each player, and so does Foundry's own *Light Source Animation* setting.
+- The visibility penalties go by an animated light's own settings, so a flicker doesn't switch them on and off.
+- 24 animated lights play at once on a scene. Darkness sources can't be animated.
+- Animations from DF Active Lights aren't read. The editor says when a light has one, and leaves it alone.
+- Lighting and sight that change all the time no longer hold up X-ray, heat, security and visibility updates.
+- For other modules: `ncm.lights.placed` (docs/API.md).
+
 ## 1.91.1
 
 Checked against Cyberpunk RED 0.93.3 and Night City Messenger 2.6.4. Tested with stand-ins, not yet at a live table.
