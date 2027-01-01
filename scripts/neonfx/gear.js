@@ -598,11 +598,11 @@ export const Gear = {
       }
       case "gear-breach": {
         const cover = message.flags?.[MODULE_ID]?.gear?.cover;
-        if (!cover) return null;
+        if (!cover || !(await import("../socket.js")).Socket.ready()) return null;
         btn.disabled = true;
         const roll = await new Roll("3d6").evaluate();
         await roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: L(`${LANG}.Gear.Card.Breach.Flavor`, { cover: esc(cover.label ?? "") }) });
-        return Cover.damage(cover, roll.total);
+        return Cover.damage(cover, roll.total, { message: message.id });
       }
       default:
         return null;

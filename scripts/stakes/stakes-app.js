@@ -183,15 +183,19 @@ export class StakesApp extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static async #onDoubleDown() {
     const actor = this._actor();
-    if (actor) await Stakes.doubleDown(actor);
+    if (actor) await Stakes.doubleDown(actor).catch((err) => ui.notifications.error(err.message));
   }
 
   static async #onForceFate() {
     const actor = this._actor();
     const raised = actor && Stakes.pendingRaise(actor);
     if (!raised) return;
-    await Stakes.markDone(raised);
-    await Stakes.forceFate(actor);
+    try {
+      await Stakes.markDone(raised);
+      await Stakes.forceFate(actor);
+    } catch (err) {
+      ui.notifications.error(err.message);
+    }
   }
 
   static async #onNewSession() {

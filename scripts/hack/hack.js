@@ -1,6 +1,7 @@
 import { MODULE_ID, LANG } from "../constants.js";
 import { Settings } from "../settings.js";
 import { Socket } from "../socket.js";
+import { Rights } from "../rights.js";
 import { Compat } from "../compat.js";
 import { CPR } from "../cpr.js";
 import { Cards } from "../combat/cards.js";
@@ -62,24 +63,34 @@ export const Hack = {
 
   init() {
     HackFx.init();
-    Socket.on("hackState", async ({ actor, update }) => {
+    Socket.on("hackState", async ({ actor, update }, userId) => {
       const doc = await fromUuid(actor);
       const safe = Object.fromEntries(Object.entries(update ?? {}).filter(([k]) => k.startsWith(`${PATH}.`)));
+      if (doc && !Rights.may(userId, doc) && !Object.entries(safe).every(([k, v]) => this._throwsOut(userId, k, v))) Rights.deny(userId, "hackState", doc.name);
       if (doc && Object.keys(safe).length) await doc.update(safe);
       return true;
     });
-    Socket.on("hackDamage", async ({ actor, amount }) => {
+    // (only what a quickhack does to the Netrunner themself goes this way)
+    Socket.on("hackDamage", async ({ actor, amount }, userId) => {
       const doc = await fromUuid(actor);
+      if (doc && !Rights.may(userId, doc)) Rights.deny(userId, "hackDamage", doc.name);
       return doc ? CPR.damageHP(doc, amount, { reason: "quickhack" }) : 0;
     });
     // The Awareness Ladder is the GM's to move: Memory Wipe a step down, a failed Ghost Jack In a step up.
-    Socket.on("hackLadder", async ({ dir, wipe }) => {
+    Socket.on("hackLadder", async ({ dir, wipe }, userId) => {
+      if (!Rights.user(userId)?.isGM && ((dir < 0 && !wipe) || ![...game.actors, ...(canvas?.tokens?.placeables ?? []).map((t) => t.actor)].some((a) => a && Rights.may(userId, a) && this.rig(a).deck))) Rights.deny(userId, "hackLadder");
       const combat = game.combat?.started ? game.combat : null;
       if (!combat || !Settings.get("awarenessLadder")) return null;
       const before = Ladder.level(combat);
       if (wipe && !Rules.wipeCalms(before)) return { before, after: before };
       await Ladder.step(combat, dir < 0 ? -1 : 1);
       return { before, after: Ladder.level(combat) };
+    });
+    Rights.rule("quickhack", (userId, by, target, ask) => this._hacks(userId, by, target, ask));
+    // A Manual System Reboot, by someone aboard: the quickhacks on the vehicle go.
+    Rights.rule("reboot", async (userId, by, target, { remove = [] }) => {
+      const who = await fromUuid(by.actor);
+      return remove.length > 0 && Rights.may(userId, who) && this._aboard(target, who) && remove.every((id) => Registry.get(id)?.category === "quickhack" && id.startsWith("vh"));
     });
     // Cyberpsychosis runs out: the 2d6 Humanity Loss it leaves behind.
     Hooks.on(`${MODULE_ID}.conditionExpired`, (actor, c) => {
@@ -111,6 +122,63 @@ export const Hack = {
     Hooks.on("updateCombat", (combat, changed) => {
       if (changed?.turn !== undefined || changed?.round !== undefined) soon();
     });
+  },
+
+  /* ---------------------------------------- */
+  /*  What a player's client may ask for      */
+  /* ---------------------------------------- */
+
+  /** A token (document) by its id, on whichever scene it's on: the asker needn't be on the GM's. */
+  _tokenDoc(id) {
+    const here = canvas?.tokens?.get?.(id);
+    if (here) return here.document ?? here;
+    for (const scene of game.scenes ?? []) {
+      const doc = scene.tokens?.get?.(id);
+      if (doc) return doc;
+    }
+    return null;
+  },
+
+  /** Is this actor aboard this vehicle? */
+  _aboard(vehicle, actor) {
+    return !!actor && Vehicles.isVehicle(vehicle) && this.occupants(vehicle).some((a) => a === actor || a.uuid === actor.uuid);
+  },
+
+  /** Throwing a Netrunner out of your own Neuroport (Eject), or of the vehicle you're aboard (Reboot): the link, and the lockout after it. Nothing else of theirs. */
+  _throwsOut(userId, path, value) {
+    const [, what, key] = path.slice(PATH.length + 1).match(/^(links|lockouts)\.(?:-=)?(.+)$/) ?? [];
+    if (!what || (what === "links" && !(path.includes(".links.-=") && value === null))) return false;
+    if (what === "lockouts" && !(Number(value) <= game.time.worldTime + Rules.LOCKOUT_SECONDS)) return false;
+    const k = parseLinkKey(key);
+    const host = this._tokenDoc(k.tokenId)?.actor;
+    if (!host) return false;
+    if (k.occupant) return this.occupants(host).some((a) => a.id === k.actorId && Rights.may(userId, a));
+    return Rights.may(userId, host) || (Vehicles.isVehicle(host) && this.occupants(host).some((a) => Rights.may(userId, a)));
+  },
+
+  /** A quickhack landing: one slotted in the asker's own deck, through a Neuroport they're in with its Passwalls down (or near enough for it to spread). */
+  async _hacks(userId, { runner: uuid, link: key, hack }, target, { add = [], remove = [], options = {} }) {
+    const runner = await fromUuid(uuid);
+    const link = Rights.may(userId, runner) ? this.state(runner).links[key] : null;
+    const rig = link ? this.rig(runner) : null;
+    const q = rig?.hacks.find((h) => h.key === hack);
+    if (!q || Number(link.walls) > 0) return false;
+    const flags = Object.keys(options?.flags?.[MODULE_ID] ?? {});
+    if (Object.keys(options ?? {}).some((k) => k !== "flags") || flags.some((k) => k !== "burnAtStart")) return false;
+    const k = parseLinkKey(key);
+    const at = this._tokenDoc(k.tokenId);
+    const victim = k.occupant ? (at?.actor ? this.occupants(at.actor).find((a) => a.id === k.actorId) : null) : at?.actor;
+    if (!victim) return false;
+    const direct = victim === target || victim.uuid === target.uuid;
+    if (remove.length) return direct && !add.length && hack === "speedwarecrash" && remove.every((id) => Registry.get(id)?.category === "chrome" && Registry.get(id)?.chrome?.kind !== "berserk");
+    const does = hack === "overheat" ? [q.condition, "onFireMild", "onFireStrong"] : [q.condition];
+    if (!add.length || !add.every((id) => does.includes(id))) return false;
+    if (direct) return true;
+    if (!Rules.spread(hack, rig.hardware)) return false;
+    const grid = at.parent?.grid ?? {};
+    const size = Number(grid.size) || 100;
+    const reach = Rules.SPREAD_METRES / (Number(grid.distance) || 2) + 1;
+    return [...(at.parent?.tokens ?? [])].some((t) => t.id !== at.id && (t.actor === target || t.actor?.uuid === target.uuid) && Math.max(Math.abs(t.x - at.x), Math.abs(t.y - at.y)) / size <= reach + Math.max(Number(t.width) || 1, Number(at.width) || 1));
   },
 
   /** Drop every Netrunner's links whose key (parsed) the test picks. */
@@ -944,6 +1012,8 @@ export const Hack = {
     if (!q) return this._fail("NotSlotted");
     const l = this._link(actor, targetId);
     if (!l) return null;
+    // What lands on someone else's goes through the GM: with none on, say so before the Cooldown and the roll are spent.
+    if (!l.actor?.isOwner && !Socket.ready()) return null;
     // (`names` is for this user's own warnings; `said`, further down, for the cards the table reads)
     const names = { name: esc(actor.name), target: esc(l.name), hack: esc(q.name) };
     const now = this.now();
@@ -1128,8 +1198,6 @@ export const Hack = {
       // (someone aboard a vehicle with no token: the damage is theirs by actor, never the vehicle's)
       buttons: [...(formula ? [this._damageButton(q, formula, l.occupant ? others : [l.token, ...others], { soak, reroll, secret: unseen, critOn, actors: l.occupant ? [victim] : [] })] : []), ...buttons, ...(vehicle ? (known && mind ? [this._rebootButton(l.token, mind)] : []) : known && !wasAware ? [this._ejectButton(this._runnerId(actor, me), victim)] : [])]
     });
-    if (thrown) await this._write(actor, { [`${PATH}.links.-=${l.id}`]: null });
-
     // What only the Netrunner learns (Scannerz): theirs and the GM's alone.
     if (secrets.length) await this.card(actor, { title: L(`${LANG}.Hack.Card.Scan`, said), lines: secrets, img: this._img(actor, q), secret: true });
 
@@ -1137,9 +1205,10 @@ export const Hack = {
       // What it does lands as the upload arrives.
       await Hack.wait(arrival(this._squares(me, l.token), HackFx.jb2a));
       // With a Bioconductor the fire bites as the target's Turn starts, not as it ends (scripts/combat/turns.js).
-      const burning = burnAtStart ? { flags: { [MODULE_ID]: { burnAtStart: true } } } : {};
+      const by = { why: "quickhack", runner: actor.uuid, link: l.id, hack: q.key };
+      const burning = { by, ...(burnAtStart ? { flags: { [MODULE_ID]: { burnAtStart: true } } } : {}) };
       if (condition) await Conditions.add(condition.id, victim, burning);
-      if (crashed.length) await Conditions.remove(crashed.map((c) => c.id), victim);
+      if (crashed.length) await Conditions.remove(crashed.map((c) => c.id), victim, { by });
       for (const t of others) {
         if (condition) await Conditions.add(condition.id, t.actor, burning);
       }
@@ -1149,6 +1218,8 @@ export const Hack = {
         await this._reveal(actor, me, l);
       }
     } else if (burn) await this._hurtSelf(actor, burn);
+    // (thrown out last: until what landed is on them, the link is what says the Netrunner did it)
+    if (thrown) await this._write(actor, { [`${PATH}.links.-=${l.id}`]: null });
     return { ...out, broken, damage: formula, soak, condition: condition?.id ?? null, others: others.map((t) => t.id), dv, thrown };
   },
 
@@ -1221,6 +1292,7 @@ export const Hack = {
     if (!found) return this._fail("NoIntruder");
     const runner = found.runner;
     const key = found.key;
+    if (!runner.actor?.isOwner && !Socket.ready()) return null;
     const check = await CPR.skillCheck(target, "Concentration", { event, stat: "will" });
     if (!check) return null;
     const dog = Rules.watchdog(target.items);
@@ -1259,6 +1331,7 @@ export const Hack = {
     if (!actor?.isOwner) return this._fail("NotYours");
     const tok = canvas?.tokens?.get?.(vehicleTokenId) ?? null;
     if (!tok?.actor || !Vehicles.isVehicle(tok.actor)) return this._fail("NoVehicle");
+    if (!Socket.ready()) return null;
     // The Skill for what it is (an AV: Air Vehicle Tech); when nothing says, whichever of the three they have.
     const skill = Rules.rebootSkill(Rules.vehicleKind(Vehicles.seats(tok.actor), Vehicles.kind(tok.actor))) ?? Rules.REBOOT.skills.find((s) => CPR.skill(actor, s)) ?? Rules.REBOOT.skills[0];
     const check = await CPR.skillCheck(actor, skill, { event, stat: "tech" });
@@ -1274,7 +1347,7 @@ export const Hack = {
         out.push(t.name);
       }
       const on = Registry.all().filter((c) => c.category === "quickhack" && c.id.startsWith("vh") && Conditions.has(c.id, tok.actor)).map((c) => c.id);
-      if (on.length) await Conditions.remove(on, tok.actor);
+      if (on.length) await Conditions.remove(on, tok.actor, { by: { why: "reboot", actor: actor.uuid } });
     }
     await this.card(actor, {
       title: L(`${LANG}.Hack.Card.${ok ? "Rebooted" : "RebootFail"}`, { name: esc(actor.name), target: esc(tok.name) }),
@@ -1290,7 +1363,7 @@ export const Hack = {
     if (message?.getFlag?.(MODULE_ID, "done")) return null;
     const check = await CPR.skillCheck(driver, Rules.NEURO_SPIKE.skill, { event, stat: "will" });
     if (!check) return null;
-    if (message?.isOwner && message.setFlag) await message.setFlag(MODULE_ID, "done", true);
+    await Cards.mark(message);
     const total = Number(check.total ?? check.resultTotal) || 0;
     const ok = total > Rules.NEURO_SPIKE.dv;
     const formula = ok ? null : Rules.NEURO_SPIKE.damage;

@@ -115,7 +115,7 @@ test("ways at the table: linked as stairs or a door, taken when asked for, or by
     // And from there it can be taken back.
     assert.equal(Stairs.wayFor(tok).to.id, "foot");
     // Someone asking for a tile the token isn't on gets nothing.
-    assert.equal(await Stairs._take({ scene: "sc", token: "t", tile: "other" }, null), false);
+    assert.equal(await Stairs._take({ scene: "sc", token: "t", tile: "other" }, "gm1"), false);
     // Off its tile: nothing to take.
     Object.assign(tok, { x: 2300, y: 0 });
     assert.equal(await Stairs.take(tok), false);

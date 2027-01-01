@@ -4,6 +4,7 @@ import { retargetCard } from "../chase/occupants-data.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { Socket } from "../socket.js";
+import { Rights } from "../rights.js";
 import { CPR } from "../cpr.js";
 import { Cards } from "../combat/cards.js";
 import { Conditions } from "../conditions/engine.js";
@@ -20,7 +21,7 @@ import { Levels } from "../senses/levels.js";
 import { Blast, damageFromHtml } from "./blast.js";
 import { Dv } from "./dv.js";
 import { Sound } from "./sound.js";
-import { Defense } from "./defense.js";
+import { Defense, FURY_MISS } from "./defense.js";
 import { Shots } from "./shots.js";
 import { Sync } from "./sync.js";
 import { Xray } from "./xray.js";
@@ -182,8 +183,8 @@ export const Arsenal = {
     });
     Hooks.on("createChatMessage", (message, options, userId) => this.onCard(message, userId).catch((err) => console.error(`${MODULE_ID} | arsenal`, err)));
     Hooks.on(Compat.chatRenderHook, (message, html) => this.decorate(message, html));
-    Socket.on("arsenalPush", (data) => this.pushAsGM(data));
-    Socket.on("arsenalConditions", (data) => this.conditionsAsGM(data));
+    Socket.on("arsenalPush", (data, userId) => this.pushAsGM(Rights.user(userId)?.isGM ? data : this._asked("arsenalPush", data, userId)));
+    Socket.on("arsenalConditions", (data, userId) => this.conditionsAsGM(Rights.user(userId)?.isGM ? data : this._asked("arsenalConditions", data, userId)));
     Hooks.on("updateItem", (item, changes, options, userId) => this.capacityCheck(item, changes, userId));
     Iconics.init();
   },
@@ -892,7 +893,9 @@ export const Arsenal = {
       import("../neonfx/os.js").then(({ OS }) => OS.afterAttack(a)).catch((err) => console.error(`${MODULE_ID} | chrome`, err));
       const keys = profileKeys({ kind: a.weapon, flavor: a.flavor, ammoType: a.ammoType });
       if (a.tags?.[0]) keys.unshift(`${keys.at(-1)} · ${a.tags[0]}`);
-      const hit = a.dv !== null && a.dv !== undefined ? a.total > a.dv : false;
+      // A blind roll: how it went is the GM's to know, so this screen neither shows nor sounds it.
+      const blind = !!message.blind && !game.user.isGM;
+      const hit = !blind && a.dv !== null && a.dv !== undefined ? a.total > a.dv : false;
       // Each sound at the moment its picture shows it: the shot as the round leaves, the impact
       // as it arrives. Who draws the shot decides the clock.
       const play = (times) => {
@@ -900,7 +903,7 @@ export const Arsenal = {
           Sound.play(s.key, { delay: s.delay });
         }
       };
-      const marks = (times) => HitMarks.onAttack(a, { delay: times?.arrive, whispered: !!message.whisper?.length });
+      const marks = (times) => !blind && HitMarks.onAttack(a, { delay: times?.arrive, whispered: !!message.whisper?.length });
       const drawn = Shots.attack(a);
       const placed = a.area && a.explosive ? Blast.find(a.actorId, a.itemId, { states: ["placed"] }) : null;
       if (drawn && drawn.look !== "smartlink") {
@@ -934,7 +937,7 @@ export const Arsenal = {
         else draw();
       }
       Quality.onCard(message, a).catch((err) => console.error(`${MODULE_ID} | poor weapon check`, err));
-      if (this.canRetry(a) && Settings.get("arsenalSmartPrompt")) {
+      if (!blind && this.canRetry(a) && Settings.get("arsenalSmartPrompt")) {
         setTimeout(() => this.promptRetry(message).catch((err) => console.error(`${MODULE_ID} | smart retry`, err)), 1400);
       }
       if (a.area) {
@@ -947,8 +950,8 @@ export const Arsenal = {
       if (a.crit && a.critBonus && Shots.powerCrit(a)) Sound.play("impactArmor");
       // (someone inside a vehicle isn't pushed out of it, and the vehicle isn't pushed for them)
       const pushed = (a.targets ?? []).filter((id) => !a.occupants?.[id]);
-      if (a.push && pushed.length) await Socket.request("arsenalPush", { scene, tokens: pushed, from: a.tokenId, ...a.push });
-      if (a.charged && a.ammoVariety === "shotgunSlug" && a.targets?.length) await Socket.request("arsenalConditions", { scene, tokens: a.targets, ...(a.occupants ? { occupants: a.occupants } : {}), ids: ["prone"] });
+      if (a.push && pushed.length) await Socket.ask("arsenalPush", { scene, message: message.id, tokens: pushed, from: a.tokenId, ...a.push });
+      if (a.charged && a.ammoVariety === "shotgunSlug" && a.targets?.length) await Socket.ask("arsenalConditions", { scene, message: message.id, tokens: a.targets, ...(a.occupants ? { occupants: a.occupants } : {}), ids: ["prone"] });
     }
   },
 
@@ -1101,13 +1104,21 @@ export const Arsenal = {
     }
     box.querySelector("[data-arsenal=effect]")?.addEventListener("click", (ev) => {
       ev.preventDefault();
-      ev.currentTarget.disabled = true;
-      this.applyEffect(a, damageFromHtml(message.content)?.total ?? null).catch((err) => ui.notifications.error(err.message));
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      this.applyEffect(a, damageFromHtml(message.content)?.total ?? null, message).catch((err) => {
+        btn.disabled = false;
+        ui.notifications.error(err.message);
+      });
     });
     box.querySelector("[data-arsenal=marrow]")?.addEventListener("click", (ev) => {
       ev.preventDefault();
-      ev.currentTarget.disabled = true;
-      Socket.request("arsenalConditions", { scene: canvas?.scene?.id, tokens: a.targets, ...(a.occupants ? { occupants: a.occupants } : {}), ids: ["denseMarrowHit"] }).catch((err) => ui.notifications.error(err.message));
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      Socket.request("arsenalConditions", { scene: canvas?.scene?.id, message: message.id, tokens: a.targets, ...(a.occupants ? { occupants: a.occupants } : {}), ids: ["denseMarrowHit"] }).catch((err) => {
+        btn.disabled = false;
+        ui.notifications.error(err.message);
+      });
     });
     box.querySelector("[data-arsenal=shock]")?.addEventListener("click", (ev) => {
       ev.preventDefault();
@@ -1218,9 +1229,9 @@ export const Arsenal = {
   },
 
   /** Put a weapon's effect (On Fire, Prone...) on the targets its damage card was rolled against (through the GM). */
-  applyEffect(a, damage = null) {
+  applyEffect(a, damage = null, message = null) {
     if (!a?.effect?.id || !a.targets?.length) return Promise.resolve(0);
-    return Socket.request("arsenalConditions", { scene: canvas?.scene?.id, tokens: a.targets, ...(a.occupants ? { occupants: a.occupants } : {}), ids: [a.effect.id], ...(damage === null ? {} : { damage }) });
+    return Socket.request("arsenalConditions", { scene: canvas?.scene?.id, ...(message ? { message: message.id } : {}), tokens: a.targets, ...(a.occupants ? { occupants: a.occupants } : {}), ids: [a.effect.id], ...(damage === null ? {} : { damage }) });
   },
 
   /** A weapon that takes no capacity attachments has one fitted: say so (whoever fitted it). */
@@ -1245,7 +1256,7 @@ export const Arsenal = {
   async promptRetry(message) {
     const a = message.flags?.[MODULE_ID]?.arsenal;
     const actor = game.actors.get(a?.actorId);
-    if (!this.canRetry(a) || !actor?.isOwner || message.flags[MODULE_ID].arsenal.retried) return null;
+    if (!this.canRetry(a) || !actor?.isOwner || (message.blind && !game.user.isGM) || message.flags[MODULE_ID].arsenal.retried) return null;
     const luck = Stakes.luck(actor).value;
     const penalty = Number(a.penalty) || 0;
     const content = `<p>${L(`${LANG}.Arsenal.RetryAsk.Body`, { by: Number(a.dv) - Number(a.total) + 1, dv: a.dv, formula: retryFormula(penalty, 0, a.retry?.base) })}</p>`
@@ -1432,6 +1443,38 @@ export const Arsenal = {
   /* ---------------------------------------- */
   /*  The GM's side                           */
   /* ---------------------------------------- */
+
+  /** Damage cards whose push has been carried out (this GM's client): one shove a card. */
+  _shoved: new Set(),
+
+  /**
+   * What a player's attack does to whoever it hit, read from their own attack or damage card: its
+   * targets, its effect, its push. Nothing the card doesn't say is done to anyone.
+   */
+  _asked(action, data, userId) {
+    // A Blazing Fury that missed: the attacker's next Action, asked for by whoever evaded it.
+    if (data.defender) {
+      const f = game.messages?.get?.(data.message)?.flags?.[MODULE_ID]?.arsenal;
+      const scene = game.scenes.get(data.scene);
+      const occ = f?.occupants?.[data.defender]?.uuid;
+      const who = occ ? fromUuidSync(occ) : scene?.tokens.get(data.defender);
+      if (action !== "arsenalConditions" || !f?.fury || f.kind !== "attack" || !f.targets?.includes(data.defender) || !Rights.may(userId, who)) Rights.deny(userId, action, "Blazing Fury");
+      return { scene: data.scene, tokens: [f.tokenId], ids: [FURY_MISS], nextTurn: true };
+    }
+    const a = Rights.attack(userId, data.message);
+    if (!a?.targets?.length || a.kind !== "damage") Rights.deny(userId, action, "no damage card of theirs");
+    const message = game.messages.get(data.message);
+    const scene = message.speaker?.scene ?? data.scene;
+    if (action === "arsenalPush") {
+      if (!a.push || this._shoved.has(message.id)) Rights.deny(userId, action, "nothing (more) to push");
+      this._shoved.add(message.id);
+      return { scene, tokens: a.targets.filter((id) => !a.occupants?.[id]), from: a.tokenId, ...a.push };
+    }
+    const does = [a.effect?.id, a.marrow ? "denseMarrowHit" : null, a.charged && a.ammoVariety === "shotgunSlug" ? "prone" : null];
+    const ids = [data.ids ?? []].flat();
+    if (!ids.length || !ids.every((id) => id && does.includes(id))) Rights.deny(userId, action, ids.join(", "));
+    return { scene, tokens: a.targets, ...(a.occupants ? { occupants: a.occupants } : {}), ids, damage: data.damage === undefined || data.damage === null ? null : damageFromHtml(message.content)?.total ?? null };
+  },
 
   /** Push targets straight away from the attacker (Propulsion Impact), stopping at walls. */
   async pushAsGM({ scene, tokens = [], from, metres = 2, maxBody = null }) {

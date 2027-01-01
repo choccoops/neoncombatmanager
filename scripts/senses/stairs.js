@@ -2,6 +2,7 @@ import { MODULE_ID, LANG } from "../constants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { Socket } from "../socket.js";
+import { Rights } from "../rights.js";
 import { STAIRS_FLAG, KINDS, KIND_ICON, kindOf, wayAt, wayTaken, landing, onTile } from "./stairs-data.js";
 import { Levels } from "./levels.js";
 import { L, esc, debounce } from "../util.js";
@@ -292,8 +293,8 @@ export const Stairs = {
   async _take({ scene, token, tile }, userId) {
     const sc = game.scenes?.get?.(scene) ?? canvas?.scene;
     const doc = sc?.tokens?.get(token);
-    const user = game.users?.get?.(userId) ?? game.user;
-    if (!this.on || !doc || !(user?.isGM || doc.testUserPermission?.(user, "OWNER") || doc.isOwner)) return false;
+    if (!this.on || !doc) return false;
+    if (!Rights.may(userId, doc)) Rights.deny(userId, "wayTake", doc.name);
     const way = wayAt(this.tiles(sc), this.centre(doc), this.sizeOf(doc));
     // A ladder with a height is climbed (scripts/senses/climb.js), not taken in one go.
     if (!way || (tile && way.from.id !== tile) || this.climbed(way)) return false;

@@ -16,7 +16,8 @@
       "Timeout": "The GM didn't answer in time.",
       "NoCondition": "No condition called {name}.",
       "NotOwner": "That isn't your character.",
-      "GMOnly": "Only the GM can do that."
+      "GMOnly": "Only the GM can do that.",
+      "NotAllowed": "The GM's client turned that down: it isn't your character's to do."
     },
     "Notify": {
       "Immune": "{name} is protected from {condition}.",

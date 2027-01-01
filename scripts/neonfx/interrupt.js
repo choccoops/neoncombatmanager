@@ -100,7 +100,9 @@ export const Interrupt = {
   _shown: null,
 
   init() {
-    Hooks.on("updateCombat", (combat) => {
+    Hooks.on("updateCombat", (combat, changes, options) => {
+      // A player ended the Turn: theirs was the Turn alone, the queue is this client's to move on.
+      if (options?.[MODULE_ID]?.queue && Compat.isActiveGM) return void this.moveQueue(combat);
       // The Turn has left Sandevistan Time some other way (stepped by hand, a new Round): it's over.
       const flag = combat.getFlag?.(MODULE_ID, INTERRUPT_FLAG);
       if (flag && Compat.isActiveGM && !this.active(combat)) {
@@ -210,9 +212,28 @@ export const Interrupt = {
     changes.turn = to;
     changes.round = flag.round;
     // The queue moves with the Turn, in the same change: still Sandevistan Time, or over.
+    // (a player may move the Turn on and nothing else of a combat: one more key and Foundry refuses it all. The GM's client moves the queue.)
+    if (!game.user?.isGM) {
+      options[MODULE_ID] = { ...(options[MODULE_ID] ?? {}), interrupt: left ? "next" : "back", queue: true };
+      return true;
+    }
     changes.flags = { ...(changes.flags ?? {}), [MODULE_ID]: { ...(changes.flags?.[MODULE_ID] ?? {}), ...(left ? { [INTERRUPT_FLAG]: { ...left, turn: to } } : { [`-=${INTERRUPT_FLAG}`]: null }) } };
     options[MODULE_ID] = { ...(options[MODULE_ID] ?? {}), interrupt: left ? "next" : "back" };
     return true;
+  },
+
+  /** The queue catches up with a Turn a player ended (the active GM's client): on to the next who cut in, or over. */
+  async moveQueue(combat) {
+    const flag = combat?.flags?.[MODULE_ID]?.[INTERRUPT_FLAG];
+    if (!flag) return;
+    const { flag: left } = resolveQueue(flag);
+    try {
+      if (left) await combat.setFlag(MODULE_ID, INTERRUPT_FLAG, { ...left, turn: combat.turn });
+      else await combat.unsetFlag(MODULE_ID, INTERRUPT_FLAG);
+    } catch (err) {
+      console.warn(`${MODULE_ID} | Sandevistan Time`, err);
+    }
+    this.sync(combat);
   },
 
   /** A Sandevistan went off before its Turn in Sandevistan Time was over: they drop out, and the Turn moves on if it was theirs. */

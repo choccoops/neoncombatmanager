@@ -2,6 +2,7 @@ import { MODULE_ID, LANG } from "../constants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { Socket } from "../socket.js";
+import { Rights } from "../rights.js";
 import { CPR } from "../cpr.js";
 import { Cards } from "../combat/cards.js";
 import { L, esc, debounce } from "../util.js";
@@ -63,7 +64,7 @@ export const Cover = {
       });
     }
     Hooks.once("ready", () => this.wrapCollision());
-    Socket.on("coverDamage", (data) => this.damageAsGM(data));
+    Socket.on("coverDamage", (data, userId) => this._asked(data, userId));
     // Repairing and tagging are the GM's (their tools are): nobody else's request is taken.
     const gm = (fn) => (data, userId) => (game.users?.get?.(userId)?.isGM ? fn(data) : 0);
     Socket.on("coverRepair", gm((data) => this.repairAsGM(data)));
@@ -288,6 +289,18 @@ export const Cover = {
   /** Put damage on a piece of cover (asks the active GM): { before, after, destroyed, label }. */
   damage(ref, amount, opts = {}) {
     return Socket.request("coverDamage", { ...ref, amount, ...opts });
+  },
+
+  /** Damage to cover is the GM's to put on it; a player's comes off their own Breach card, its 3d6 once. */
+  async _asked(data, userId) {
+    if (Rights.user(userId)?.isGM) return this.damageAsGM(data);
+    const message = Rights.card(userId, data.message);
+    const f = message?.flags?.[MODULE_ID];
+    const button = Rights.buttons(message).find((b) => b.action === "gear-breach");
+    if (!button || !f?.gear?.cover || f.done || !Rights.may(userId, await fromUuid(button.actor))) Rights.deny(userId, "coverDamage");
+    await message.setFlag(MODULE_ID, "done", true);
+    const { scene, kind, id, section } = f.gear.cover;
+    return this.damageAsGM({ scene, kind, id, section, amount: Math.max(0, Math.min(18, Number(data.amount) || 0)) });
   },
 
   async damageAsGM({ scene: sceneId, kind, id, section = 0, amount = 0, explosive = false, bunkerBuster = false, quiet = false }) {

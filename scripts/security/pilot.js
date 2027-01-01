@@ -484,6 +484,7 @@ export const Pilot = {
     const link = this.link(unit);
     if (!unit || !link) return null;
     const ids = { scene: doc.parent.id, token: doc.id, unit: id };
+    if (!Socket.ready()) return null;
     if (what === "unpilot") return Socket.request("secPilotLet", ids);
     const mods = HackRules.suiteMods(HackRules.suiteOf(doc.actor.items), { step: "control", target: "device" });
     const total = await Hack.interfaceCheck(doc.actor, Hack.rig(doc.actor), { title: L(`${LANG}.Security.Hud.ControlTitle`, { device: unit.name }), ability: "control", event, mods });

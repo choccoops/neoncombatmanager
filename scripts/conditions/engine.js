@@ -2,6 +2,7 @@ import { MODULE_ID, SYSTEM_ID, FLAGS, HOOKS, LANG } from "../constants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { Socket } from "../socket.js";
+import { Rights } from "../rights.js";
 import { CPR } from "../cpr.js";
 import { Registry } from "./registry.js";
 import { needsRepair, repairFlags } from "./cpr-flags.js";
@@ -118,7 +119,10 @@ export const Conditions = {
   },
 
   async _addOne(actor, c, options) {
-    if (!actor.isOwner) return Socket.request("addCondition", { actor: actor.uuid, id: c.id, options });
+    if (!actor.isOwner) {
+      const { by = null, ...rest } = options;
+      return Socket.request("addCondition", { actor: actor.uuid, id: c.id, options: rest, by });
+    }
     // Already On Fire (2070): a fire that wouldn't raise the stage still pushes it up one.
     if (c.fire && Settings.get("fireEscalates") && !options.managed) {
       const burning = this.active(actor).find((x) => x.fire);
@@ -178,12 +182,13 @@ export const Conditions = {
 
   /**
    * Remove conditions.
-   * @param {object} [options] - managed: only effects that system placed
+   * @param {object} [options] - managed: only effects that system placed; by: why someone else's character (add, too)
    */
   async remove(ids, entities = null, options = {}) {
     for (const actor of this.actorsOf(entities)) {
       if (!actor.isOwner) {
-        await Socket.request("removeCondition", { actor: actor.uuid, ids: [ids].flat(), options });
+        const { by = null, ...rest } = options;
+        await Socket.request("removeCondition", { actor: actor.uuid, ids: [ids].flat(), options: rest, by });
         continue;
       }
       const remove = [ids].flat().flatMap((id) => this.effects(actor, id))
@@ -556,13 +561,18 @@ export const Conditions = {
   /* ---------------------------------------- */
 
   registerSocket() {
-    Socket.on("addCondition", async ({ actor, id, options }) => {
+    // Someone else's character: only as what the asker's own is doing to them allows (`by`; scripts/rights.js).
+    Socket.on("addCondition", async ({ actor, id, options = {}, by = null }, userId) => {
       const doc = await fromUuid(actor);
+      if (!doc) return null;
+      if (!(await Rights.allows(userId, doc, by, { add: [id], options }))) Rights.deny(userId, "addCondition", `${id} on ${doc.name}`);
       const [effect] = await this.add(id, doc, options);
       return effect?.id ?? null;
     });
-    Socket.on("removeCondition", async ({ actor, ids, options }) => {
+    Socket.on("removeCondition", async ({ actor, ids, options = {}, by = null }, userId) => {
       const doc = await fromUuid(actor);
+      if (!doc) return false;
+      if (!(await Rights.allows(userId, doc, by, { remove: [ids].flat(), options }))) Rights.deny(userId, "removeCondition", `${[ids].flat().join(", ")} on ${doc.name}`);
       await this.remove(ids, doc, options);
       return true;
     });

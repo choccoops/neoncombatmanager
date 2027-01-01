@@ -139,7 +139,7 @@ export const Humanity = {
     if (!(total > 0)) return null;
     const now = afterLoss(have, total);
     await actor.update({ "system.derivedStats.humanity.value": now });
-    if (message?.isOwner) await message.setFlag(MODULE_ID, "humanityDone", { ...done, [key]: true });
+    if (message) await Cards.mark(message, { humanityDone: { ...done, [key]: true } });
     const why = reason || message?.getFlag?.(MODULE_ID, "humanity")?.text || "";
     const dice = roll ? ` <span class="ncm-roll">(${esc(f)})</span>` : "";
     await Cards.note(actor, `<p>${L(`${LANG}.Humanity.Lost`, { name: esc(actor.name), n: total, now })}${dice}</p>${why ? `<p class="ncm-ref">${esc(why).replace(/\n/g, "<br>")}</p>` : ""}`, { tone: "red", whisper: [], title: L(`${LANG}.Humanity.Kicker`) });

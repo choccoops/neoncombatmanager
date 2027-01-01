@@ -1,6 +1,7 @@
 import { MODULE_ID, LANG, HOOKS } from "../constants.js";
 import { Settings } from "../settings.js";
 import { Socket } from "../socket.js";
+import { Rights } from "../rights.js";
 import { Compat } from "../compat.js";
 import { CPR } from "../cpr.js";
 import { Cards } from "../combat/cards.js";
@@ -52,7 +53,7 @@ export const Chase = {
   init() {
     Socket.on("chaseAct", (data, userId) => this._act(data, userId));
     Hooks.on("getSceneControlButtons", (controls) => Compat.addSceneTools(controls, [
-      { name: "ncm-chase", title: `${LANG}.Chase.Title`, icon: "fa-solid fa-car-side", order: 113, visible: this.on, onClick: () => this.menu() }
+      { name: "ncm-chase", title: `${LANG}.Chase.Title`, icon: "fa-solid fa-car-side", order: 113, visible: this.on && !!game.user?.isGM, onClick: () => this.menu() }
     ]));
     // "/chase" is the GM's menu.
     Hooks.on("chatMessage", (log, message) => {
@@ -524,8 +525,13 @@ export const Chase = {
       const who = from.occupants.find((a) => a.uuid === uuid);
       return who && target ? this._moveSeat(userId, who, from.actor, from.actor, target) : false;
     }
+    // Positioning and Maneuvers are for whoever has the wheel: the driver's own player, or the GM.
+    const gm = !!Rights.user(userId)?.isGM;
+    const wheel = this.info(id, now);
+    if (!gm && !Rights.may(userId, wheel.driver)) Rights.deny(userId, "chaseAct", `${op}: not ${wheel.name}'s driver`);
     if (op === "position") {
-      const lim = this.info(id, now).limits;
+      const lim = wheel.limits;
+      if (!gm && v.pos) return false;
       if (v.out || v.wild || !Rules.allowed(intent, lim)) return false;
       v.pos = { intent, total: intent === "up" ? Number(total) || 0 : null };
       if (intent === "up") v.help.position = 0;
@@ -535,6 +541,15 @@ export const Chase = {
       return true;
     }
     if (op === "maneuver") {
+      if (key !== "obstacle" && !Rules.MANEUVERS[key]) return false;
+      if (!gm) {
+        // Made or not goes by the total against the Maneuver's own DV, and a ram does no more than its dice can.
+        const dv = key === "obstacle" ? now.obstacle?.dv : Rules.MANEUVERS[key].dv;
+        if (v.out || (key === "obstacle" && (!now.obstacle || (now.obstacle.done ?? []).includes(id)))) return false;
+        ok = !wheel.limits.noManeuver && total !== null && Number(total) > dv;
+        const most = [...Rules.ramDamage({ plow: wheel.plow, nos: !!v.nos }).matchAll(/(\d+)d(\d+)/g)].reduce((n, m) => n + m[1] * m[2], 0);
+        if (damage) damage = Object.fromEntries([id, target].map((vid) => [vid, Math.max(0, Math.min(most, Number(damage[vid]) || 0))]));
+      }
       v.help.maneuver = 0;
       if (key === "obstacle") {
         if (chase.obstacle) chase.obstacle.done = [...new Set([...(chase.obstacle.done ?? []), id])];
@@ -594,6 +609,7 @@ export const Chase = {
     if (!info || chase.ended || info.v.out) return this._fail("NotInChase");
     if (!info.driver) return this._fail("NoDriver", { name: info.name });
     if (!this.mayDrive(info)) return this._fail("NotDriver", { name: info.name });
+    if (!Socket.ready()) return null;
     return { chase, info };
   },
 
@@ -614,7 +630,7 @@ export const Chase = {
       roll = await this._drive(info, "position", event);
       if (!roll) return null;
     }
-    await Socket.request("chaseAct", { combat: combat.id, op: "position", id, intent, total: roll?.total ?? null });
+    if (!(await Socket.request("chaseAct", { combat: combat.id, op: "position", id, intent, total: roll?.total ?? null }))) return this._fail("NotInChase");
     const p = info.positioning;
     await this.card(info.driver, {
       title: L(`${LANG}.Chase.Card.Intent.${intent}`, { name: esc(info.name) }),
@@ -665,7 +681,7 @@ export const Chase = {
       ram = { name: esc(info.name), mine, mineTaken: through(info, mine), target: esc(target?.name ?? ""), theirs, theirsTaken: through(target, theirs), formula };
     }
     const cost = ok ? null : Rules.failure(key, { total: roll?.total ?? null, dv });
-    await Socket.request("chaseAct", { combat: combat.id, op: "maneuver", id, key, target: targetId, ok, total: roll?.total ?? null, damage });
+    if (!(await Socket.request("chaseAct", { combat: combat.id, op: "maneuver", id, key, target: targetId, ok, total: roll?.total ?? null, damage }))) return this._fail("NotInChase");
     const lines = [roll ? L(`${LANG}.Chase.Card.VsManeuver`, { skill: esc(info.skill), total: roll.total, dv }) : L(`${LANG}.Chase.Card.SteeringLock`), roll?.mods || null];
     if (ok || key === "nos") lines.push(L(`${LANG}.Chase.Effect.${key}${ok ? "" : "Fail"}`, { name: esc(info.name), target: esc(target?.name ?? "") }));
     if (ram) lines.push(L(`${LANG}.Chase.Card.${info.plow ? "RamPlow" : "RamDamage"}`, ram));

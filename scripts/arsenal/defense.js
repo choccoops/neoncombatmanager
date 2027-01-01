@@ -2,6 +2,7 @@ import { MODULE_ID, LANG } from "../constants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { Socket } from "../socket.js";
+import { Rights } from "../rights.js";
 import { CPR } from "../cpr.js";
 import { Cards } from "../combat/cards.js";
 import { Conditions } from "../conditions/engine.js";
@@ -90,8 +91,28 @@ export function defenseOutcome(attack, evasion, { tiesToDefender = true } = {}) 
  */
 export const Defense = {
   init() {
-    Socket.on("arsenalDefend", (data) => this.defendAsGM(data));
-    Socket.on("arsenalDodged", (data) => this.dodgedAsGM(data));
+    Socket.on("arsenalDefend", (data, userId) => this.defendAsGM(this._asked("arsenalDefend", data, userId)));
+    Socket.on("arsenalDodged", async (data, userId) => this.dodgedAsGM(await this._dodger(data, userId)));
+  },
+
+  /** A player's melee attack asks its target to defend: the attack is the one on their card, against someone it was made on. */
+  _asked(action, data, userId) {
+    if (Rights.user(userId)?.isGM) return data;
+    const a = Rights.attack(userId, data.message);
+    const id = String(data.target ?? "").split(".").pop();
+    if (!a || a.kind !== "attack" || a.ranged || !a.targets?.includes(id)) Rights.deny(userId, action, "no attack of theirs on them");
+    const occ = a.occupants?.[id];
+    return { ...data, attack: a.total, occupant: occ?.uuid, name: occ?.name, ...(a.fury ? { source: a.tokenId } : { fury: undefined, source: undefined }) };
+  },
+
+  /** Dodging out of an area is for whoever's own character stands in it. */
+  async _dodger(data, userId) {
+    if (Rights.user(userId)?.isGM) return data;
+    const doc = await fromUuid(data.template);
+    const { tokensIn } = await import("./blast.js");
+    const tok = doc?.flags?.[MODULE_ID]?.blast ? tokensIn(doc, doc.parent).find((t) => t.id === data.token) : null;
+    if (!tok || !Rights.may(userId, tok)) Rights.deny(userId, "arsenalDodged", tok?.name ?? "not in that area");
+    return { template: data.template, token: data.token };
   },
 
   get on() {
@@ -144,7 +165,7 @@ export const Defense = {
       if (a.fury && a.tokenId) Object.assign(base, { fury: 1, source: a.tokenId, scene: scene?.id ?? "" });
       if (!a.ranged) {
         const mode = Settings.get("arsenalDefenseMelee");
-        if (mode === "auto") await Socket.request("arsenalDefend", { ...base, melee: true });
+        if (mode === "auto") await Socket.ask("arsenalDefend", { ...base, melee: true });
         else await this.prompt(target, tok, { ...base, melee: true });
         continue;
       }
@@ -235,14 +256,14 @@ export const Defense = {
     } else {
       outcome = defenseOutcome(d.attack, d.evasion, { tiesToDefender: Settings.get("arsenalDefenseTies") });
       key = `evade.${d.template && outcome === "dodged" ? "out" : outcome}`;
-      if (d.template && outcome === "dodged") await Socket.request("arsenalDodged", { template: d.template, token: tok?.id });
+      if (d.template && outcome === "dodged") await Socket.ask("arsenalDodged", { template: d.template, token: tok?.id });
     }
-    if (message?.isOwner) await message.setFlag(MODULE_ID, "done", true).catch(() => null);
+    if (message) await Cards.mark(message);
     // What the attack was answered with, kept on the card: how far it beat the Evasion (a Blazing Fury's damage goes by it).
     const rolled = !(d.tank || d.tank === "true") && Number.isFinite(Number(d.evasion));
     const defended = rolled ? { attack: d.message || null, target: tok?.id ?? null, outcome, by: Number(d.attack) - Number(d.evasion) } : null;
     if (Number(d.fury) && outcome === "dodged" && d.source) {
-      await Socket.request("arsenalConditions", { scene: d.scene || tok?.parent?.id, tokens: [d.source], ids: [FURY_MISS], nextTurn: true }).catch((err) => console.warn(`${MODULE_ID} | Blazing Fury`, err));
+      await Socket.ask("arsenalConditions", { scene: d.scene || tok?.parent?.id, message: d.message, defender: tok?.id, tokens: [d.source], ids: [FURY_MISS], nextTurn: true });
     }
     await Cards.post({
       actor: who,

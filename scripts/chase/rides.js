@@ -1,5 +1,7 @@
 import { MODULE_ID, LANG } from "../constants.js";
 import { CPR } from "../cpr.js";
+import { Socket } from "../socket.js";
+import { Rights } from "../rights.js";
 import { Cards } from "../combat/cards.js";
 import { Hack } from "../hack/hack.js";
 import { Conditions } from "../conditions/engine.js";
@@ -50,6 +52,14 @@ export const SPIKE = { dv: 17, damage: "4d6" };
  */
 export const Rides = {
   init() {
+    Socket.on("rideKeep", async ({ vehicle: uuid, actor, key, value }, userId) => {
+      const vehicle = await fromUuid(uuid);
+      if (!vehicle || !this.KEPT[key]?.(value) || !(Rights.may(userId, vehicle) || (await this._drives(userId, actor, vehicle)))) Rights.deny(userId, "rideKeep", `${key} on ${vehicle?.name}`);
+      await vehicle.update({ [`flags.${MODULE_ID}.${key}`]: value });
+      return true;
+    });
+    // An Optical Camo Chassis is its driver's to switch.
+    Rights.rule("driver", (userId, by, vehicle, { add = [], remove = [], options = {} }) => [...add, ...remove].every((id) => id === "chromeCloak") && !Object.keys(options).length && this._drives(userId, by.actor, vehicle));
     const sync = debounce((prune) => this.sync({ prune }).catch((err) => console.error(`${MODULE_ID} | NewDash`, err)), 150);
     // Someone takes or leaves a seat, or a vehicle leaves the scene.
     Vehicles.onChange(() => {
@@ -245,6 +255,28 @@ export const Rides = {
     return Run.roll(actor, item, () => (kind === "damage" ? item.createRoll("damage", actor, { damageType: "attack" }) : item.createRoll(kind, actor)), { event, token: ride.token });
   },
 
+  /** What a driver may keep on the vehicle they drive, whoever owns it. */
+  KEPT: {
+    [NOS_FLAG]: (v) => Number.isInteger(v?.used) && v.used >= 0,
+    [STRIP_FLAG]: (v) => Number.isInteger(v?.used) && v.used >= 0,
+    [LOCK_FLAG]: (v) => typeof v === "boolean",
+    towing: (v) => typeof v === "boolean",
+    flying: (v) => typeof v === "boolean"
+  },
+
+  /** Keep something on the vehicle: written here when it's this user's, else by the GM for its driver. */
+  async _keep(ride, actor, key, value) {
+    if (ride.vehicle.isOwner) return ride.vehicle.update({ [`flags.${MODULE_ID}.${key}`]: value });
+    return Socket.request("rideKeep", { vehicle: ride.vehicle.uuid, actor: actor.uuid, key, value });
+  },
+
+  /** Is this who drives that vehicle, and this user's? */
+  async _drives(userId, uuid, vehicle) {
+    const who = await fromUuid(uuid);
+    const driver = Vehicles.isVehicle(vehicle) ? Hack.driver(vehicle) : null;
+    return !!driver && driver.uuid === who?.uuid && Rights.may(userId, who);
+  },
+
   /** Fire the NOS (an Action): an extra Move Action this Turn, and a tank is spent. */
   async nos(actor, id) {
     const ride = this._ride(actor, id, { driver: true });
@@ -252,10 +284,9 @@ export const Rides = {
     const t = this.tanks(ride.vehicle);
     if (t.left === 0) return this._fail("NosEmpty", { name: ride.token.name });
     if (t.tanks) {
-      if (!ride.vehicle.isOwner) return this._fail("NotYours");
       const spent = ride.vehicle.flags?.[MODULE_ID]?.[NOS_FLAG] ?? null;
       const full = t.left >= t.tanks;
-      await ride.vehicle.update({ [`flags.${MODULE_ID}.${NOS_FLAG}`]: { used: full ? 1 : (Number(spent?.used) || 0) + 1, at: full ? Chase._now() : (spent?.at ?? Chase._now()), round: game.combat?.round ?? null, combat: game.combat?.id ?? null } });
+      await this._keep(ride, actor, NOS_FLAG, { used: full ? 1 : (Number(spent?.used) || 0) + 1, at: full ? Chase._now() : (spent?.at ?? Chase._now()), round: game.combat?.round ?? null, combat: game.combat?.id ?? null });
     }
     await this.card(actor, {
       title: L(`${LANG}.Ride.Card.Nos`, { name: esc(ride.token.name) }),
@@ -302,8 +333,7 @@ export const Rides = {
     const used = Number(ride.vehicle.flags?.[MODULE_ID]?.[STRIP_FLAG]?.used) || 0;
     const left = stripsLeft(installed, used);
     if (!left) return this._fail("NoStrips", { name: ride.token.name });
-    if (!ride.vehicle.isOwner) return this._fail("NotYours");
-    await ride.vehicle.update({ [`flags.${MODULE_ID}.${STRIP_FLAG}`]: { used: used + 1 } });
+    await this._keep(ride, actor, STRIP_FLAG, { used: used + 1 });
     const targets = [...(game.user?.targets ?? [])].filter((t) => t.id !== id).map((t) => t.id);
     await this.card(actor, {
       title: L(`${LANG}.Ride.Card.Strip`, { name: esc(ride.token.name) }),
@@ -320,9 +350,8 @@ export const Rides = {
     if (!ride) return null;
     const used = Number(ride.vehicle.flags?.[MODULE_ID]?.[STRIP_FLAG]?.used) || 0;
     if (!used) return false;
-    if (!ride.vehicle.isOwner) return this._fail("NotYours");
     const n = Math.min(used, driverKit(this._names(ride.vehicle)).strips);
-    await ride.vehicle.update({ [`flags.${MODULE_ID}.${STRIP_FLAG}`]: { used: 0 } });
+    await this._keep(ride, actor, STRIP_FLAG, { used: 0 });
     await this.card(actor, { title: L(`${LANG}.Ride.Card.Restrip`, { name: esc(ride.token.name) }), lines: [L(`${LANG}.Ride.Card.RestripText`, { n, cost: 10 * n })], img: ride.token.document?.texture?.src ?? ICON });
     return true;
   },
@@ -333,9 +362,8 @@ export const Rides = {
     if (!ride) return null;
     const dv = driverKit(this._names(ride.vehicle)).security;
     if (!dv) return this._fail("NoSecurity", { name: ride.token.name });
-    if (!ride.vehicle.isOwner) return this._fail("NotYours");
     const on = !ride.vehicle.flags?.[MODULE_ID]?.[LOCK_FLAG];
-    await ride.vehicle.update({ [`flags.${MODULE_ID}.${LOCK_FLAG}`]: on });
+    await this._keep(ride, actor, LOCK_FLAG, on);
     await this.card(actor, { title: L(`${LANG}.Ride.Card.${on ? "Locked" : "Unlocked"}`, { name: esc(ride.token.name) }), lines: [on ? L(`${LANG}.Ride.Card.LockText`, { dv }) : null], img: ride.token.document?.texture?.src ?? ICON });
     return on;
   },
@@ -344,9 +372,8 @@ export const Rides = {
   async flag(actor, id, key) {
     const ride = this._ride(actor, id, { driver: true });
     if (!ride) return null;
-    if (!ride.vehicle.isOwner) return this._fail("NotYours");
     const on = !ride.vehicle.flags?.[MODULE_ID]?.[key];
-    await ride.vehicle.update({ [`flags.${MODULE_ID}.${key}`]: on });
+    await this._keep(ride, actor, key, on);
     await this.card(actor, { title: L(`${LANG}.Ride.Card.${key}.${on ? "On" : "Off"}`, { name: esc(ride.token.name) }), lines: [on ? L(`${LANG}.Ride.Card.${key}.Text`) : null], img: ride.token.document?.texture?.src ?? ICON });
     Hooks.callAll(`${MODULE_ID}.refreshUI`);
     return on;
@@ -455,7 +482,7 @@ export const Rides = {
     const ride = this._ride(actor, id, { driver: true });
     if (!ride) return null;
     const on = !Conditions.has("chromeCloak", ride.vehicle);
-    await Conditions.toggle("chromeCloak", ride.vehicle, { active: on });
+    await Conditions.toggle("chromeCloak", ride.vehicle, { active: on, by: { why: "driver", actor: actor.uuid } });
     await this.card(actor, { title: L(`${LANG}.Ride.Card.Cloak.${on ? "On" : "Off"}`, { name: esc(ride.token.name) }), lines: [on ? L(`${LANG}.Ride.Card.Cloak.Text`) : null], img: ride.token.document?.texture?.src ?? ICON });
     return on;
   },

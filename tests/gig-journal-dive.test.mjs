@@ -231,11 +231,11 @@ test("camera feeds from anywhere: which a character may watch, and who the GM br
     assert.deepEqual(await Security._feed({ scene: "lab", tile: "cam1" }, "pl1"), { ok: true });
     assert.deepEqual(pulls.at(-1), ["pullToScene", "lab", "pl1"]);
     assert.deepEqual(await Security._feed({ scene: "lab", tile: "cam3" }, "pl1"), { ok: false }, "not theirs to watch");
-    assert.deepEqual(await Security._feed({ scene: "lab", tile: "tur" }, "pl1"), { ok: false }, "not a camera");
+    assert.deepEqual(await Security._feed({ scene: "lab", tile: "tur" }, "pl1"), { ok: true }, "a turret they hold has eyes too");
     assert.deepEqual(await Security._feed({ scene: "lab" }, "pl1"), { ok: false }, "no camera named: only home");
     assert.deepEqual(await Security._feed({ scene: "street" }, "pl1"), { ok: true }, "back to the active scene");
     assert.deepEqual(await Security._feed({ scene: "lab", tile: "cam1" }, "zz"), { ok: false }, "nobody we know");
-    assert.equal(pulls.length, 2);
+    assert.equal(pulls.length, 3);
 
     // On this client: a feed on another scene waits for the scene, opens, and remembers the way back.
     const seen = [];

@@ -2,6 +2,8 @@ import { MODULE_ID, TEMPLATE_PATH, LANG } from "../constants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { CPR } from "../cpr.js";
+import { Socket } from "../socket.js";
+import { Rights } from "../rights.js";
 import { Conditions } from "../conditions/engine.js";
 import { Registry } from "../conditions/registry.js";
 import { L, esc, pageLabel } from "../util.js";
@@ -149,6 +151,50 @@ export const Cards = {
   /*  Buttons                                 */
   /* ---------------------------------------- */
 
+  /**
+   * A card has been answered: written on it, so its buttons go grey for everyone and stay so after a
+   * reload. Foundry lets only its author (and a GM) change a message, and most cards a player answers
+   * were posted by the GM: theirs is asked to.
+   * @param {object} [mark] - { done } or what else a card counts (see MARKS)
+   */
+  async mark(message, mark = { done: true }) {
+    if (!message) return null;
+    if (message.isOwner) {
+      for (const [k, v] of Object.entries(mark)) await message.setFlag(MODULE_ID, k, v);
+      return true;
+    }
+    return Socket.request("cardMark", { message: message.id, mark }).catch((err) => {
+      console.warn(`${MODULE_ID} | a card couldn't be marked as answered`, err);
+      return null;
+    });
+  },
+
+  /** What a player's answer may write on a card: nothing here opens one again. */
+  MARKS: {
+    done: (v) => v === true,
+    edge: (v, now) => !now && ["secondChance", "closeCall"].includes(v),
+    "stakes.picks": (v, now) => Number.isInteger(v) && v === (Number(now) || 0) + 1,
+    humanityDone: (v, now) => !!v && typeof v === "object" && Object.values(v).every((x) => x === true) && Object.keys(now ?? {}).every((k) => v[k])
+  },
+
+  registerSocket() {
+    Socket.on("cardMark", async ({ message: id, mark = {} }, userId) => {
+      const message = Rights.card(userId, id);
+      const flags = message?.flags?.[MODULE_ID];
+      // Whoever the card's buttons call on, or whose roll it is.
+      const mine = async () => {
+        const uuids = [...new Set(Rights.buttons(message).map((b) => b.actor).filter(Boolean))];
+        const actors = await Promise.all(uuids.map((u) => fromUuid(u)));
+        if (flags.roll?.actorId) actors.push(game.actors.get(flags.roll.actorId));
+        return actors.some((a) => Rights.may(userId, a));
+      };
+      const good = !!flags && Object.entries(mark).every(([k, v]) => this.MARKS[k]?.(v, foundry.utils.getProperty(flags, k)));
+      if (!good || !(Rights.user(userId)?.isGM || (await mine()))) Rights.deny(userId, "cardMark", String(id));
+      for (const [k, v] of Object.entries(mark)) await message.setFlag(MODULE_ID, k, v);
+      return true;
+    });
+  },
+
   /** Wire a rendered card's buttons. */
   activate(message, html) {
     const root = Compat.element(html);
@@ -170,6 +216,11 @@ export const Cards = {
 
   async _click(message, btn, event) {
     const d = btn.dataset;
+    // Answered already, on a screen that hadn't caught up.
+    if (message.getFlag?.(MODULE_ID, "done")) {
+      btn.disabled = true;
+      return;
+    }
     const actor = d.actor ? await fromUuid(d.actor) : null;
     // A Tarot card belongs to no one in particular.
     if (!actor && !String(d.ncmAction).startsWith("roller-tarot")) return;
@@ -229,6 +280,7 @@ export const Cards = {
       case "deathSave": {
         if (!actor.isOwner) return ui.notifications?.warn(L(`${LANG}.Error.NotOwner`));
         const result = await CPR.rollDeathSave(actor, event);
+        if (result) await this.mark(message);
         // A Second Heart may turn a failed one around: its card asks, and Dead waits for the answer.
         if (result && !result.passed && !(await (await import("../neonfx/gear.js")).Gear.secondHeart(actor))) await Conditions.add("dead", actor);
         return;
@@ -237,7 +289,7 @@ export const Cards = {
         if (!game.user.isGM && !actor.isOwner) return ui.notifications?.warn(L(`${LANG}.Error.NotOwner`));
         btn.disabled = true;
         await CPR.damageHP(actor, Number(d.amount));
-        if (message.isOwner) await message.setFlag(MODULE_ID, "done", true);
+        await this.mark(message);
         return;
       }
       case "resist": {
