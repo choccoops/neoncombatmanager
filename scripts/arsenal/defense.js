@@ -119,6 +119,15 @@ export const Defense = {
     return !!Settings.get("arsenalDefense");
   },
 
+  /**
+   * Was the attack a defense answers (its card's id) kept from the table: a blind roll, or a whispered
+   * one? Then what came of it is the GMs' to know.
+   */
+  secret(id) {
+    const attack = id ? game.messages?.get?.(id) : null;
+    return !!attack && (!!attack.blind || !!attack.whisper?.length);
+  },
+
   /** An actor's chrome, as dodgeAbility reads it. */
   itemsOf(actor) {
     return [...(actor?.items ?? [])].filter((i) => i.type === "cyberware" || i.type === "itemUpgrade").map((i) => ({
@@ -194,7 +203,7 @@ export const Defense = {
       if (!ab.can) continue;
       const shell = Number(b.dodge) || 0;
       await this.prompt(target, tok, {
-        attack: total, attacker: attacker?.name ?? "", weapon: weapon?.name ?? "", target: tok.uuid, template: doc.uuid, why: ab.why,
+        attack: total, attacker: attacker?.name ?? "", weapon: weapon?.name ?? "", target: tok.uuid, template: doc.uuid, card: b.attackId ?? "", why: ab.why,
         ...(shell ? { penalty: shell, penaltyKey: b.volley ? "VolleyDodge" : "ShellDodge" } : {})
       });
     }
@@ -220,7 +229,7 @@ export const Defense = {
   /** Evade (the target's player): CPR's own Evasion roll against the attack. */
   async evade(message, btn, event, target) {
     const d = btn.dataset;
-    const result = await CPR.skillCheck(target, "Evasion", { event, stat: "dex" });
+    const result = await CPR.skillCheck(target, "Evasion", { event, stat: "dex", secret: this.secret(d.message || d.card) });
     if (!result) return null;
     // Tracking a ricochet's bounce takes the same -4 as the shot; the control group's shell attack -3.
     return this.resolve(message, { ...d, evasion: result.total + (Number(d.penalty) || 0) });
@@ -236,7 +245,7 @@ export const Defense = {
     const tok = await fromUuid(data.target);
     const target = data.occupant ? await aboard(data.occupant) : tok?.actor;
     if (!target) return null;
-    const result = await CPR.skillCheck(target, "Evasion", { event: { type: "click", ctrlKey: true, metaKey: false }, stat: "dex" });
+    const result = await CPR.skillCheck(target, "Evasion", { event: { type: "click", ctrlKey: true, metaKey: false }, stat: "dex", gmOnly: this.secret(data.message) });
     if (!result) return null;
     return this.resolve(null, { ...data, evasion: result.total });
   },
@@ -271,6 +280,7 @@ export const Defense = {
       title: L(`${LANG}.Arsenal.Defense.Result.${key}`, { name: esc(name), attacker: esc(d.attacker ?? ""), attack: d.attack, evasion: d.evasion ?? "", dv: d.dv ?? "" }),
       tone: outcome === "dodged" || outcome === "missed" ? "cyan" : "pink",
       whisper: Settings.get("arsenalDefenseVisibility") === "gm" ? [...new Set([...Cards.gms(), ...Cards.owners(who)])] : null,
+      gmOnly: this.secret(d.message || d.card),
       ...(defended ? { flags: { defended } } : {})
     });
     return outcome;

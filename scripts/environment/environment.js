@@ -205,20 +205,22 @@ export const Environment = {
 
   /** Make an actor's environment effects match what's wanted. The GM's own effects are left alone. */
   async apply(actor, desired) {
-    const mine = actor.effects.filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === ENV);
-    const stale = mine.filter((e) => !desired.has(Registry.ofEffect(e)?.id));
-    if (stale.length) await actor.deleteEmbeddedDocuments("ActiveEffect", stale.map((e) => e.id), { [MODULE_ID]: { quiet: true } });
-    for (const [id, spec] of desired) {
-      const c = Registry.get(id);
-      if (!c || c.disabled) continue;
-      // The GM placed this (or another of its group, like Darkness by hand): theirs wins.
-      const handPlaced = actor.effects.some((e) => {
-        const ec = Registry.ofEffect(e);
-        return ec && (ec.id === id || (c.group && ec.group === c.group)) && e.getFlag(MODULE_ID, FLAGS.managed) !== ENV;
-      });
-      if (handPlaced) continue;
-      await Conditions.add(id, actor, { managed: ENV, changes: spec.changes ?? undefined, name: spec.name ?? undefined });
-    }
+    await Conditions.queued(actor, async () => {
+      const mine = actor.effects.filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === ENV);
+      const stale = mine.filter((e) => !desired.has(Registry.ofEffect(e)?.id));
+      if (stale.length) await Conditions._delete(actor, stale.map((e) => e.id), { [MODULE_ID]: { quiet: true } });
+      for (const [id, spec] of desired) {
+        const c = Registry.get(id);
+        if (!c || c.disabled) continue;
+        // The GM placed this (or another of its group, like Darkness by hand): theirs wins.
+        const handPlaced = actor.effects.some((e) => {
+          const ec = Registry.ofEffect(e);
+          return ec && (ec.id === id || (c.group && ec.group === c.group)) && e.getFlag(MODULE_ID, FLAGS.managed) !== ENV;
+        });
+        if (handPlaced) continue;
+        await Conditions._add(id, actor, { managed: ENV, changes: spec.changes ?? undefined, name: spec.name ?? undefined });
+      }
+    });
     if (desired.size) this.touched.add(actor.uuid);
   },
 

@@ -2,6 +2,10 @@ import { MODULE_ID, TEMPLATE_PATH, LANG } from "../constants.js";
 import { Chase } from "../chase/chase.js";
 import { Rides } from "../chase/rides.js";
 import { Occupants } from "../chase/occupants.js";
+import { Vehicles } from "../vehicle-source.js";
+import { Hack, HACK_FLAG } from "../hack/hack.js";
+import { SECURITY_FLAG } from "../security/security-data.js";
+import { NODE_FLAG, PILOT_FLAG } from "../security/pilot-data.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { CPR } from "../cpr.js";
@@ -53,6 +57,12 @@ export function cleanSub(entry) {
   return "";
 }
 
+/** Does an update touch one of this module's flags (set, changed or taken off)? */
+const touched = (changed, ...flags) => flags.some((f) => {
+  const ours = changed?.flags?.[MODULE_ID];
+  return !!ours && (f in ours || `-=${f}` in ours);
+});
+
 export const Hud = {
   el: null,
   /** The group pinned open (a click), by id. */
@@ -70,10 +80,28 @@ export const Hud = {
     for (const h of ["updateActor", "createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) {
       Hooks.on(h, (doc) => {
         const actor = doc?.documentName === "Actor" ? doc : doc?.parent;
-        if (actor && actor === this.current?.actor) soon();
+        if (actor && (actor === this.current?.actor || this._rides(actor))) soon();
         if (actor && doc?.documentName !== "Actor") HandsApp.refresh(actor);
       });
     }
+    // What's around them, which no change to the character tells of: a security device found, taken, switched or gone...
+    for (const h of ["createTile", "updateTile", "deleteTile"]) Hooks.on(h, (doc, changed) => {
+      if (this._onScene(doc) && this._deviceChanged(doc, h === "updateTile" ? changed : null)) soon();
+    });
+    // ...a unit on a Control Node, and how far they, it or whoever they're hacking has moved (once the walk has played)...
+    for (const h of ["createToken", "deleteToken"]) Hooks.on(h, (doc) => {
+      if (this._onScene(doc) && this._isUnit(doc)) soon();
+    });
+    Hooks.on("updateToken", (doc, changed) => {
+      if (!this._onScene(doc)) return;
+      if (touched(changed, NODE_FLAG, PILOT_FLAG)) soon();
+      if (["x", "y", "elevation"].some((k) => k in (changed ?? {})) && this._near(doc)) Promise.resolve(doc.object?.movementAnimationPromise).catch(() => null).then(() => soon());
+    });
+    // ...a unit's HP, and a Netrunner in or out of their Neuroport (it's kept on the Netrunner).
+    Hooks.on("updateActor", (actor, changed) => {
+      if (!this.current || actor === this.current.actor) return;
+      if (touched(changed, HACK_FLAG) || (changed?.system?.derivedStats?.hp && [...(this._scene()?.tokens ?? [])].some((t) => t.actor === actor && this._isUnit(t)))) soon();
+    });
     Hooks.on("updateUser", (user) => user?.id === game.user?.id && soon());
     for (const h of ["createMacro", "updateMacro", "deleteMacro"]) Hooks.on(h, () => soon());
     Hands.init();
@@ -86,6 +114,43 @@ export const Hud = {
         return true;
       }
     });
+  },
+
+  /** The token the HUD is showing (its document): the one picked, else the character's own on the scene. */
+  _shown() {
+    const t = this.current?.token ?? this.current?.actor?.getActiveTokens?.()[0] ?? null;
+    return t?.document ?? t;
+  },
+
+  _scene() {
+    return this._shown()?.parent ?? null;
+  },
+
+  /** Is a tile or token on the scene of the token the HUD is showing? */
+  _onScene(doc) {
+    return !!doc?.parent && doc.parent === this._scene();
+  },
+
+  /** Is a tile a security device (or was it, until this update), with a change that shows? No `changed`: it's new, or gone. */
+  _deviceChanged(doc, changed = null) {
+    if (touched(changed, SECURITY_FLAG)) return true;
+    return !!doc.flags?.[MODULE_ID]?.[SECURITY_FLAG] && (!changed || ["hidden", "x", "y", "width", "height"].some((k) => k in changed));
+  },
+
+  /** Is a token tied to a Control Node, or piloted? */
+  _isUnit(doc) {
+    const f = doc?.flags?.[MODULE_ID];
+    return !!(f?.[NODE_FLAG] || f?.[PILOT_FLAG]);
+  },
+
+  /** Does where this token stands show on the HUD: their own, a unit's, or someone's they're hacking? */
+  _near(doc) {
+    return doc.id === this._shown()?.id || this._isUnit(doc) || Hack.links(this.current?.actor).some((l) => l.token.id === doc.id);
+  },
+
+  /** Is this a vehicle the character is aboard (its guns, NOS, locks and the chase's Maneuvers are on their HUD)? */
+  _rides(vehicle) {
+    return !!this.current && Vehicles.isVehicle(vehicle) && !!Vehicles.seatOf(vehicle, this.current.actor);
   },
 
   get enabled() {

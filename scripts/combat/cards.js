@@ -25,9 +25,11 @@ export const Cards = {
 
   /**
    * Post a card.
-   * @param {object} card - { actor, title, kicker, img, body, tone, buttons: [{ action, label, icon, data }], whisper }
+   * @param {object} card - { actor, title, kicker, img, body, tone, buttons: [{ action, label, icon, data }], whisper,
+   *   gmOnly: for the GMs' eyes, and not this user's either (what came of a blind roll) }
    */
-  async post({ actor = null, title, kicker = "", img = null, body = "", tone = "pink", buttons = [], whisper = null, flags = {} }) {
+  async post({ actor = null, title, kicker = "", img = null, body = "", tone = "pink", buttons = [], whisper = null, gmOnly = false, flags = {} }) {
+    if (gmOnly) whisper = this.gms();
     const content = await Compat.renderTemplate(`${TEMPLATE_PATH}/chat-card.hbs`, {
       title,
       kicker,
@@ -49,6 +51,13 @@ export const Cards = {
     if (mask && (!whisper?.length || whisper.some((id) => mask.hide.includes(id)))) {
       data.speaker = { alias: mask.alias };
       data.content = unnamed(content, actor.name, mask.alias);
+    }
+    // Foundry shows a whisper to whoever posts it: one this user isn't to read is the GM's to post.
+    if (gmOnly && !game.user.isGM) {
+      return Socket.request("gmCard", data).catch((err) => {
+        console.warn(`${MODULE_ID} | no GM to post a card only they may read`, err);
+        return null;
+      });
     }
     return ChatMessage.create(data);
   },
@@ -178,6 +187,13 @@ export const Cards = {
   },
 
   registerSocket() {
+    // A card its asker may not read: the GMs' alone, whatever the asker says, with only the flags such a card has.
+    Socket.on("gmCard", async ({ content, speaker = {}, flags = {} } = {}) => {
+      const { poor, defended, arsenal } = flags[MODULE_ID] ?? {};
+      const kept = { card: true, ...(poor ? { poor } : {}), ...(defended ? { defended } : {}), ...(arsenal?.blast ? { arsenal: { blast: arsenal.blast } } : {}) };
+      await ChatMessage.create({ content: String(content ?? ""), speaker, whisper: this.gms(), flags: { [MODULE_ID]: kept } });
+      return true;
+    });
     Socket.on("cardMark", async ({ message: id, mark = {} }, userId) => {
       const message = Rights.card(userId, id);
       const flags = message?.flags?.[MODULE_ID];

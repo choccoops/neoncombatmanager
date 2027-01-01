@@ -818,3 +818,76 @@ test("the clear part is cut out as one outline: a ring, or a cone joined to the 
   const wedge = pairs(D.clearOutline({ ...cone, near: 0 }));
   assert.deepEqual(wedge.at(-1), [1000, 1000]);
 });
+
+test("the HUD draws again when what's around the character changes: security devices, units, hacks, their ride", async () => {
+  const M = "cpr-neon-combat-manager";
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const vee = solo();
+  const other = makeActor({ name: "Runner" });
+  const drone = makeActor({ name: "Drone" });
+  const car = makeActor({ name: "Quadra" });
+  car.flags["cpr-neon-vehicles"] = { vehicle: { v: 1, kind: "land", seats: [{ id: "wheel", name: "Wheel", kind: "driver", places: 1, drives: true, crew: [vee.uuid] }] } };
+  const scene = { id: "lab", tokens: [], tiles: [] };
+  const token = (id, actor, flags = {}) => {
+    const doc = { id, parent: scene, actor, flags: { [M]: flags }, x: 0, y: 0 };
+    scene.tokens.push(doc);
+    return doc;
+  };
+  const mine = token("mine", vee);
+  const unit = token("unit", drone, { securityNode: { node: 10, controllers: [] } });
+  const guard = token("guard", other);
+  const camera = { id: "cam", parent: scene, hidden: false, flags: { [M]: { security: { kind: "camera" } } } };
+  const crate = { id: "crate", parent: scene, hidden: false, flags: {} };
+  const keys = game.keybindings;
+  const render = Hud.render;
+  let drawn = 0;
+  game.keybindings = { register() {} };
+  Hud.render = () => { drawn += 1; };
+  /** How many times it draws for what fn sets off. */
+  const draws = async (fn) => {
+    await wait(70);
+    drawn = 0;
+    fn();
+    await wait(90);
+    return drawn;
+  };
+  const fires = (...args) => draws(() => Hooks.callAll(...args));
+  try {
+    Hud.init();
+    Hud.current = { actor: vee, token: { id: "mine", document: mine } };
+    // Security devices: found, taken, no longer one, placed, gone. A burst draws once.
+    assert.equal(await fires("updateTile", camera, { hidden: false }), 1, "a search finds it");
+    assert.equal(await fires("updateTile", camera, { flags: { [M]: { security: { controllers: [vee.id] } } } }), 1, "its node is taken");
+    assert.equal(await fires("updateTile", crate, { flags: { [M]: { "-=security": null } } }), 1, "no device any more");
+    assert.equal(await fires("createTile", camera, {}), 1);
+    assert.equal(await fires("deleteTile", camera, {}), 1);
+    assert.equal(await draws(() => { for (let i = 0; i < 5; i++) Hooks.callAll("updateTile", camera, { hidden: false }); }), 1, "debounced");
+    assert.equal(await fires("updateTile", camera, { rotation: 20 }), 0, "a camera turning");
+    assert.equal(await fires("updateTile", crate, { hidden: false }), 0, "an ordinary tile");
+    assert.equal(await fires("updateTile", { ...camera, parent: { id: "elsewhere" } }, { hidden: false }), 0, "another scene");
+    // Units on a node, and who's moved.
+    assert.equal(await fires("updateToken", unit, { flags: { [M]: { securityPilot: { actor: vee.id } } } }), 1);
+    assert.equal(await fires("updateToken", unit, { x: 200 }), 1);
+    assert.equal(await fires("updateToken", mine, { x: 200 }), 1);
+    let arrive;
+    mine.object = { movementAnimationPromise: new Promise((r) => { arrive = r; }) };
+    assert.equal(await fires("updateToken", mine, { x: 400 }), 0, "still walking");
+    assert.equal(await draws(() => arrive()), 1, "there");
+    assert.equal(await fires("updateToken", guard, { x: 200 }), 0, "someone else's walk");
+    assert.equal(await fires("deleteToken", unit, {}), 1);
+    assert.equal(await fires("updateActor", drone, { system: { derivedStats: { hp: { value: 0 } } } }), 1, "a unit's HP");
+    assert.equal(await fires("updateActor", other, { system: { derivedStats: { hp: { value: 9 } } } }), 0);
+    // Someone in their Neuroport: the link is on the Netrunner.
+    assert.equal(await fires("updateActor", other, { flags: { [M]: { hack: { links: { mine: { aware: true } } } } } }), 1);
+    // The vehicle they're aboard.
+    assert.equal(await fires("updateActor", car, { flags: { [M]: { nosUsed: 1 } } }), 1);
+    assert.equal(await fires("createActiveEffect", { documentName: "ActiveEffect", parent: car }), 1);
+    // Nobody shown, nothing to draw.
+    Hud.current = null;
+    assert.equal(await fires("updateTile", camera, { hidden: false }), 0);
+  } finally {
+    Hud.render = render;
+    Hud.current = null;
+    game.keybindings = keys;
+  }
+});

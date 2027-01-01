@@ -888,7 +888,7 @@ export const Arsenal = {
       const fist = brawler?.items?.get(a.itemId);
       if (fist) await Rebuilds.setState(brawler, fist, { fury: { message: message.id, total: a.total } });
     }
-    if (a.kind === "attack" && a.blindBox) Iconics.blindBox(a).catch((err) => console.error(`${MODULE_ID} | Blind Box`, err));
+    if (a.kind === "attack" && a.blindBox) Iconics.blindBox(a, message).catch((err) => console.error(`${MODULE_ID} | Blind Box`, err));
     if (a.kind === "attack") {
       import("../neonfx/os.js").then(({ OS }) => OS.afterAttack(a)).catch((err) => console.error(`${MODULE_ID} | chrome`, err));
       const keys = profileKeys({ kind: a.weapon, flavor: a.flavor, ammoType: a.ammoType });

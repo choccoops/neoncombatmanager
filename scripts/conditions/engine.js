@@ -83,6 +83,33 @@ export const Conditions = {
   },
 
   /* ---------------------------------------- */
+  /*  One at a time                           */
+  /* ---------------------------------------- */
+
+  /** The last job queued for each actor, by uuid (an unlinked token's actor has its own). */
+  _queue: new Map(),
+
+  /**
+   * Run a job for an actor after the ones already queued for them. Everything that puts on or takes
+   * off effects goes through here and reads the actor as its turn comes: two at once would delete
+   * the same effect twice, and Foundry refuses the whole batch. A job never waits for its own
+   * actor's queue: inside one, use _add, _remove and _delete.
+   */
+  async queued(actor, fn) {
+    // Not ours to write: the GM's client is asked, and queues it there.
+    if (!actor.isOwner) return fn();
+    const key = actor.uuid;
+    const job = (this._queue.get(key) ?? Promise.resolve()).then(fn);
+    const settled = job.catch(() => {});
+    this._queue.set(key, settled);
+    try {
+      return await job;
+    } finally {
+      if (this._queue.get(key) === settled) this._queue.delete(key);
+    }
+  },
+
+  /* ---------------------------------------- */
   /*  Adding and removing                     */
   /* ---------------------------------------- */
 
@@ -96,16 +123,21 @@ export const Conditions = {
    */
   async add(ids, entities = null, options = {}) {
     const made = [];
-    for (const actor of this.actorsOf(entities)) {
-      for (const id of [ids].flat()) {
-        const c = Registry.get(id);
-        if (!c) {
-          ui.notifications?.warn(L(`${LANG}.Error.NoCondition`, { name: esc(id) }));
-          continue;
-        }
-        const effect = await this._addOne(actor, c, options);
-        if (effect) made.push(effect);
+    for (const actor of this.actorsOf(entities)) made.push(...await this.queued(actor, () => this._add(ids, actor, options)));
+    return made;
+  },
+
+  /** Add conditions to one actor, inside a queued job. */
+  async _add(ids, actor, options = {}) {
+    const made = [];
+    for (const id of [ids].flat()) {
+      const c = Registry.get(id);
+      if (!c) {
+        ui.notifications?.warn(L(`${LANG}.Error.NoCondition`, { name: esc(id) }));
+        continue;
       }
+      const effect = await this._addOne(actor, c, options);
+      if (effect) made.push(effect);
     }
     return made;
   },
@@ -185,17 +217,53 @@ export const Conditions = {
    * @param {object} [options] - managed: only effects that system placed; by: why someone else's character (add, too)
    */
   async remove(ids, entities = null, options = {}) {
-    for (const actor of this.actorsOf(entities)) {
-      if (!actor.isOwner) {
-        const { by = null, ...rest } = options;
-        await Socket.request("removeCondition", { actor: actor.uuid, ids: [ids].flat(), options: rest, by });
-        continue;
-      }
-      const remove = [ids].flat().flatMap((id) => this.effects(actor, id))
-        .filter((e) => !options.managed || e.getFlag(MODULE_ID, FLAGS.managed) === options.managed)
-        .map((e) => e.id);
-      if (remove.length) await actor.deleteEmbeddedDocuments("ActiveEffect", [...new Set(remove)]);
+    for (const actor of this.actorsOf(entities)) await this.queued(actor, () => this._remove(ids, actor, options));
+  },
+
+  /** Remove conditions from one actor, inside a queued job. */
+  async _remove(ids, actor, options = {}) {
+    if (!actor.isOwner) {
+      const { by = null, ...rest } = options;
+      await Socket.request("removeCondition", { actor: actor.uuid, ids: [ids].flat(), options: rest, by });
+      return;
     }
+    const remove = [ids].flat().flatMap((id) => this.effects(actor, id))
+      .filter((e) => !options.managed || e.getFlag(MODULE_ID, FLAGS.managed) === options.managed)
+      .map((e) => e.id);
+    if (remove.length) await this._delete(actor, remove);
+  },
+
+  /** Delete effects by id: those still there when the actor's turn in the queue comes. */
+  async deleteEffects(actor, ids, options = {}) {
+    return this.queued(actor, () => this._delete(actor, ids, options));
+  },
+
+  /**
+   * Delete effects by id, inside a queued job. Another client may still be at it: only those still
+   * there are asked for, and when one goes in the meantime (Foundry then refuses the whole batch)
+   * the rest are asked for again, until none is left.
+   */
+  async _delete(actor, ids, options = {}) {
+    const here = (id) => !!actor.effects.get(id);
+    const gone = [];
+    let left = [...new Set(ids)].filter(here);
+    for (let again = false; left.length;) {
+      const asked = left.length;
+      try {
+        gone.push(...(await actor.deleteEmbeddedDocuments("ActiveEffect", left, options)) ?? []);
+        left = left.filter(here);
+        if (left.length === asked) break; // a hook keeps them
+        again = false;
+      } catch (err) {
+        const text = String(err?.message ?? err);
+        if (!/does not exist/i.test(text)) throw err;
+        // The error names the one that's gone, which this client may not have heard yet.
+        left = left.filter((id) => !text.includes(id) && here(id));
+        if (left.length === asked && again) throw err;
+        again = left.length === asked;
+      }
+    }
+    return gone;
   },
 
   /**
@@ -211,34 +279,40 @@ export const Conditions = {
     const dice = (c.rawChanges ?? []).some((ch) => typeof ch.value === "string" && /d/i.test(ch.value));
     let n = 0;
     for (const actor of this._actorsInPlay()) {
-      for (const e of this.effects(actor, c.id)) {
-        const item = !!e.getFlag(MODULE_ID, FLAGS.item);
-        const own = !item && !dice && !e.getFlag(MODULE_ID, FLAGS.managed) && !e.getFlag(MODULE_ID, "suppressed");
-        const data = Registry.effectData(c, { changes: own ? null : effectChanges(e), item });
-        const update = own
-          ? { name: data.name, img: data.img, description: data.description, changes: data.changes, [`flags.${SYSTEM_ID}.changes`]: data.flags[SYSTEM_ID].changes }
-          : { img: data.img, description: data.description };
-        await e.update(update, QUIET);
-        n++;
-      }
+      await this.queued(actor, async () => {
+        for (const e of this.effects(actor, c.id)) {
+          const item = !!e.getFlag(MODULE_ID, FLAGS.item);
+          const own = !item && !dice && !e.getFlag(MODULE_ID, FLAGS.managed) && !e.getFlag(MODULE_ID, "suppressed");
+          const data = Registry.effectData(c, { changes: own ? null : effectChanges(e), item });
+          const update = own
+            ? { name: data.name, img: data.img, description: data.description, changes: data.changes, [`flags.${SYSTEM_ID}.changes`]: data.flags[SYSTEM_ID].changes }
+            : { img: data.img, description: data.description };
+          await e.update(update, QUIET);
+          n++;
+        }
+      });
     }
     return n;
   },
 
   async toggle(idOrName, entities = null, { active = null, ...options } = {}) {
     for (const actor of this.actorsOf(entities)) {
-      const on = this.has(idOrName, actor);
-      const want = active ?? !on;
-      if (want && !on) await this.add(idOrName, actor, options);
-      else if (!want && on) await this.remove(idOrName, actor, options);
+      await this.queued(actor, async () => {
+        const on = this.has(idOrName, actor);
+        const want = active ?? !on;
+        if (want && !on) await this._add(idOrName, actor, options);
+        else if (!want && on) await this._remove(idOrName, actor, options);
+      });
     }
   },
 
   /** Remove every condition (of a category, if given). */
   async removeAll(entities = null, { category = null } = {}) {
     for (const actor of this.actorsOf(entities)) {
-      const ids = this.active(actor).filter((c) => !category || c.category === category).map((c) => c.id);
-      if (ids.length) await this.remove(ids, actor);
+      await this.queued(actor, async () => {
+        const ids = this.active(actor).filter((c) => !category || c.category === category).map((c) => c.id);
+        if (ids.length) await this._remove(ids, actor);
+      });
     }
   },
 
@@ -283,27 +357,15 @@ export const Conditions = {
   },
 
   async _afterCreate(actor, c, effect, options) {
-    // Only one of a group (one Wound State, one fire, one visibility level). Automation only
-    // replaces automation's own: a condition the GM placed by hand stays.
-    if (c.group) {
-      const auto = !!effect.getFlag(MODULE_ID, FLAGS.managed);
-      const others = actor.effects.filter((e) => e.id !== effect.id && Registry.ofEffect(e)?.group === c.group && Registry.ofEffect(e)?.id !== c.id
-        && (!auto || !!e.getFlag(MODULE_ID, FLAGS.managed)));
-      if (others.length) await actor.deleteEmbeddedDocuments("ActiveEffect", others.map((e) => e.id), QUIET);
-    }
-    if (c.critical && !effect.getFlag(MODULE_ID, FLAGS.item)) await this._linkCritical(actor, c, effect, options);
-    // Brought along for as long as this lasts, unless they have a clock of their own.
-    // Tagged with this effect, so removing it takes them off too.
-    for (const id of c.also ?? []) {
-      if (this.has(id, actor)) continue;
-      // One it brings only to someone without the protection (a flashbang's Damaged Eye, behind mirrorshades).
-      if ((c.alsoUnless?.[id] ?? []).some((x) => this.has(x, actor))) continue;
-      await this.add(id, actor, { duration: Registry.get(id)?.duration ?? c.duration, flags: { [MODULE_ID]: { [FLAGS.alsoOf]: effect.id } } });
-    }
-    if (c.purges?.length) {
-      const purge = this.active(actor).filter((x) => x.id !== c.id && c.purges.includes(x.category) && !x.addiction).map((x) => x.id);
-      if (purge.length) await this.remove(purge, actor);
-    }
+    // (Only what touches other effects waits its turn: a plain condition's card goes out at once.)
+    if (c.group || c.critical || c.also?.length || c.purges?.length) await this.queued(actor, async () => {
+      // Taken off again before its turn came: it brings nothing along.
+      if (actor.effects.get(effect.id)) await this._bringAlong(actor, c, effect, options);
+      if (c.purges?.length) {
+        const purge = this.active(actor).filter((x) => x.id !== c.id && c.purges.includes(x.category) && !x.addiction).map((x) => x.id);
+        if (purge.length) await this._remove(purge, actor);
+      }
+    });
     if (c.heal && CPR.woundState(actor) !== "mortallyWounded") {
       // Chrome that makes it heal more (a Universal Booster: Speedheal heals 5 more).
       const more = c.healBonus?.items?.length && CPR.hasGear(actor, c.healBonus.items) ? Number(c.healBonus.value) || 0 : 0;
@@ -315,9 +377,30 @@ export const Conditions = {
       await CPR.resetDeathPenalty(actor);
       await this.add("unconscious", actor, { duration: 60 });
     }
-    if (c.defeated) await this._setDefeated(actor, true);
-    await this.syncSuppressed(actor);
+    if (c.defeated && this.has(c.id, actor)) await this._setDefeated(actor, true);
+    if (this.active(actor).some((x) => x.suppressedBy?.length)) await this.queued(actor, () => this.syncSuppressed(actor));
     if (!effect.getFlag(MODULE_ID, FLAGS.managed)) await Cards.condition(actor, c, true);
+  },
+
+  /** What a condition just placed does to the others, inside a queued job: its group, its Critical Injury, the ones it brings. */
+  async _bringAlong(actor, c, effect, options) {
+    // Only one of a group (one Wound State, one fire, one visibility level). Automation only
+    // replaces automation's own: a condition the GM placed by hand stays.
+    if (c.group) {
+      const auto = !!effect.getFlag(MODULE_ID, FLAGS.managed);
+      const others = actor.effects.filter((e) => e.id !== effect.id && Registry.ofEffect(e)?.group === c.group && Registry.ofEffect(e)?.id !== c.id
+        && (!auto || !!e.getFlag(MODULE_ID, FLAGS.managed)));
+      if (others.length) await this._delete(actor, others.map((e) => e.id), QUIET);
+    }
+    if (c.critical && !effect.getFlag(MODULE_ID, FLAGS.item)) await this._linkCritical(actor, c, effect, options);
+    // Brought along for as long as this lasts, unless they have a clock of their own.
+    // Tagged with this effect, so removing it takes them off too.
+    for (const id of c.also ?? []) {
+      if (this.has(id, actor)) continue;
+      // One it brings only to someone without the protection (a flashbang's Damaged Eye, behind mirrorshades).
+      if ((c.alsoUnless?.[id] ?? []).some((x) => this.has(x, actor))) continue;
+      await this._add(id, actor, { duration: Registry.get(id)?.duration ?? c.duration, flags: { [MODULE_ID]: { [FLAGS.alsoOf]: effect.id } } });
+    }
   },
 
   onDelete(effect, options, userId) {
@@ -335,14 +418,16 @@ export const Conditions = {
       await actor.deleteEmbeddedDocuments("Item", [itemId], { [MODULE_ID]: { fromCondition: true } });
     }
     if (c.defeated && !this.has(c.id, actor)) await this._setDefeated(actor, false);
-    await this._removeBroughtAlong(actor, effect);
-    await this.syncSuppressed(actor);
+    await this.queued(actor, async () => {
+      await this._removeBroughtAlong(actor, effect);
+      await this.syncSuppressed(actor);
+    });
   },
 
   /**
    * A condition went: the ones it brought along go with it (a Flashbang's Damaged Eye and Ear,
    * Sleep's Prone), unless another condition still on the actor brings the same one: then that
-   * one keeps it.
+   * one keeps it. Inside a queued job.
    */
   async _removeBroughtAlong(actor, effect) {
     const brought = actor.effects.filter((e) => e.getFlag(MODULE_ID, FLAGS.alsoOf) === effect.id);
@@ -353,7 +438,7 @@ export const Conditions = {
       if (keeper) await e.update({ [`flags.${MODULE_ID}.${FLAGS.alsoOf}`]: keeper.id }, QUIET);
       else remove.push(e.id);
     }
-    if (remove.length) await actor.deleteEmbeddedDocuments("ActiveEffect", remove);
+    if (remove.length) await this._delete(actor, remove);
   },
 
   /** Effects that change (repair CPR's flags if another module dropped them). */
@@ -372,12 +457,14 @@ export const Conditions = {
    */
   async onDamaged(actor) {
     if (!Settings.get("wakeOnDamage")) return;
-    const active = this.active(actor);
-    if (active.some((c) => ["sleep", "choking1", "choking2"].includes(c.id))) return;
-    const wake = active.filter((c) => c.wakeOnDamage).map((c) => c.id);
-    if (!wake.length) return;
-    await this.remove(wake, actor);
-    await Cards.note(actor, L(`${LANG}.Card.WokeUp`, { name: esc(actor.name) }), { tone: "yellow" });
+    const woke = await this.queued(actor, async () => {
+      const active = this.active(actor);
+      if (active.some((c) => ["sleep", "choking1", "choking2"].includes(c.id))) return false;
+      const wake = active.filter((c) => c.wakeOnDamage).map((c) => c.id);
+      if (wake.length) await this._remove(wake, actor);
+      return wake.length > 0;
+    });
+    if (woke) await Cards.note(actor, L(`${LANG}.Card.WokeUp`, { name: esc(actor.name) }), { tone: "yellow" });
   },
 
   /* ---------------------------------------- */
@@ -417,15 +504,20 @@ export const Conditions = {
     if (!Settings.get("mirrorCriticals")) return;
     const c = Registry.all().find((x) => x.critical && x.critical.name.toLowerCase() === item.name.toLowerCase());
     if (!actor || !c || c.disabled) return;
-    if (actor.effects.some((e) => e.getFlag(MODULE_ID, FLAGS.item) === item.id)) return;
-    await this.add(c.id, actor, { allowDuplicates: true, changes: c.extraChanges ?? [], managed: "critical", flags: { [MODULE_ID]: { [FLAGS.item]: item.id } } });
+    await this.queued(actor, async () => {
+      if (actor.effects.some((e) => e.getFlag(MODULE_ID, FLAGS.item) === item.id)) return;
+      await this._add(c.id, actor, { allowDuplicates: true, changes: c.extraChanges ?? [], managed: "critical", flags: { [MODULE_ID]: { [FLAGS.item]: item.id } } });
+    });
   },
 
   async onDeleteItem(item, options, userId) {
     if (item.type !== "criticalInjury" || options?.[MODULE_ID]?.fromCondition || !this._runs(userId)) return;
     const actor = item.parent;
-    const markers = actor?.effects.filter((e) => e.getFlag(MODULE_ID, FLAGS.item) === item.id) ?? [];
-    if (markers.length) await actor.deleteEmbeddedDocuments("ActiveEffect", markers.map((e) => e.id), { [MODULE_ID]: { fromItem: true } });
+    if (!actor) return;
+    await this.queued(actor, async () => {
+      const markers = actor.effects.filter((e) => e.getFlag(MODULE_ID, FLAGS.item) === item.id);
+      if (markers.length) await this._delete(actor, markers.map((e) => e.id), { [MODULE_ID]: { fromItem: true } });
+    });
   },
 
   /* ---------------------------------------- */
@@ -434,7 +526,7 @@ export const Conditions = {
 
   /**
    * An addiction's penalty is off while its drug's Primary Effect runs (Black Lace, Synthcoke):
-   * switch the changes off and keep them in a flag, and back on when the drug is gone.
+   * switch the changes off and keep them in a flag, and back on when the drug is gone. Inside a queued job.
    */
   async syncSuppressed(actor) {
     const present = new Set(this.active(actor).map((c) => c.id));
@@ -470,15 +562,17 @@ export const Conditions = {
   async expire(worldTime = game.time.worldTime) {
     if (!Compat.isActiveGM) return;
     for (const actor of this._actorsInPlay()) {
-      const done = actor.effects.filter((e) => {
-        if (!Registry.ofEffect(e)) return false;
-        const secs = Number(e.duration?.seconds) || 0;
-        const start = Number(e.duration?.startTime);
-        return secs > 0 && Number.isFinite(start) && start + secs <= worldTime;
+      const ended = await this.queued(actor, async () => {
+        const done = actor.effects.filter((e) => {
+          if (!Registry.ofEffect(e)) return false;
+          const secs = Number(e.duration?.seconds) || 0;
+          const start = Number(e.duration?.startTime);
+          return secs > 0 && Number.isFinite(start) && start + secs <= worldTime;
+        });
+        const conditions = done.map((e) => Registry.ofEffect(e));
+        if (done.length) await this._delete(actor, done.map((e) => e.id));
+        return conditions;
       });
-      if (!done.length) continue;
-      const ended = done.map((e) => Registry.ofEffect(e));
-      await actor.deleteEmbeddedDocuments("ActiveEffect", done.map((e) => e.id));
       for (const c of ended) if (c?.secondary) await Cards.secondary(actor, c);
       // Ran its time (not taken off by hand): what follows it is someone else's to do.
       for (const c of ended) if (c) Hooks.callAll(`${MODULE_ID}.conditionExpired`, actor, c);

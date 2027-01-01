@@ -443,7 +443,7 @@ export const Security = {
   /** Off the carpet: whatever it slowed them by comes off. */
   async left(dev, doc) {
     const fx = [...(doc.actor?.effects ?? [])].filter((e) => e.flags?.[MODULE_ID]?.[SLOW_FLAG] === dev.id);
-    if (fx.length) await doc.actor.deleteEmbeddedDocuments("ActiveEffect", fx.map((e) => e.id));
+    if (fx.length) await Conditions.deleteEffects(doc.actor, fx.map((e) => e.id));
   },
 
   /** The top of a Round: a gas room's Check for everyone still in it. */

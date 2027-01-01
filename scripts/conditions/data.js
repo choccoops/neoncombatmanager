@@ -149,7 +149,7 @@ export const CONDITIONS = [
   { id: "rocketBoost", category: "combat", img: `${A}/chrome-running.svg`, page: "2070", hud: false, endsTurn: true, changes: [{ key: "system.stats.move.value", value: 10, mode: 5, priority: 60 }] },
   { id: "assaultStyle", category: "combat", img: `${S}/cover.svg`, page: "2070", hud: false, endsTurn: true, changes: [{ key: "system.stats.move.value", value: -1 }, { key: "system.stats.move.value", value: 2, mode: 4 }] },
   { id: "teargassed", category: "combat", img: `${A}/teargas.svg`, page: 347, duration: 60, changes: [{ key: "bonuses.ranged", value: -2 }, { key: "bonuses.perceptionSight", value: -2 }] },
-  { id: "sleep", category: "combat", img: `${S}/sedative.svg`, page: 346, duration: 60, overlay: true, also: ["prone"] },
+  { id: "sleep", category: "combat", img: `${S}/drugged.svg`, page: 346, duration: 60, overlay: true, also: ["prone"] },
   { id: "emp", category: "combat", img: `${S}/emp.svg`, page: 345, duration: 60 },
 
   /* ------------------------------------------------------------------ */

@@ -15,6 +15,7 @@ import { Defense } from "./defense.js";
 import { Cover } from "../cover/cover.js";
 import { Dv } from "./dv.js";
 import { Flash } from "./flash.js";
+import { Quality } from "./quality.js";
 import { placePreview } from "./place.js";
 import { templateData, tokenInside, centerOf, sideOf, blownBack, blowBackMetres, ammoEffect, scatter } from "./area.js";
 import { L, esc } from "../util.js";
@@ -215,6 +216,7 @@ export const Blast = {
       tone: hit ? "pink" : "cyan",
       body: body.join(""),
       buttons,
+      ...Quality.reach(game.messages?.get?.(r.messageId)),
       flags: { arsenal: { blast: doc.uuid } }
     });
   },

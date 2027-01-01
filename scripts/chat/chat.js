@@ -117,7 +117,9 @@ export const Chat = {
   /** GM: a line of narration (in chat, and across the stage). */
   narrate(text) {
     if (!game.user.isGM) throw new Error(L(`${LANG}.Error.GMOnly`));
-    const content = Settings.get("chatFormatting") ? format(text) : text;
+    const line = Settings.get("chatFormatting") ? format(text) : text;
+    // In an element: bare text as a message's whole content trips modules that read it as a selector.
+    const content = /^\s*</.test(String(line)) ? line : `<p>${line}</p>`;
     return ChatMessage.create({ content, speaker: { alias: L(`${LANG}.Stage.Narrator`) }, flags: { [MODULE_ID]: { narration: true } } });
   },
 

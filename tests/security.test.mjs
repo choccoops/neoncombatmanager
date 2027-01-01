@@ -104,9 +104,10 @@ test("security at the table: a camera, a turret, a live floor, a tip-floor, a se
   };
   const tok = (id, x, y, { items = [], stats = {} } = {}) => {
     const actor = makeActor({ name: id, system: { stats } }, items);
-    actor.effects = [];
-    actor.createEmbeddedDocuments = async (type, list) => { for (const e of list) actor.effects.push({ id: `e${actor.effects.length}`, ...e }); return list; };
-    actor.deleteEmbeddedDocuments = async (type, ids) => { actor.effects = actor.effects.filter((e) => !ids.includes(e.id)); };
+    const list = (effects) => Object.assign(effects, { get: (id) => effects.find((e) => e.id === id) });
+    actor.effects = list([]);
+    actor.createEmbeddedDocuments = async (type, made) => { for (const e of made) actor.effects.push({ id: `e${actor.effects.length}`, ...e }); return made; };
+    actor.deleteEmbeddedDocuments = async (type, ids) => { actor.effects = list(actor.effects.filter((e) => !ids.includes(e.id))); };
     const d = { id, name: id, x, y, width: 1, height: 1, elevation: 0, parent: scene, isOwner: true, actor, async update(data) { Object.assign(this, data); } };
     scene.tokens.set(id, d);
     return d;

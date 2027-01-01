@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.92.5
+
+Found live testing every module on a GM and a player client.
+
+- **A blind attack keeps its outcome with the GM.** The defender's automatic Evasion roll and the hit-or-dodge card were
+  public even when the attack was a blind or GM roll, so the player learned the result. They now go to the GM only, and so
+  do the follow-up cards of a blind roll (blast, quality, Blind Box).
+- **No more "ActiveEffect does not exist!" warnings.** Everything that puts a condition on or takes one off (the API, linked
+  conditions, turn triggers, the Triggler, weather, alerts, security, chrome switches) now goes through one queue per
+  actor, so two changes at once can't ask for the same effect to be deleted twice or leave conditions behind.
+- **The Action HUD keeps up with the scene.** It redraws when a security device is revealed, taken, switched or removed,
+  when a piloted unit or a hacked target changes, after the character finishes moving, and when the vehicle they ride
+  changes. A player who took a Control Node had to reselect their token to get the device's buttons.
+- **The Sleep condition has its icon** (it pointed at a file that didn't exist).
+- **`/narrate` no longer trips Automated Animations.** A bare line of text as a whole message made it log a selector error.
+- **Calling the alert response with no combat running does nothing** instead of throwing.
+
 ## 1.92.4
 
 Found running the player checks live with two clients.
