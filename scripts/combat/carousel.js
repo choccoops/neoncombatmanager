@@ -14,6 +14,7 @@ import { Ladder } from "../roller/ladder.js";
 import { debounce, formatElapsed, L } from "../util.js";
 import { NeonRuler } from "../ruler/ruler.js";
 import { Chase } from "../chase/chase.js";
+import { Occupants } from "../chase/occupants.js";
 
 const WOUND_TONE = { notWounded: "ok", lightlyWounded: "light", seriouslyWounded: "serious", mortallyWounded: "mortal" };
 
@@ -165,7 +166,7 @@ export const Carousel = {
         id: cb.id,
         name: showName ? cb.name : L(`${LANG}.Carousel.Unknown`),
         // In a chase: the vehicle they're aboard, and their seat.
-        ride: showName && actor ? Chase.rideLabel(actor, combat) : null,
+        ride: showName && actor && !Occupants.mask(actor)?.hide?.includes(game.user.id) ? Chase.rideLabel(actor, combat) : null,
         img: cb.img ?? token?.texture?.src ?? actor?.img ?? "icons/svg/mystery-man.svg",
         initiative: cb.initiative ?? null,
         hasInit: cb.initiative !== null && cb.initiative !== undefined,
@@ -185,9 +186,9 @@ export const Carousel = {
         showWound: !!wound && health !== "hidden",
         hp: hp ? { ...hp, pct: hp.max ? Math.max(0, Math.min(100, Math.round((hp.value / hp.max) * 100))) : 0 } : null,
         wound,
-        woundTone: WOUND_TONE[wound] ?? "ok",
+        woundTone: health === "hidden" ? "ok" : WOUND_TONE[wound] ?? "ok",
         woundLabel: wound ? L(`${LANG}.Wound.${wound}`) : "",
-        deathSave: wound === "mortallyWounded" && !dead ? CPR.deathSave(actor).penalty : null,
+        deathSave: health !== "hidden" && wound === "mortallyWounded" && !dead ? CPR.deathSave(actor).penalty : null,
         conditions: conditions.slice(0, 6),
         more: Math.max(0, conditions.length - 6),
         // On their Turn: how far they can still go (to whoever runs them).

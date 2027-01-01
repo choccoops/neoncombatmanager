@@ -3,6 +3,7 @@ import { Occupants } from "../chase/occupants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { Socket } from "../socket.js";
+import { Rights } from "../rights.js";
 import { Registry } from "../conditions/registry.js";
 import { Conditions } from "../conditions/engine.js";
 import { Cards } from "../combat/cards.js";
@@ -264,12 +265,12 @@ export const Stakes = {
   /* ---------------------------------------- */
 
   /** A player spends an Opportunity. */
-  async opportunity(actor, option, event = null) {
+  async opportunity(actor, option, event = null, message = null) {
     switch (option) {
       case "aidAlly": {
         const ally = await this.pickActor(L(`${LANG}.Stakes.Opp.aidAlly`), actor);
         if (!ally) return false;
-        await Conditions.add("stakesAided", ally, { changes: [{ key: "bonuses.allActions", value: 2, situational: true, onByDefault: true }] });
+        await Conditions.add("stakesAided", ally, { by: { why: "opportunity", message: message?.id }, changes: [{ key: "bonuses.allActions", value: 2, situational: true, onByDefault: true }] });
         return this.note(actor, L(`${LANG}.Stakes.Done.aidAlly`, { name: esc(actor.name), ally: esc(ally.name) }), "cyan");
       }
       case "feelingLucky": {
@@ -279,7 +280,7 @@ export const Stakes = {
       case "criticallyHit": {
         const pick = await this.pickInjury(actor);
         if (!pick) return false;
-        await Conditions.add(pick.condition, pick.target);
+        await Conditions.add(pick.condition, pick.target, { by: { why: "opportunity", message: message?.id } });
         return this.note(actor, L(`${LANG}.Stakes.Done.criticallyHit`, { name: esc(actor.name), target: esc(pick.target.name), injury: esc(Registry.get(pick.condition)?.name) }), "cyan");
       }
       case "narrative": {
@@ -439,11 +440,11 @@ export const Stakes = {
         return this.note(actor, L(`${LANG}.Stakes.Denied`, { name: esc(actor.name) }), "yellow");
       case "stakes-opp": {
         if (!owner) return;
-        if (await this.opportunity(actor, d.option, event)) {
+        if (await this.opportunity(actor, d.option, event, message)) {
           // A chain can bring several: the card stays open until they're all spent.
           const picks = (Number(flags.picks) || 0) + 1;
           if (picks >= (Number(flags.count) || 1)) await done();
-          else await message.update({ [`flags.${MODULE_ID}.stakes.picks`]: picks });
+          else await Cards.mark(message, { "stakes.picks": picks });
         }
         return;
       }
@@ -453,7 +454,7 @@ export const Stakes = {
           // Two Complications (a Double Down without the LUCK to pay) leave the card open for one more.
           const picks = (Number(flags.picks) || 0) + 1;
           if (picks >= (Number(flags.count) || 1)) await done();
-          else await message.update({ [`flags.${MODULE_ID}.stakes.picks`]: picks });
+          else await Cards.mark(message, { "stakes.picks": picks });
         }
         return;
       }
@@ -463,8 +464,7 @@ export const Stakes = {
 
   /** A card is spent: its buttons go grey for everyone. */
   async markDone(message) {
-    if (message.isOwner) return message.setFlag(MODULE_ID, "done", true);
-    return Socket.request("stakesDone", { message: message.id });
+    return Cards.mark(message);
   },
 
   /* ---------------------------------------- */
@@ -487,17 +487,25 @@ export const Stakes = {
   },
 
   registerSocket() {
-    Socket.on("stakesUpdate", async ({ actor, update }) => {
+    // An Opportunity reaches others: +2 to an ally, a Critical Injury on someone. Only from an open card that gives one.
+    Rights.rule("opportunity", async (userId, by, target, { add = [], options = {} }) => {
+      const message = Rights.card(userId, by.message);
+      const f = message?.flags?.[MODULE_ID];
+      if (!f || f.done || add.length !== 1) return false;
+      const button = Rights.buttons(message).find((b) => (b.action === "stakes-opp" && f.stakes?.kind === "opportunity" && b.option === (add[0] === "stakesAided" ? "aidAlly" : "criticallyHit")) || (b.action === "roller-crit" && f.roller?.type === "chain" && add[0] !== "stakesAided"));
+      if (!button || !Rights.may(userId, await fromUuid(button.actor))) return false;
+      if (add[0] === "stakesAided") return Object.keys(options).every((k) => k === "changes") && options.changes?.length === 1 && options.changes[0].key === "bonuses.allActions" && Number(options.changes[0].value) === 2;
+      const c = Registry.get(add[0]);
+      return c?.category === "critical" && !!c.critical && !Object.keys(options).length;
+    });
+    Socket.on("stakesUpdate", async ({ actor, update }, userId) => {
       const doc = await fromUuid(actor);
+      if (doc && !Rights.may(userId, doc)) Rights.deny(userId, "stakesUpdate", doc.name);
       // Only LUCK and this module's stakes flag go through the GM.
       const keys = Object.keys(update);
       const allowed = ["system.stats.luck.value", `flags.${MODULE_ID}.stakes`, `flags.${MODULE_ID}.flash`];
       if (!doc || keys.some((k) => !allowed.includes(k))) throw new Error(L(`${LANG}.Error.NotOwner`));
       await doc.update(update);
-      return true;
-    });
-    Socket.on("stakesDone", async ({ message }) => {
-      await game.messages.get(message)?.setFlag(MODULE_ID, "done", true);
       return true;
     });
   },

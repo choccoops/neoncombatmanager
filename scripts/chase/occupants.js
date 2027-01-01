@@ -2,6 +2,7 @@ import { MODULE_ID, LANG } from "../constants.js";
 import { Settings } from "../settings.js";
 import { Compat } from "../compat.js";
 import { Socket } from "../socket.js";
+import { Rights } from "../rights.js";
 import { Conditions } from "../conditions/engine.js";
 import { Vehicles } from "../vehicle-source.js";
 import { debounce, L, esc } from "../util.js";
@@ -54,9 +55,17 @@ export const Occupants = {
     // The rolls and cards posted for someone aboard go by who may know them (scripts/cpr.js).
     CPR.masker = (actor) => this.mask(actor);
     // The real card of such a roll, posted by the GM for a user who may not read it (only ever a whisper of this module's own).
-    Socket.on("maskedRoll", async (data) => {
+    Socket.on("maskedRoll", async (data, userId) => {
       if (!Array.isArray(data?.whisper) || !data.whisper.length || data?.flags?.[MODULE_ID]?.maskedRoll !== "real") return false;
-      await ChatMessage.create({ content: String(data.content ?? ""), speaker: data.speaker ?? {}, whisper: data.whisper, flags: { [MODULE_ID]: data.flags[MODULE_ID] } });
+      const speaker = data.speaker ?? {};
+      const who = game.scenes?.get?.(speaker.scene)?.tokens?.get?.(speaker.token)?.actor ?? game.actors?.get?.(speaker.actor);
+      if (!who || !Rights.user(userId)) return false;
+      // Who reads it is worked out here, not taken from the asker: whoever may know them by name. (A Netrunner's
+      // player rolls their target's WILL: the one who rolled needn't be one of those.)
+      const whisper = this.mask(who)?.show ?? CPR._privy(who);
+      // (a card the GM posts is believed: nothing a roll has no use for rides along)
+      const { card, arsenal, stakes, roller, gear, ...flags } = data.flags[MODULE_ID];
+      await ChatMessage.create({ content: String(data.content ?? "").replace(/data-ncm-action=/gi, "data-was="), speaker, whisper: [...whisper], flags: { [MODULE_ID]: Rights.user(userId)?.isGM ? data.flags[MODULE_ID] : flags } });
       return true;
     });
     // Whoever posts both cards knows them: the one under the vehicle and seat isn't for them.

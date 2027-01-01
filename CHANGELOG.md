@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.92.3
+
+**Checked from the player's chair.** Everything a player can click was traced on a player's own client, and what they
+ask of the GM's is now held to what their character can do. Tested with stand-ins that refuse what Foundry refuses; it
+still wants a table with two people at it.
+
+- **Ending your Turn in Sandevistan Time works for players.** Foundry refused it with a permission error and the Turn stayed put.
+- **A card you've answered stays answered.** On a card the GM posted (damage, a Death Save, a defense, a Neuro-Spike,
+  Humanity Loss, an Opportunity), a player's answer never went on the card: after a reload, or on another screen, it could be
+  answered again. An Opportunity with more than one pick stopped with an error after the first.
+- **Players can no longer touch characters that aren't theirs.** A player who knew how could have the GM's client put any
+  condition on anyone, damage them, grab them from across the map, move them, or drive another vehicle in a chase. Now an
+  attack's effect goes by that player's own attack card, a quickhack by their deck and their link, a grab by who's in reach, a
+  chase by who has the wheel. Anything else is turned down: the player is told, and the GM's console says who asked for what.
+- **Drivers whose car belongs to the GM** can use its NOS, spike strips, locks, trailer, flight and Optical Camo. They were
+  told it wasn't theirs.
+- **No GM connected?** You're told before you roll, not after the roll and the Cooldown are spent: quickhacks, Eject and
+  Reboot, climbing, security devices and chases. An attack that couldn't put its effect on someone says so.
+- **Turret cameras** you hold open from another scene, as their button offered.
+- **NPC health set to Hidden** is hidden on the carousel: its colours and the Death Save badge gave it away. A concealed
+  driver's vehicle and seat no longer show there either.
+- **Blind rolls stay blind:** no hit or miss mark, no impact sound and no smart retry on the screen of whoever rolled.
+- The climbing gauge no longer names a climber you can't see, and the chase button is in the GM's scene controls only.
+- Double Down and Force Fate in the Plot Die window say what went wrong, if something did.
+
 ## 1.92.2
 
 **Checked against Foundry 13.351's and Cyberpunk RED 0.93.3's own source** before its first live table.

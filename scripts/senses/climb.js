@@ -2,6 +2,7 @@ import { MODULE_ID, LANG, HOOKS } from "../constants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { Socket } from "../socket.js";
+import { Rights } from "../rights.js";
 import { CPR } from "../cpr.js";
 import { Stairs } from "./stairs.js";
 import { Levels } from "./levels.js";
@@ -227,7 +228,7 @@ export const Climb = {
     const doc = this.doc(token);
     if (!doc?.parent || !doc.actor) return null;
     const move = this.moves(doc).find((m) => m.kind === kind && (!target || m.target === target));
-    if (!move) return null;
+    if (!move || !Socket.ready()) return null;
     const mine = await this.rollFor(doc.actor, kind === "throw" ? "Brawling" : "Athletics", event);
     if (!mine) return null;
     const r = await Socket.request("climbContest", { scene: doc.parent.id, token: doc.id, kind, target: move.target, total: mine.total });
@@ -250,7 +251,7 @@ export const Climb = {
     if (!actor?.isOwner) return ui.notifications?.warn(L(`${LANG}.Error.NotOwner`));
     const d = { ...btn.dataset };
     const skill = { "climb-hold": "Brawling", "climb-catch": "Athletics", "climb-leg": "Athletics", "climb-dfa": this.panzer(actor)?.name }[d.ncmAction];
-    if (!skill) return null;
+    if (!skill || !Socket.ready()) return null;
     btn.disabled = true;
     const mine = await this.rollFor(actor, skill, event);
     if (!mine) {
@@ -275,8 +276,14 @@ export const Climb = {
   async _step(data, userId) {
     const sc = game.scenes?.get?.(data.scene) ?? canvas?.scene;
     const doc = sc?.tokens?.get(data.token);
-    const user = game.users?.get?.(userId) ?? game.user;
-    if (!doc?.actor || !(user?.isGM || doc.testUserPermission?.(user, "OWNER") || doc.isOwner)) return null;
+    if (!doc?.actor) return null;
+    if (!Rights.may(userId, doc)) Rights.deny(userId, "climbStep", doc.name);
+    // What the card asked is the card's to say (the attack, the damage, who threw): a player's click only brings their roll.
+    if (!Rights.user(userId).isGM) {
+      const card = Rights.offered(userId, data.message, data.action, { token: data.token });
+      if (!card) Rights.deny(userId, "climbStep", `${data.action}: no such card`);
+      data = { ...data, ...card, total: data.total };
+    }
     const msg = data.message ? game.messages?.get?.(data.message) : null;
     if (msg?.getFlag?.(MODULE_ID, "done")) return null;
     if (msg?.setFlag) await msg.setFlag(MODULE_ID, "done", true);
@@ -608,8 +615,9 @@ export const Climb = {
   async _drop({ scene, token, x, y }, userId) {
     const sc = game.scenes?.get?.(scene) ?? canvas?.scene;
     const doc = sc?.tokens?.get(token);
-    const user = game.users?.get?.(userId) ?? game.user;
-    if (!this.on || !doc || !(user?.isGM || doc.testUserPermission?.(user, "OWNER") || doc.isOwner)) return null;
+    const user = game.users?.get?.(userId) ?? null;
+    if (!this.on || !doc) return null;
+    if (!Rights.may(userId, doc)) Rights.deny(userId, "climbDrop", doc.name);
     const st = this.state(doc);
     const to = { x: Number.isFinite(Number(x)) ? Number(x) : doc.x, y: Number.isFinite(Number(y)) ? Number(y) : doc.y };
     if (!st) {
@@ -669,8 +677,8 @@ export const Climb = {
     const sc = game.scenes?.get?.(scene) ?? canvas?.scene;
     const doc = sc?.tokens?.get(token);
     const tdoc = sc?.tokens?.get(target);
-    const user = game.users?.get?.(userId) ?? game.user;
-    if (!this.on || !doc?.actor || !tdoc || !(user?.isGM || doc.testUserPermission?.(user, "OWNER") || doc.isOwner)) return null;
+    if (!this.on || !doc?.actor || !tdoc) return null;
+    if (!Rights.may(userId, doc)) Rights.deny(userId, "climbDive", doc.name);
     const b = this.below(doc, tdoc);
     if (!b || b.up < 10 || b.across > b.reach || !this.panzer(doc.actor) || this.falling(doc)) return null;
     const step = besideStep(b.from, b.to);
@@ -692,8 +700,8 @@ export const Climb = {
   async _contest({ scene, token, kind, target = null, total = 0 }, userId) {
     const sc = game.scenes?.get?.(scene) ?? canvas?.scene;
     const doc = sc?.tokens?.get(token);
-    const user = game.users?.get?.(userId) ?? game.user;
-    if (!this.on || !doc?.actor || !(user?.isGM || doc.testUserPermission?.(user, "OWNER") || doc.isOwner)) return null;
+    if (!this.on || !doc?.actor) return null;
+    if (!Rights.may(userId, doc)) Rights.deny(userId, "climbContest", doc.name);
     const st = this.state(doc);
     const moves = this.moves(doc);
     const move = moves.find((m) => m.kind === kind && (!target || m.target === target));
@@ -845,8 +853,8 @@ export const Climb = {
   async _go({ scene, token, dir = "up", line = false }, userId) {
     const sc = game.scenes?.get?.(scene) ?? canvas?.scene;
     const doc = sc?.tokens?.get(token);
-    const user = game.users?.get?.(userId) ?? game.user;
-    if (!this.on || !doc || !(user?.isGM || doc.testUserPermission?.(user, "OWNER") || doc.isOwner)) return null;
+    if (!this.on || !doc) return null;
+    if (!Rights.may(userId, doc)) Rights.deny(userId, "climbGo", doc.name);
     const size = Stairs.sizeOf(doc);
     let st = this.state(doc);
     // Starting: onto the ladder or the wall.
@@ -1034,7 +1042,7 @@ export const Climb = {
       const groups = new Map();
       for (const t of canvas.tokens?.placeables ?? []) {
         const st = this.state(t);
-        if (!st || t.document?.hidden) continue;
+        if (!st || t.document?.hidden || (t.visible === false && !game.user?.isGM)) continue;
         const key = st.kind === "tile" ? st.id : `${st.id}:${t.id}`;
         if (!groups.has(key)) groups.set(key, { st, tokens: [] });
         groups.get(key).tokens.push(t);

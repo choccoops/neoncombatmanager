@@ -3,6 +3,7 @@ import { MODULE_ID, LANG } from "../constants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { Socket } from "../socket.js";
+import { Rights } from "../rights.js";
 import { CPR } from "../cpr.js";
 import { Cards } from "../combat/cards.js";
 import { Conditions } from "../conditions/engine.js";
@@ -68,7 +69,8 @@ export function tokensIn(template, scene, { exclude = null } = {}) {
  */
 export const Blast = {
   init() {
-    Socket.on("arsenalApply", (data) => this.applyAsGM(data));
+    // (the apply window is the GM's)
+    Socket.on("arsenalApply", (data, userId) => (Rights.user(userId)?.isGM ? this.applyAsGM(data) : Rights.deny(userId, "arsenalApply")));
     Socket.on("event:arsenalDetonate", (data) => this.local(data));
     // The attacker's targets follow the area as it moves (the GM moving a miss, or the attacker).
     Hooks.on("updateMeasuredTemplate", (doc, changes, options, userId) => {

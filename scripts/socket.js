@@ -37,6 +37,27 @@ export const Socket = {
     });
   },
 
+  /**
+   * Is there a GM to ask? Asked before a roll or a spent Action that a request has to follow, so
+   * nothing is used up on a request that can't be made. Says so when there's none.
+   */
+  ready({ quiet = false } = {}) {
+    if (game.user?.isGM || Compat.activeGM) return true;
+    if (!quiet) ui.notifications?.warn(game.i18n.localize("NEONCOMBAT.Error.NoGM"));
+    return false;
+  },
+
+  /** A request whose failure is said to whoever asked (no GM, no answer, refused), and comes back null. */
+  async ask(action, data) {
+    try {
+      return await this.request(action, data);
+    } catch (err) {
+      console.warn(`${MODULE_ID} | ${action}`, err);
+      ui.notifications?.warn(err.message);
+      return null;
+    }
+  },
+
   /** Tell other clients something (no answer). */
   broadcast(action, data) {
     game.socket.emit(this.name, { type: "event", action, data, from: game.user.id });

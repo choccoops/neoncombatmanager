@@ -2,6 +2,7 @@ import { MODULE_ID, LANG } from "../constants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { Socket } from "../socket.js";
+import { Rights } from "../rights.js";
 import { Conditions } from "../conditions/engine.js";
 import { HOLD_FLAG, inReach, carriedTo, redirect } from "./hold-data.js";
 import { L } from "../util.js";
@@ -25,9 +26,9 @@ export const Hold = {
   },
 
   init() {
-    Socket.on("holdGrab", (d) => this._grab(d));
-    Socket.on("holdShield", (d) => this._shield(d));
-    Socket.on("holdRelease", (d) => this._release(d));
+    Socket.on("holdGrab", (d, userId) => (this._may("holdGrab", d, userId), this._grab(d)));
+    Socket.on("holdShield", (d, userId) => (this._may("holdShield", d, userId), this._shield(d)));
+    Socket.on("holdRelease", (d, userId) => (this._may("holdRelease", d, userId), this._release(d)));
     Hooks.on("updateToken", (doc, changed, options) => {
       this.onMove(doc, changed, options).catch((err) => console.error(`${MODULE_ID} | hold`, err));
     });
@@ -86,6 +87,38 @@ export const Hold = {
   /* ---------------------------------------- */
   /*  What the GM's client does               */
   /* ---------------------------------------- */
+
+  /**
+   * A player grabs with a character of theirs, someone within reach of them who isn't held already;
+   * only the holder raises a Human Shield; either of the two can end the hold. Throws when it's not theirs to ask.
+   */
+  _may(action, { scene, holder, target, held }, userId) {
+    const tokens = this._scene(scene)?.tokens;
+    const no = (why) => Rights.deny(userId, action, why);
+    if (action === "holdGrab") {
+      const h = tokens?.get(holder);
+      const t = tokens?.get(target);
+      if (!h || !t || Rights.user(userId)?.isGM) return;
+      if (!Rights.may(userId, h)) no(h.name);
+      if (h === t || this.held(h) || this.heldBy(t)) no(`${t.name}: held already`);
+      if (t.hidden || !this._close(h, t)) no(`${t.name} is out of ${h.name}'s reach`);
+      return;
+    }
+    const t = tokens?.get(held);
+    const h = tokens?.get(this.heldBy(t)?.id);
+    if (t && !Rights.may(userId, h) && !(action === "holdRelease" && Rights.may(userId, t))) no(t.name);
+  },
+
+  /** Do two tokens (documents) stand next to each other: a square between their edges at the most, diagonals too? */
+  _close(a, b) {
+    const grid = a.parent?.grid ?? {};
+    const size = Number(grid.size) || Number(canvas?.grid?.size) || 100;
+    const gap = (p, q, k) => Math.max(0, p < q ? q - p - (Number(a[k]) || 1) * size : p - q - (Number(b[k]) || 1) * size);
+    const away = Math.max(gap(a.x, b.x, "width"), gap(a.y, b.y, "height")) / size;
+    const metres = Number(grid.distance) || 2;
+    // (edge to edge: beside each other is 0; a square's worth of slack for tokens off the grid)
+    return inReach((Math.round(away) + 1) * metres, metres);
+  },
 
   _scene: (id) => game.scenes?.get?.(id) ?? canvas?.scene ?? null,
 

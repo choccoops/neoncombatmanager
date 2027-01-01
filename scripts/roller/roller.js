@@ -290,8 +290,7 @@ export const Roller = {
   },
 
   async _markEdge(message, what) {
-    if (message.isOwner) return message.setFlag(MODULE_ID, "edge", what);
-    return null;
+    return Cards.mark(message, { edge: what });
   },
 
   /** Chain card buttons (from Cards). */
@@ -299,7 +298,7 @@ export const Roller = {
     const d = btn.dataset;
     const done = async () => {
       btn.disabled = true;
-      if (message.isOwner) await message.setFlag(MODULE_ID, "done", true);
+      await Cards.mark(message);
     };
     switch (d.ncmAction) {
       case "roller-opps":
@@ -318,7 +317,7 @@ export const Roller = {
       }
       case "roller-crit":
         if (!actor.isOwner) return null;
-        if (await Stakes.opportunity(actor, "criticallyHit")) btn.disabled = true;
+        if (await Stakes.opportunity(actor, "criticallyHit", event, message)) btn.disabled = true;
         return null;
       case "roller-tarot": {
         const { Tarot } = await import("./tarot.js");

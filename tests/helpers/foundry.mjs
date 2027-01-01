@@ -156,6 +156,21 @@ globalThis.CONFIG = {
 
 globalThis.canvas = null;
 
+/**
+ * What Foundry's server says to a user who may not write a document. Every stand-in below asks it, so a
+ * test playing as the player (asGM(false)) fails where that player's own client would.
+ */
+function guard(doc, ok, what = "update") {
+  if (!ok && !game.user?.isGM) throw new Error(`User ${game.user?.name} lacks permission to ${what} ${doc?.documentName ?? "Document"} [${doc?.id}]`);
+}
+
+/** `isOwner` as Foundry works it out for whoever this client is; a test can still set it outright. */
+function ownership(doc, owns) {
+  let set;
+  Object.defineProperty(doc, "isOwner", { configurable: true, enumerable: true, get: () => set ?? (!!game.user?.isGM || owns(game.user)), set: (v) => { set = v; } });
+  return doc;
+}
+
 /** uuid -> document */
 export const registry = new Map();
 globalThis.fromUuidSync = (uuid) => registry.get(uuid) ?? null;
@@ -164,18 +179,25 @@ globalThis.fromUuid = async (uuid) => registry.get(uuid) ?? null;
 export const chat = [];
 globalThis.ChatMessage = {
   create: async (data) => {
-    const msg = { ...data, id: randomID(), flags: data.flags ?? {}, timestamp: Date.now(), visible: true };
-    msg.getFlag = (scope, key) => msg.flags?.[scope]?.[key];
-    msg.isOwner = true;
+    const msg = { ...data, id: randomID(), flags: data.flags ?? {}, timestamp: Date.now(), visible: true, documentName: "ChatMessage", author: data.author ?? game.user };
+    msg.getFlag = (scope, key) => getProperty(msg.flags?.[scope], key);
+    // Foundry: a message is its author's (and a GM's) to change, nobody else's.
+    ownership(msg, (user) => msg.author === user);
+    msg.update = async (u) => {
+      guard(msg, msg.isOwner);
+      for (const [k, v] of Object.entries(u)) applyPath(msg, k, v);
+      return msg;
+    };
     msg.setFlag = async (scope, key, value) => {
+      guard(msg, msg.isOwner);
       msg.flags[scope] ??= {};
-      msg.flags[scope][key] = value;
+      setProperty(msg.flags[scope], key, value);
       return msg;
     };
     chat.push(msg);
     return msg;
   },
-  getSpeaker: ({ actor } = {}) => ({ alias: actor?.name ?? "" })
+  getSpeaker: ({ actor } = {}) => ({ ...(actor?.id ? { actor: actor.id } : {}), alias: actor?.name ?? "" })
 };
 
 /**
@@ -321,6 +343,9 @@ globalThis.game = {
       return clone(store.get(`${scope}.${key}`));
     },
     async set(scope, key, value) {
+      // (the module's own writes are held to it; a test setting the table up isn't a player's client)
+      const module = new Error().stack.split("\n").some((l) => /\/scripts\/(?!settings\.js)/.test(l));
+      if (module && defs.get(`${scope}.${key}`)?.scope === "world") guard({ documentName: "Setting", id: `${scope}.${key}` }, game.user.isGM);
       store.set(`${scope}.${key}`, clone(value));
       defs.get(`${scope}.${key}`)?.onChange?.(value);
       return value;
@@ -354,6 +379,29 @@ export const worldSettings = new Collection();
 
 export function asGM(on = true) {
   game.user = on ? gm : player;
+}
+
+/**
+ * Two clients: what a player's client asks of the GM's runs as the GM, with the player's id from
+ * the "server", and comes back. With no GM on it fails as Socket.request does.
+ * @returns {{ asked: [string, object][], off: () => void }}
+ */
+export async function twoClients() {
+  const { Socket } = await import("../../scripts/socket.js");
+  const request = Socket.request;
+  const asked = [];
+  Socket.request = async (action, data) => {
+    if (!users.activeGM) throw new Error(localize("NEONCOMBAT.Error.NoGM"));
+    const asker = game.user;
+    asked.push([action, data]);
+    game.user = gm;
+    try {
+      return await Socket.handlers.get(action)(clone(data), asker.id);
+    } finally {
+      game.user = asker;
+    }
+  };
+  return { asked, off: () => { Socket.request = request; } };
 }
 
 /** The test users: the GM and one player. */
@@ -419,6 +467,7 @@ function makeItem(actor, data) {
   flagApi(item);
   item.toObject = () => clone({ _id: item.id, name: item.name, type: item.type, system: item.system, flags: item.flags });
   item.update = async (u) => {
+    guard(item, actor?.isOwner !== false);
     for (const [k, v] of Object.entries(u)) setProperty(item, k, clone(v));
     return item;
   };
@@ -439,7 +488,6 @@ export function makeActor(data = {}, items = []) {
     name: data.name ?? "Choom",
     type: data.type ?? "character",
     img: data.img ?? "icons/svg/mystery-man.svg",
-    isOwner: true,
     hasPlayerOwner: data.hasPlayerOwner ?? true,
     flags: {},
     system: mergeObject(
@@ -462,6 +510,7 @@ export function makeActor(data = {}, items = []) {
     testUserPermission: (user) => user.isGM || !!data.owners?.includes?.(user.id),
     getActiveTokens: () => [],
     async update(u, options = {}) {
+      guard(this, this.isOwner);
       for (const [k, v] of Object.entries(u)) applyPath(this, k, v);
       this._setWoundState();
       Hooks.callAll("updateActor", this, u, options, game.user.id);
@@ -472,6 +521,7 @@ export function makeActor(data = {}, items = []) {
       ds.currentWoundState = ds.hp.value < 1 ? "mortallyWounded" : ds.hp.value < ds.seriouslyWounded ? "seriouslyWounded" : ds.hp.value < ds.hp.max ? "lightlyWounded" : "notWounded";
     },
     async createEmbeddedDocuments(type, list, options = {}) {
+      guard(this, this.isOwner, `create ${type} in`);
       const made = [];
       for (const d of list) {
         if (type === "ActiveEffect") {
@@ -491,6 +541,7 @@ export function makeActor(data = {}, items = []) {
       return made;
     },
     async deleteEmbeddedDocuments(type, ids, options = {}) {
+      guard(this, this.isOwner, `delete ${type} in`);
       const col = type === "ActiveEffect" ? this.effects : this.items;
       const gone = [];
       for (const id of ids) {
@@ -513,6 +564,8 @@ export function makeActor(data = {}, items = []) {
       return updates;
     }
   };
+  // (no `owners` given: whoever the test is)
+  ownership(actor, (user) => !data.owners || data.owners.includes(user?.id));
   actor._setWoundState();
   flagApi(actor);
   for (const i of items) actor.items.set(i._id ?? randomID(), makeItem(actor, i));
@@ -534,16 +587,20 @@ export function makeCombat(actors, { round = 1, turn = 0 } = {}) {
   const id = randomID();
   const combatants = new Collection();
   const turns = actors.map((actor, i) => {
-    const cb = { id: `cb${i}${id}`, actor, actorId: actor.id, name: actor.name, img: actor.img, initiative: 20 - i, hidden: false, defeated: false, token: null, tokenId: null, isOwner: true, flags: {},
+    const cb = { id: `cb${i}${id}`, actor, actorId: actor.id, name: actor.name, img: actor.img, initiative: 20 - i, hidden: false, defeated: false, token: null, tokenId: null, documentName: "Combatant", flags: {},
       async update(u) {
+        // A player: their own, and only these of it.
+        guard(cb, game.user.isGM || (cb.isOwner && Object.keys(u).every((k) => ["_id", "initiative", "flags", "defeated", "system"].includes(k.split(".")[0]))));
         Object.assign(cb, u);
         return cb;
       },
       async setFlag(s, k, v) {
+        guard(cb, cb.isOwner);
         cb.flags[s] ??= {};
         cb.flags[s][k] = v;
         return cb;
       } };
+    ownership(cb, () => actor?.isOwner !== false);
     combatants.set(cb.id, cb);
     return cb;
   });
@@ -559,10 +616,23 @@ export function makeCombat(actors, { round = 1, turn = 0 } = {}) {
       return this.flags?.[s]?.[k];
     },
     async setFlag(s, k, v) {
-      this.flags[s] ??= {};
-      this.flags[s][k] = v;
+      return this.update({ [`flags.${s}.${k}`]: v });
+    },
+    async unsetFlag(s, k) {
+      return this.update({ [`flags.${s}.-=${k}`]: null });
+    },
+    /** As Foundry: a player may move the Turn or the Round on, and one key more refuses it all. */
+    async update(u, options = {}) {
+      const change = { ...u };
+      if (Hooks.call("preUpdateCombat", this, change, options, game.user.id) === false) return this;
+      guard(this, game.user.isGM || Object.keys(change).every((k) => ["_id", "round", "turn", "combatants"].includes(k.split(".")[0])));
+      this.flags = clone(this.flags); // (whoever holds the old flags keeps them as they were)
+      for (const [k, v] of Object.entries(flattenObject(change))) applyPath(this, k, v);
+      Hooks.callAll("updateCombat", this, change, options, game.user.id);
+      return this;
     }
   };
+  combat.documentName = "Combat";
   game.combats.set(id, combat);
   return combat;
 }

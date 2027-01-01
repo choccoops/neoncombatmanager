@@ -2,6 +2,7 @@ import { MODULE_ID, LANG, HOOKS, NEON_HOME_ID } from "../constants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { Socket } from "../socket.js";
+import { Rights } from "../rights.js";
 import { CPR } from "../cpr.js";
 import { Conditions } from "../conditions/engine.js";
 import { Cards } from "../combat/cards.js";
@@ -688,6 +689,7 @@ export const Security = {
     if (d.ncmAction === "sec-evade") skill = "Evasion";
     else if (d.ncmAction === "sec-poison") skill = "Resist Torture/Drugs";
     else if (d.ncmAction === "sec-check" && dev) skill = effectOf(dev.d).check?.skill ?? null;
+    if (!Socket.ready()) return null;
     btn.disabled = true;
     let total = null;
     if (skill) {
@@ -706,8 +708,14 @@ export const Security = {
     const sc = game.scenes?.get?.(data.scene) ?? canvas?.scene;
     const doc = sc?.tokens?.get(data.token);
     const dev = this.device(sc, data.tile);
-    const user = game.users?.get?.(userId) ?? game.user;
-    if (!doc?.actor || !dev || !(user?.isGM || doc.testUserPermission?.(user, "OWNER") || doc.isOwner)) return null;
+    if (!doc?.actor || !dev) return null;
+    if (!Rights.may(userId, doc)) Rights.deny(userId, "secStep", doc.name);
+    // The attack and the DV are the card's, not the click's: a player brings only their own roll.
+    if (!Rights.user(userId).isGM) {
+      const card = Rights.offered(userId, data.message, data.action, { token: data.token, tile: data.tile });
+      if (!card) Rights.deny(userId, "secStep", `${data.action}: no such card`);
+      data = { ...data, ...card, total: data.total };
+    }
     const msg = data.message ? game.messages?.get?.(data.message) : null;
     if (msg?.getFlag?.(MODULE_ID, "done")) return null;
     if (msg?.setFlag) await msg.setFlag(MODULE_ID, "done", true);
@@ -810,10 +818,12 @@ export const Security = {
     if (!doc?.actor || !doc.parent) return null;
     const ids = { scene: doc.parent.id, token: doc.id, tile: id };
     if (what === "search") {
+      if (!Socket.ready()) return null;
       const r = await CPR.skillCheck(doc.actor, "Perception", { event, stat: "int" });
       return r ? Socket.request("secSearch", { ...ids, total: r.total }) : null;
     }
     if (what === "view") return this.view(id);
+    if (!Socket.ready()) return null;
     if (what === "toggle") return Socket.request("secToggle", ids);
     if (what === "turn") return Socket.request("secTurn", ids);
     if (what === "pass") return this.cutPass(doc, id);
@@ -835,8 +845,7 @@ export const Security = {
   who(data, userId) {
     const sc = game.scenes?.get?.(data.scene) ?? canvas?.scene;
     const doc = sc?.tokens?.get(data.token);
-    const user = game.users?.get?.(userId) ?? game.user;
-    const ok = !!doc?.actor && (user?.isGM || doc.testUserPermission?.(user, "OWNER") || doc.isOwner);
+    const ok = !!doc?.actor && Rights.may(userId, doc);
     const dev = data.tile ? this.device(sc, data.tile) : null;
     if (ok) return { sc, doc, dev };
     // From somewhere else (a Deep Dive, a card): the character itself, with no token on that scene.
@@ -1098,7 +1107,7 @@ export const Security = {
     const actor = doc?.actor ?? who;
     const sc = scene ?? doc?.parent;
     const dev = this.device(sc, tileId);
-    if (!dev || !actor) return null;
+    if (!dev || !actor || !Socket.ready()) return null;
     const crew = this.crew(actor);
     const content = `<div class="ncm-levels ncm-security-form">
       <p class="hint">${L(`${LANG}.Security.Pass.CutHint`, { device: esc(dev.name) })}</p>
@@ -1161,7 +1170,7 @@ export const Security = {
     return [{
       label: L(`${LANG}.Security.Pass.Load`), icon: "fa-solid fa-id-card-clip", primary: true,
       run: async () => {
-        const res = await Socket.request("secClaim", { message: message.id });
+        const res = await Socket.ask("secClaim", { message: message.id });
         if (!res?.ok) ui.notifications.warn(L(`${LANG}.Security.Pass.LoadFailed`));
       }
     }];
@@ -1188,6 +1197,7 @@ export const Security = {
     if (!actor?.isOwner) return ui.notifications?.warn(L(`${LANG}.Error.NotOwner`));
     // A piloted token (a drone on the node): its switch takes the controls; there's nothing to reprogram.
     if (!this.device(game.scenes?.get?.(sceneId), tileId) && game.scenes?.get?.(sceneId)?.tokens?.get?.(tileId)) return what === "turn" ? ui.notifications?.warn(L(`${LANG}.Security.Error.NotYours`)) : Pilot.wheel(actor, sceneId, tileId);
+    if (!Socket.ready()) return null;
     const res = await Socket.request(what === "turn" ? "secTurn" : "secToggle", { scene: sceneId, tile: tileId, token: actor.getActiveTokens?.().find((t) => t.document?.parent?.id === sceneId)?.id ?? null, actor: actor.id });
     if (!res) ui.notifications?.warn(L(`${LANG}.Security.Error.NotYours`));
     return res;
@@ -1334,7 +1344,7 @@ export const Security = {
     const scene = game.scenes?.get?.(sceneId);
     if (!scene) return false;
     if (game.user?.isGM) return !!(await scene.view());
-    const res = await Socket.request("secFeed", { scene: sceneId, tile: tileId });
+    const res = await Socket.ask("secFeed", { scene: sceneId, tile: tileId });
     return !!res?.ok;
   },
 
@@ -1374,8 +1384,9 @@ export const Security = {
     const mine = (game.actors ?? []).filter((a) => a.testUserPermission?.(user, "OWNER"));
     const dev = data.tile ? this.device(scene, data.tile) : null;
     const may = dev
-      ? dev.d.kind === "camera" && working(dev.d) && mine.some((a) => this.cleared(dev.d, a))
-      : !!scene.active || [...(scene.tokens ?? [])].some((t) => mine.some((a) => a.id === (t.actorId ?? t.actor?.id)));
+      ? hasEyes(dev.d) && working(dev.d) && mine.some((a) => this.cleared(dev.d, a))
+      // (a unit they pilot is theirs while they do: a token of their own like any other)
+      : !!scene.active || [...(scene.tokens ?? [])].some((t) => mine.some((a) => a.id === (t.actorId ?? t.actor?.id)) || Rights.may(userId, t));
     if (!user.isGM && !may) return { ok: false };
     game.socket?.emit?.("pullToScene", scene.id, user.id);
     return { ok: true };

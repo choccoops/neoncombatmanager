@@ -799,6 +799,7 @@ Hooks.once("setup", () => {
   game.neonConditions = api.conditions;
   Socket.init();
   Conditions.registerSocket();
+  Cards.registerSocket();
   Links.registerSocket();
   Stakes.registerSocket();
   Hub.registerSocket();
