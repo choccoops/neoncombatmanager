@@ -587,7 +587,7 @@ export const Gear = {
         btn.disabled = true;
         if (d.what === "initiative") {
           const cb = [...(game.combat?.combatants ?? [])].find((c) => c.actor === actor || c.actorId === actor.id);
-          return cb ? game.combat.rollInitiative([cb.id]) : null;
+          return cb ? CPR.rollInitiative(game.combat, [cb.id]) : null;
         }
         return CPR.skillCheck(actor, d.skill, { event });
       }

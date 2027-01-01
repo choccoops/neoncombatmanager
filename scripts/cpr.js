@@ -312,6 +312,46 @@ export const CPR = {
     return { passed };
   },
 
+  /**
+   * Roll Initiative for combatants. Cyberpunk RED's own roll reads the combatant's token, and fails
+   * on someone without one (aboard a vehicle, with only the vehicle on the scene): theirs is made
+   * here, from the system's own Initiative roll where it can be, else REF + 1d10.
+   * @param {Combat} combat
+   * @param {string[]} ids - combatant ids
+   */
+  async rollInitiative(combat, ids) {
+    const list = ids.map((id) => combat?.combatants?.get(id)).filter(Boolean);
+    const placed = list.filter((cb) => cb.token).map((cb) => cb.id);
+    if (placed.length) await combat.rollInitiative(placed);
+    for (const cb of list) {
+      const actor = cb.actor;
+      if (cb.token || !actor || !cb.isOwner) continue;
+      const current = combat.combatant?.id ?? null;
+      let total;
+      if (typeof cb.getInitiativeRoll === "function") {
+        // The system's roll asks a combatant for its token's actor and its own: that much of one will do.
+        const roll = await cb.getInitiativeRoll.call({ token: { actor }, actor }, combat.constructor._getInitiativeFormula?.(cb) ?? "1d10");
+        total = Number(roll.resultTotal) || 0;
+        await this.showRoll(actor, roll, { gmOnly: !!cb.hidden });
+      } else {
+        const die = Number((await new Roll("1d10").evaluate()).total) || 0;
+        const base = this.stat(actor, "ref");
+        total = base + die;
+        await this.showPlain(actor, { title: game.i18n.localize(`${LANG}.Hud.Initiative`), base, faces: [die], total, secret: !!cb.hidden });
+      }
+      await cb.update({ initiative: total });
+      // The order has changed under whoever's Turn it is: it stays theirs.
+      const turn = current ? (combat.turns ?? []).findIndex((t) => t.id === current) : -1;
+      if (turn >= 0 && turn !== combat.turn) await combat.update({ turn });
+    }
+  },
+
+  /** Roll for everyone this user may who hasn't yet (`npc`: only those no player owns), as Foundry's Roll All and Roll NPCs do. */
+  async rollMissing(combat, { npc = false } = {}) {
+    const ids = [...(combat?.combatants ?? [])].filter((cb) => cb.isOwner && (cb.initiative === null || cb.initiative === undefined) && (!npc || !cb.actor?.hasPlayerOwner)).map((cb) => cb.id);
+    return this.rollInitiative(combat, ids);
+  },
+
   /** A character's skill item by name (ignoring case, spaces and slashes), or null. */
   skill(actor, skillName) {
     const want = slug(skillName);

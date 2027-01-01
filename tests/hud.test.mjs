@@ -231,6 +231,7 @@ test("turn actions: Initiative needs an encounter; End Turn only on your turn", 
   assert.match(notes.at(-1)[1], /no encounter/);
   const combat = makeCombat([makeActor({ name: "Other" }), vee]);
   const rolled = [];
+  combat.combatants.contents[1].token = {};
   combat.rollInitiative = async (ids) => rolled.push(...ids);
   let next = 0;
   combat.nextTurn = async () => next++;
