@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.92.1
+
+**Lights, checked against Foundry 13.351's own source.** 1.92.0 was written from memory of it. What was wrong is fixed
+below. Tested with stand-ins that now behave as the source does, still not run at a live table.
+
+- **Fixed, found in a live run: No Signal stopped other features when a map loaded.** On every map that isn't a dead zone, its
+  map-ready step ended Foundry's `canvasReady` hook for everything after it: 38 of 51 handlers in a world with all the Neon
+  modules, ours and other modules'. Placed-light animations never started, and anything that sets itself up when a map
+  loads could be skipped. Seen and fixed in Foundry 13.351; after the fix, animated lights play on load at 60 fps there.
+- **The animation stopped while the light's own window was open**, and so did the editor's view of your changes when you
+  opened it from there. Both play now. Saving with that window open no longer puts the plain light under the animated one.
+- **Lights that grow or shrink beside walls** (and muzzle flashes) could twitch: for a frame, a new outline showed at the old size.
+- **Brightness changes were only partly drawn** on a light left at Foundry's usual luminosity.
+- **A light with an animation of Foundry's own** could get the wrong look, if it was off as ours began, or switched off as ours was
+  removed.
+- Dragging a light during a dark moment of its animation takes its old place off the map.
+- A light with a priority moves the edge of the darkness it holds back.
+- **Darkness penalties in scenes with global illumination.** Where it was too dark for the global light, it still counted as a
+  lamp everywhere: characters got the Low Light penalty for Darkness, or none.
+- Foundry's console no longer fills with warnings about `isDarkness`.
+- Foundry v13's lights can't be selected. Copy, paste and edit go by the light under the pointer, or ask.
+
 ## 1.92.0
 
 **Lights on the map can be animated.** Tested with stand-ins, not yet at a live table. Most in need of a look: that

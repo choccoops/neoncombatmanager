@@ -47,10 +47,6 @@ export const Lights = {
     Hooks.on("canvasTearDown", () => this.clear({ perception: false }));
     // A player who turns them down or off means now.
     Hooks.on(`${MODULE_ID}.lightsChanged`, () => this.clear());
-    // Foundry is building its lights again: ours go back in.
-    Hooks.on("initializeLightSources", () => {
-      for (const l of this.live.values()) if (l.drawn) l.source.add();
-    });
   },
 
   /** This player's mode: "full", "reduced" or "off". A system asking for less motion makes full reduced. */
@@ -214,17 +210,11 @@ export const Lights = {
   },
 
   run() {
-    if (this._ticking || !this.live.size) return;
-    const ticker = canvas?.app?.ticker;
-    if (!ticker) return;
-    const fn = () => this.tick();
-    ticker.add(fn);
-    this._ticking = { ticker, fn };
+    if (!this._ticking && this.live.size) this._ticking = Compat.everyFrame(() => this.tick());
   },
 
   rest() {
-    if (!this._ticking) return;
-    this._ticking.ticker.remove(this._ticking.fn);
+    this._ticking?.();
     this._ticking = null;
   },
 
@@ -264,7 +254,7 @@ export const Lights = {
   },
 
   refresh(sight = true) {
-    canvas?.perception?.update?.(sight ? { refreshLighting: true, refreshVision: true } : { refreshLighting: true });
+    Compat.refreshLights({ sight });
   },
 
   /** Take a light off the canvas here. */

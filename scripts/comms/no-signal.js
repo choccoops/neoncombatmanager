@@ -18,7 +18,10 @@ export const NoSignal = {
   dead: undefined,
 
   init() {
-    Hooks.on("canvasReady", (canvas) => this.check(canvas?.scene));
+    // canvasReady is a stoppable hook: a handler that returns false ends it for everyone after. Return nothing.
+    Hooks.on("canvasReady", (canvas) => {
+      this.check(canvas?.scene);
+    });
     Hooks.on("updateScene", (scene, changes) => {
       if (scene.id !== globalThis.canvas?.scene?.id || changes?.flags?.[NCM_ID] === undefined) return;
       this.check(scene);

@@ -1062,7 +1062,7 @@ end it starts again, plays backward, or stops there. One that stops plays again 
 switch the light on.
 
 *Copy and paste* in the editor, or with the two buttons in the Lighting controls, which ask for the
-lights and tick the ones you've selected. *Each one later by* sets lights off one after another, so
+lights. *Each one later by* sets lights off one after another, so
 they don't all pulse together.
 
 *What the scene keeps.* The animation is saved on the light, and goes with it when you copy the light

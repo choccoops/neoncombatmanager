@@ -98,6 +98,8 @@ const RETIRED = [
   [/\bnew\s+[\w.]*(?:Damage|Attack|Stat|Skill|Autofire)(?:Roll)?\(\s*title/, "Cyberpunk RED 0.93 makes its rolls with create()"],
   [/["'`](?:renderActorSheet|renderItemSheet|dropActorSheetData|renderChatMessage|getSceneControlButtonsV1|get\w+EntryContext|getChatLogEntryContext)["'`]/, "a hook v13 or the V2 sheets don't call"],
   [/\.window-app\b/, "v13's windows are .application"],
+  [/\.isDarkness\b/, "v13 warns on every call: darkness sources are in canvas.effects.darknessSources"],
+  [/\bcanvas\??\.lighting\??\.controlled\b/, "v13's lights can't be selected"],
   [/\bteleport:\s*true/, "a displacement: use Compat.displace"],
   [/\bcanvas\.grid\.(?:measureDistances?|getSnappedPosition|getCenter)\(/, "gone in v13: use Compat.measure or Compat.snapCenter"],
   [/\bnew\s+Dialog\(|\bDialog\.(?:confirm|prompt|wait)\(/, "use Compat.DialogV2"]
