@@ -1050,7 +1050,7 @@ sets where it shows and whether, only in combat or always, which side, and names
 **Poor weapons.** A Poor Quality weapon's attack that comes up a natural 1 gets a card saying what
 happens to it, by its Critical Attack Failure Effect: jammed, destroyed, beyond repair, or a coin
 to toss. A 10 that explodes into a 1 isn't one, and a Solo with Fumble Recovery is spared.
-(Cyberpunk RED 0.93.2 still takes the second d10 off such a Solo's attack. The setting *Fumble
+(Cyberpunk RED 0.93.2 and 0.93.3 still take the second d10 off such a Solo's attack. The setting *Fumble
 Recovery spares attacks*, on by default, works around that for now: turn it off once a system
 update fixes it. Until you do, the two together do no harm.)
 

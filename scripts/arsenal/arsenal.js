@@ -33,7 +33,7 @@ import { Quality } from "./quality.js";
 import { HitMarks } from "./hit-marks.js";
 import { SquareTool } from "./place.js";
 import { diceSettled } from "./dice-wait.js";
-import { setFormula, plainFormula, markerOf, critMarker } from "../roller/formula.js";
+import { setFormula, readFormula, plainFormula, markerOf, critMarker } from "../roller/formula.js";
 import { specialsOf, specialMods, moreDice, ruleCrit, critRuleOn, wielderCheck, CAPACITY, remember, lastRound } from "./specials.js";
 import { Stakes } from "../stakes/stakes.js";
 import { L, esc } from "../util.js";
@@ -425,6 +425,8 @@ export const Arsenal = {
       roll.isAutofire = false;
       if (typeof item.getWeaponDamage === "function") setFormula(roll, resolved(item.getWeaponDamage(), item), { marker: weaponMarker(roll, item, ammo) });
     }
+    // Autofire's own 2d6, before any rule of ours reads the formula (0.93.2 still has the weapon's damage there).
+    if (kind === "damage" && roll.isAutofire) readFormula(roll);
     if (kind === "attack") {
       const aimed = mode === "aimed" || (Bridge.rolls?.CPRAimedAttackRoll && roll instanceof Bridge.rolls.CPRAimedAttackRoll);
       // The weapon's own rules: a burst is named on the card; fired short, its damage is the card's.

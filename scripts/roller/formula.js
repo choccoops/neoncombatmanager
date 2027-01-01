@@ -40,6 +40,15 @@ export function setFormula(roll, formula, { marker = markerOf(formula) || marker
 }
 
 /**
+ * A roll's formula read off the dice it's about to roll. Cyberpunk RED's Autofire swaps a damage roll's dice
+ * for 2d6, and up to 0.93.2 left its formula at the weapon's own damage; 0.93.3 writes both.
+ */
+export function readFormula(roll) {
+  roll?.resetFormula?.();
+  return roll?.formula;
+}
+
+/**
  * Do two dice from these faces up make every face in `faces`? The lowest of them if they run up to
  * the die's top face ([4, 5, 6] of a d6: 4), else null.
  */
