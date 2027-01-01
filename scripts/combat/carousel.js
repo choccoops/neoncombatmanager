@@ -326,11 +326,11 @@ export const Carousel = {
         if (combat.combatant?.isOwner) return combat.nextTurn();
         return null;
       case "rollNPC":
-        return combat.rollNPC();
+        return CPR.rollMissing(combat, { npc: true });
       case "rollAll":
-        return combat.rollAll();
+        return CPR.rollMissing(combat);
       case "roll":
-        return cb ? combat.rollInitiative([cb.id]) : null;
+        return cb ? CPR.rollInitiative(combat, [cb.id]) : null;
       case "hide":
         return cb?.update({ hidden: !cb.hidden });
       case "defeat":

@@ -107,7 +107,10 @@ export const Quality = {
   audience(message) {
     if (message.blind) return Cards.gms();
     const to = [...(message.whisper ?? [])].map((u) => u?.id ?? u);
-    return to.length ? to : null;
+    if (!to.length) return null;
+    // Foundry shows a whisper to its author too: what follows from it is theirs as well, whoever posts it.
+    const author = message.author?.id ?? message.author;
+    return author && !to.includes(author) ? [...to, author] : to;
   },
 
   /** The same, as Cards.post takes it: what a blind roll came to isn't for the one who rolled it either. */

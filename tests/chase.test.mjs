@@ -317,13 +317,15 @@ function encounter(actors = []) {
   const combat = makeCombat(actors);
   combat.createEmbeddedDocuments = async (type, list) => {
     for (const data of list) {
-      const cb = { id: `cbx${combat.turns.length}`, actorId: data.actorId, tokenId: data.tokenId, actor: game.actors.get(data.actorId) ?? null, initiative: null, flags: {} };
+      const cb = { id: `cbx${combat.turns.length}`, actorId: data.actorId, tokenId: data.tokenId, token: data.tokenId ? tokens.find((t) => t.id === data.tokenId)?.document ?? {} : null, actor: game.actors.get(data.actorId) ?? null, isOwner: true, initiative: null, flags: {}, async update(u) { return Object.assign(this, u); }, async setFlag(s, k, v) { (this.flags[s] ??= {})[k] = v; } };
       combat.combatants.set(cb.id, cb);
       combat.turns.push(cb);
     }
   };
   combat.rolled = [];
   combat.rollInitiative = async (ids) => {
+    // (as Cyberpunk RED's: it reads the token's actor)
+    for (const id of ids) if (!combat.combatants.get(id).token) throw new TypeError("Cannot destructure property 'actor' of 'combatant.token' as it is null.");
     combat.rolled.push(...ids);
     for (const id of ids) combat.combatants.get(id).initiative = 10;
   };
@@ -378,7 +380,8 @@ test("starting a chase: the vehicles on the grid, everyone aboard in the Initiat
   // Doc was in already; the Claw and Lattice join and roll, token or no token
   const inIt = [...combat.combatants.values()].map((c) => c.actorId);
   assert.deepEqual(inIt.sort(), [claw.id, doc.id, lattice.id].sort());
-  assert.equal(combat.rolled.length, 2);
+  assert.equal(combat.rolled.length, 0, "no token: not through the system's roll, which needs one");
+  assert.equal(chat.filter((m) => /Initiative<\/b><p>7 \+ 1d10/.test(m.content)).length, 2, "REF + 1d10, in chat");
   assert.ok([...combat.combatants.values()].every((c) => Number.isFinite(c.initiative)));
   assert.equal(Chase.info(car.token.id).driver, doc);
   assert.equal(Chase.info(car.token.id).skill, "Drive Land Vehicle");
@@ -390,13 +393,58 @@ test("starting a chase: the vehicles on the grid, everyone aboard in the Initiat
   const stray = person("Stop Sign");
   car.actor.flags[VAS].positions.push({ id: "s9", order: 9, skills: "Evasion", occupants: [stray.uuid] });
   await Chase.muster(combat);
-  assert.ok([...combat.combatants.values()].some((c) => c.actorId === stray.id && c.initiative === 10));
+  assert.ok([...combat.combatants.values()].some((c) => c.actorId === stray.id && c.initiative > 7));
 
   // the setting off: no one is added
   await Settings.set("chaseInitiative", false);
   const other = encounter([]);
   await Chase.start([bike.token, car.token], { combat: other });
   assert.equal(other.combatants.size, 0);
+});
+
+test("nobody in a chase has a token of their own: Initiative, the Turns and the Rounds go on all the same", async () => {
+  const { Turns } = await import("../scripts/combat/turns.js");
+  const { NeonRuler } = await import("../scripts/ruler/ruler.js");
+  const { claw, doc, lattice, bike, car, combat } = await pursuit();
+  // The system's own roll, on a stand-in for the combatant; the Turn stays whose it was.
+  const cb = [...combat.combatants.values()].find((c) => c.actorId === claw.id);
+  const asked = [];
+  cb.initiative = null;
+  cb.getInitiativeRoll = async function (formula) {
+    asked.push([this.token.actor, formula]);
+    return { resultTotal: 31, rollCard: "modules/cpr-neon-combat-manager/templates/chat-card.hbs" };
+  };
+  cb.update = async (u) => {
+    Object.assign(cb, u);
+    combat.turns.sort((a, b) => b.initiative - a.initiative);
+  };
+  assert.equal(combat.combatant.actorId, doc.id);
+  await CPR.rollMissing(combat);
+  assert.deepEqual(asked, [[claw, "1d10"]]);
+  assert.equal(cb.initiative, 31);
+  assert.equal(combat.turns[0], cb);
+  assert.equal(combat.combatant.actorId, doc.id, "still Doc's Turn");
+  // With a token: the system's.
+  const walker = person("Walker");
+  const tok = makeToken(walker);
+  await combat.createEmbeddedDocuments("Combatant", [{ actorId: walker.id, tokenId: tok.id }]);
+  await CPR.rollMissing(combat);
+  assert.deepEqual(combat.rolled, [combat.turns.find((c) => c.actorId === walker.id).id]);
+  // Everyone's Turn starts and ends, and how far they get is asked for.
+  for (const c of combat.turns) {
+    await Turns.turnStart(combat, c);
+    await Turns.turnEnd(combat, c);
+    assert.doesNotThrow(() => NeonRuler.leftFor(c, combat));
+  }
+  assert.equal(await Chase.muster(combat).then((r) => r.length), 0);
+  totals.push(15, 19);
+  await Chase.position(bike.token.id, "up");
+  await Chase.position(car.token.id, "up");
+  await nextRound(combat);
+  assert.equal(Chase.of(combat).pending ?? false, false, "the vehicles have positioned");
+  assert.ok(Chase.rideLabel(lattice, combat));
+  assert.equal(await Chase.end(combat), true);
+  assert.equal(Chase.of(combat), null);
 });
 
 test("a chase needs two vehicles, a GM and an encounter", async () => {

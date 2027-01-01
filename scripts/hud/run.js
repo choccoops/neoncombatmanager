@@ -218,7 +218,7 @@ export const Run = {
           ui.notifications.warn(L(`${LANG}.Hud.NotInCombat`, { name: actor.name }));
           return null;
         }
-        return combat.rollInitiative([cb.id]);
+        return CPR.rollInitiative(combat, [cb.id]);
       }
       case "run": {
         const { NeonRuler } = await import("../ruler/ruler.js");

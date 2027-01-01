@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.92.6
+
+Owner rulings after the live tests, and a chase that wouldn't start.
+
+- **WILL against a Netrunner is at least 2.** A mook written with WILL 0 now resists Jack In, a rattled port, being kicked
+  out and Neuro-Spike with 2, and the card shows it. Penalties still apply on top and can take it lower.
+- **A hidden security device shows itself when it goes off.** A hidden trap, turret or blade is revealed to everyone the
+  moment it triggers or attacks. A camera that only notices someone stays hidden.
+- **A Chain Reaction is as private as its roll.** On a blind roll the chain card, its Opportunities and Complications,
+  its bonus damage and its 3D dice go to the GM only; on a self or whispered roll, to the same people.
+- **A chase starts when the drivers have no token of their own.** On a chase map only the vehicles are on the scene, and
+  rolling Initiative for the people inside threw an error. Their Initiative is now rolled with the system's own formula.
+  The carousel's roll buttons, the Action HUD's Initiative and the Synaptic Accelerator reroll are covered too.
+
 ## 1.92.5
 
 Found live testing every module on a GM and a player client.

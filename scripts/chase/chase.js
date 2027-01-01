@@ -381,7 +381,7 @@ export const Chase = {
     if (add.length && combat.createEmbeddedDocuments) await combat.createEmbeddedDocuments("Combatant", add);
     const aboard = new Set(Rules.active(chase).flatMap(([id]) => this.info(id, chase).occupants.map((a) => a.id)));
     const roll = [...(combat.combatants ?? [])].filter((c) => aboard.has(c.actorId ?? c.actor?.id) && (c.initiative === null || c.initiative === undefined)).map((c) => c.id);
-    if (roll.length && combat.rollInitiative) await combat.rollInitiative(roll);
+    if (roll.length) await CPR.rollInitiative(combat, roll);
     return roll;
   },
 

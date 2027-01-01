@@ -1,7 +1,7 @@
 /** The 2070 roller and table rules: Chain Reactions, Riding the Edge, the Plot Die in the roller, Flash of Luck, Tarot Criticals, the Awareness Ladder, and the conditions the book changed. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeActor, makeCombat, registerSettings, settle, chat, dice, asGM, testUsers, missingKeys } from "./helpers/foundry.mjs";
+import { makeActor, makeCombat, registerSettings, settle, chat, dice, asGM, testUsers, twoClients, missingKeys } from "./helpers/foundry.mjs";
 
 const Settings = await registerSettings();
 const { Registry } = await import("../scripts/conditions/registry.js");
@@ -13,11 +13,13 @@ const { Tarot } = await import("../scripts/roller/tarot.js");
 const { Ladder } = await import("../scripts/roller/ladder.js");
 const { Stakes } = await import("../scripts/stakes/stakes.js");
 const { Compat } = await import("../scripts/compat.js");
+const { Cards } = await import("../scripts/combat/cards.js");
 Hooks.on("preCreateActiveEffect", (e, d, o, u) => Conditions.onPreCreate(e, d, o, u));
 Hooks.on("createActiveEffect", (e, o, u) => Conditions.onCreate(e, o, u));
 Hooks.on("deleteActiveEffect", (e, o, u) => Conditions.onDelete(e, o, u));
 Registry.refresh();
 Stakes.registerSocket();
+Cards.registerSocket();
 
 const M = "cpr-neon-combat-manager";
 const { player } = testUsers;
@@ -166,6 +168,58 @@ test("an explosion that rolls another 10 chains: the summary carries it and its 
   assert.match(chat.at(-1).content, /explosion chain, 2 link/);
   assert.match(chat.at(-1).content, /2 Opportunity/);
   assert.match(chat.at(-1).content, /data-ncm-action="roller-opps"/);
+});
+
+test("a chain is for whoever its roll was for: the card, its dice, and what its buttons bring", async () => {
+  const vee = pc("Velvet");
+  const chain = { kind: "explode", links: 2, dice: [10, 4] };
+  const card = (extra, kind = "attack", c = chain) => msgOf({ id: "src", author: player, ...extra, flags: { [M]: { roll: { kind, title: "Handgun", initial: 10, crit: 10, chain: c, actorId: vee.id, faces: [10] } } } });
+  const after = async (fn) => {
+    const n = chat.length;
+    await fn();
+    return chat.slice(n).map((m) => [m.whisper, m.author.id]);
+  };
+  const press = (m, action, data = {}) => () => Roller.click(msgOf(m), { dataset: { ncmAction: action, ...data } }, {}, vee);
+  const clients = await twoClients();
+  asGM(false);
+  try {
+    const post = (extra, ...more) => after(() => Roller.onCreate(card(extra, ...more), player.id));
+    assert.deepEqual(await post({ whisper: [] }), [[undefined, "pl1"]], "public: everyone's");
+    assert.deepEqual(await post({ whisper: ["gm1"], blind: true }), [[["gm1"], "gm1"]], "blind: the GM's, the GM posts it");
+    assert.deepEqual(await post({ whisper: ["pl1"] }), [[["pl1"], "pl1"]], "self");
+    assert.deepEqual(await post({ whisper: ["gm1"] }), [[["gm1", "pl1"], "pl1"]], "to the GM: the roller sees their own");
+    // Its buttons, for the player who has the card.
+    let last = chat.at(-1);
+    assert.deepEqual(await after(press(last, "roller-damage", { dice: 1 })), [[["gm1", "pl1"], "pl1"]]);
+    assert.equal(chat.at(-1).rolls, undefined, "no dice for the others to see something was rolled");
+    await post({ whisper: ["gm1"] }, "skill");
+    last = chat.at(-1);
+    assert.deepEqual(await after(press(last, "roller-opps", { count: 2 })), [[["gm1", "pl1"], "pl1"]]);
+    const result = msgOf(chat.at(-1));
+    assert.deepEqual(await after(() => Stakes.click(result, { dataset: { ncmAction: "stakes-opp", option: "feelingLucky" } }, null, vee)), [[["gm1", "pl1"], "pl1"]]);
+    // The GM hands out a chain's Complications: the roller still hears of it.
+    await post({ whisper: ["gm1"] }, "skill", { kind: "implode", links: 1, dice: [4] });
+    last = chat.at(-1);
+    asGM(true);
+    assert.deepEqual(await after(press(last, "roller-comps", { count: 1 })), [[["gm1", "pl1"], "gm1"]]);
+  } finally {
+    clients.off();
+    asGM(true);
+  }
+  // The chain's dice, by the chat's roll mode.
+  const seen = [];
+  const was = game.dice3d;
+  game.dice3d = { showForRoll: async (r, user, sync, users, blind) => seen.push([users, blind]) };
+  ChatMessage.applyRollMode = (data) => Object.assign(data, { whisper: ["gm1"], blind: true });
+  try {
+    const roll = new FakeSkillRoll("Stealth");
+    dice.push(10, 10, 4);
+    await roll.roll();
+  } finally {
+    game.dice3d = was;
+    delete ChatMessage.applyRollMode;
+  }
+  assert.deepEqual(seen, [[["gm1"], true]]);
 });
 
 test("Second Chance rerolls with the same modifiers for 1 LUCK; Close Call undoes an implosion for 3", async () => {

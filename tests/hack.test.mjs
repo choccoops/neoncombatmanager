@@ -332,6 +332,38 @@ test("a clip JB2A only has in another colour is turned to the one wanted", () =>
 /*  The flow                                */
 /* ---------------------------------------- */
 
+test("WILL against a Netrunner is 2 at least, before what lowers it: on the card, to eject, against a Neuro-Spike", async () => {
+  assert.deepEqual([Rules.resistWill(0, 0), Rules.resistWill(1, 1), Rules.resistWill(5, 5)], [2, 2, 5]);
+  assert.deepEqual([Rules.resistWill(0, -1), Rules.resistWill(4, 1), Rules.resistWill(3, -1)], [1, 1, -1], "a penalty still counts, below 2 too");
+  assert.equal(Rules.resistWill(0, 6, true), 6, "an effect that sets it: that number");
+  const run = netrunner(6);
+  const mook = mark("Mook");
+  const sheet = (base, now) => {
+    mook.actor._source = { system: { stats: { will: { value: base } } } };
+    mook.actor.system.stats.will.value = now;
+  };
+  sheet(0, 0);
+  aim(mook.token);
+  dice.push(2, 9); // Interface 8 against WILL 2 + 9: lost, and the mook knows
+  await Hack.jackIn(run.actor, { token: run.token });
+  assert.match(lastCard().content, /Interface 8 against WILL 11/);
+  assert.ok(chat.some((m) => /WILL against the Jack In<\/b><p>2 \+ 1d10/.test(m.content)), "the roll's card shows the 2");
+  sheet(0, -1);
+  assert.equal(Hack.will(mook.actor), 1);
+  // Cyberpunk RED's own roll gets it as its STAT.
+  const made = [];
+  mook.actor.createRoll = () => {
+    const roll = { statValue: 0, roll: async () => {}, resultTotal: 0 };
+    made.push(roll);
+    return roll;
+  };
+  sheet(0, 0);
+  dice.push(5);
+  await Hack.eject(mook.actor, run.token.id, { token: mook.token });
+  await Hack.spike(mook.actor, null);
+  assert.deepEqual(made.map((r) => r.statValue), [2, 2]);
+});
+
 test("Jack In: Interface against WILL, a link on the Netrunner, a card, and the pulse to the target", async () => {
   const run = netrunner(6);
   const guard = mark("Guard", { ice: 2 });

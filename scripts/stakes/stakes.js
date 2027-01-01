@@ -9,6 +9,7 @@ import { Conditions } from "../conditions/engine.js";
 import { Cards } from "../combat/cards.js";
 import { plotResult, luckOptions, doubleDownCost, clampLuck, FORCE_FATE_COST, LUCKY_GAIN, UNLUCKY_LOSS } from "./plot-die.js";
 import { FLASH, flashBlocked } from "../roller/rules.js";
+import { Quality } from "../arsenal/quality.js";
 import { L, esc } from "../util.js";
 
 const { getProperty } = foundry.utils;
@@ -210,9 +211,10 @@ export const Stakes = {
    * Post a result: what the Plot Die (or a crit, or Force Fate) brought. A Complication's bonus
    * goes on the character's next Check right away.
    * @param {object} r - plotResult()
-   * @param {object} [o] - doubleDown: it was a reroll; forced: Force Fate; granted: by the GM (a crit)
+   * @param {object} [o] - doubleDown: it was a reroll; forced: Force Fate; granted: by the GM (a crit);
+   *   message: the card it came from, when it's only for whoever that was for
    */
-  async result(actor, r, { doubleDown = false, forced = false, granted = false, count = 1, inline = false, kicker = null } = {}) {
+  async result(actor, r, { doubleDown = false, forced = false, granted = false, count = 1, inline = false, kicker = null, message = null } = {}) {
     await this.clearBonus(actor);
     let costNote = "";
     if (doubleDown) {
@@ -251,6 +253,7 @@ export const Stakes = {
       body: `<div class="ncm-plot-face kind-${r.kind}">${face}</div><p>${L(`${LANG}.Stakes.ResultBody.${key}`, { bonus: r.bonus, count })}</p>${costNote ? `<p class="ncm-ref">${costNote}</p>` : ""}`,
       tone: r.kind === "opportunity" ? "cyan" : r.kind === "complication" ? "red" : "yellow",
       buttons,
+      ...Quality.reach(message),
       flags: { stakes: { type: "result", kind: r.kind, count, picks: 0, actor: actor.uuid, how, inline } }
     });
   },
@@ -271,22 +274,22 @@ export const Stakes = {
         const ally = await this.pickActor(L(`${LANG}.Stakes.Opp.aidAlly`), actor);
         if (!ally) return false;
         await Conditions.add("stakesAided", ally, { by: { why: "opportunity", message: message?.id }, changes: [{ key: "bonuses.allActions", value: 2, situational: true, onByDefault: true }] });
-        return this.note(actor, L(`${LANG}.Stakes.Done.aidAlly`, { name: esc(actor.name), ally: esc(ally.name) }), "cyan");
+        return this.note(actor, L(`${LANG}.Stakes.Done.aidAlly`, { name: esc(actor.name), ally: esc(ally.name) }), "cyan", message);
       }
       case "feelingLucky": {
         const got = await this.setLuck(actor, LUCKY_GAIN);
-        return this.note(actor, L(`${LANG}.Stakes.Done.feelingLucky`, { name: esc(actor.name), luck: got }), "cyan");
+        return this.note(actor, L(`${LANG}.Stakes.Done.feelingLucky`, { name: esc(actor.name), luck: got }), "cyan", message);
       }
       case "criticallyHit": {
         const pick = await this.pickInjury(actor);
         if (!pick) return false;
         await Conditions.add(pick.condition, pick.target, { by: { why: "opportunity", message: message?.id } });
-        return this.note(actor, L(`${LANG}.Stakes.Done.criticallyHit`, { name: esc(actor.name), target: esc(pick.target.name), injury: esc(Registry.get(pick.condition)?.name) }), "cyan");
+        return this.note(actor, L(`${LANG}.Stakes.Done.criticallyHit`, { name: esc(actor.name), target: esc(pick.target.name), injury: esc(Registry.get(pick.condition)?.name) }), "cyan", message);
       }
       case "narrative": {
         const text = await this.prompt(L(`${LANG}.Stakes.Opp.narrative`), L(`${LANG}.Stakes.NarrativeOpp`));
         if (!text) return false;
-        return this.note(actor, `<b>${L(`${LANG}.Stakes.Opp.narrative`)}:</b> ${esc(text)}`, "cyan");
+        return this.note(actor, `<b>${L(`${LANG}.Stakes.Opp.narrative`)}:</b> ${esc(text)}`, "cyan", message);
       }
       default:
         return false;
@@ -294,37 +297,38 @@ export const Stakes = {
   },
 
   /** The GM picks a Complication. */
-  async complication(actor, option) {
+  async complication(actor, option, message = null) {
     switch (option) {
       case "hinderAlly": {
         const ally = await this.pickActor(L(`${LANG}.Stakes.Comp.hinderAlly`), null, { penalty: true });
         if (!ally) return false;
         await Conditions.add("stakesHindered", ally.actor, { changes: [{ key: "bonuses.allActions", value: -Math.abs(ally.penalty), situational: true, onByDefault: true }], name: L(`${LANG}.Stakes.HinderedName`, { penalty: Math.abs(ally.penalty) }) });
-        return this.note(actor, L(`${LANG}.Stakes.Done.hinderAlly`, { ally: esc(ally.actor.name), penalty: Math.abs(ally.penalty) }), "red");
+        return this.note(actor, L(`${LANG}.Stakes.Done.hinderAlly`, { ally: esc(ally.actor.name), penalty: Math.abs(ally.penalty) }), "red", message);
       }
       case "feelingUnlucky": {
         if (this.luck(actor).value > 0) {
           await this.setLuck(actor, -UNLUCKY_LOSS);
-          return this.note(actor, L(`${LANG}.Stakes.Done.feelingUnlucky`, { name: esc(actor.name) }), "red");
+          return this.note(actor, L(`${LANG}.Stakes.Done.feelingUnlucky`, { name: esc(actor.name) }), "red", message);
         }
         // Out of LUCK: they slip, their weapon jams, or something breaks.
         const out = await this.choose(L(`${LANG}.Stakes.Comp.feelingUnlucky`), L(`${LANG}.Stakes.OutOfLuck`, { name: esc(actor.name) }), ["prone", "jam", "malfunction"]);
         if (!out) return false;
         if (out === "prone") await Conditions.add("prone", actor);
-        return this.note(actor, L(`${LANG}.Stakes.Unlucky.${out}`, { name: esc(actor.name) }), "red");
+        return this.note(actor, L(`${LANG}.Stakes.Unlucky.${out}`, { name: esc(actor.name) }), "red", message);
       }
       case "narrative": {
         const text = await this.prompt(L(`${LANG}.Stakes.Comp.narrative`), L(`${LANG}.Stakes.NarrativeComp`));
         if (!text) return false;
-        return this.note(actor, `<b>${L(`${LANG}.Stakes.Comp.narrative`)}:</b> ${esc(text)}`, "red");
+        return this.note(actor, `<b>${L(`${LANG}.Stakes.Comp.narrative`)}:</b> ${esc(text)}`, "red", message);
       }
       default:
         return false;
     }
   },
 
-  note(actor, html, tone) {
-    return Cards.post({ actor, kicker: L(`${LANG}.Stakes.Kicker`), title: esc(actor.name), img: DIE_IMG, body: `<p>${html}</p>`, tone, whisper: null });
+  /** What was done with a result, for whoever its card (`message`) was for; without one, everyone. */
+  note(actor, html, tone, message = null) {
+    return Cards.post({ actor, kicker: L(`${LANG}.Stakes.Kicker`), title: esc(actor.name), img: DIE_IMG, body: `<p>${html}</p>`, tone, ...Quality.reach(message) });
   },
 
   /* ---------------------------------------- */
@@ -450,7 +454,7 @@ export const Stakes = {
       }
       case "stakes-comp": {
         if (!game.user.isGM) return;
-        if (await this.complication(actor, d.option)) {
+        if (await this.complication(actor, d.option, message)) {
           // Two Complications (a Double Down without the LUCK to pay) leave the card open for one more.
           const picks = (Number(flags.picks) || 0) + 1;
           if (picks >= (Number(flags.count) || 1)) await done();

@@ -129,7 +129,7 @@ export const NeonRuler = {
     }
     if (!cb.isOwner) return null;
     if (this.ran(cb, combat)) {
-      const r = this.reachFor(cb.token ?? token);
+      const r = this.reachFor(cb.token ?? token ?? { actor });
       if ((Number(cb.flags?.[MODULE_ID]?.[PATH_FLAG]?.metres) || 0) > r.move + 1e-6) {
         ui.notifications?.info(L(`${LANG}.Ruler.RunUsed`, { name: cb.name }));
         return true;
@@ -138,7 +138,7 @@ export const NeonRuler = {
       return false;
     }
     await cb.setFlag(MODULE_ID, RUN_FLAG, { round: combat.round });
-    const r = this.reachFor(cb.token ?? token);
+    const r = this.reachFor(cb.token ?? token ?? { actor });
     const unit = canvas?.scene?.grid?.units || "m";
     await Cards.post({ actor, kicker: L(`${LANG}.Ruler.RunKicker`), title: L(`${LANG}.Ruler.RunTitle`, { name: cb.name }), body: `<p>${L(`${LANG}.Ruler.RunBody`, { total: r.run, unit })}</p>`, tone: "cyan" });
     return true;

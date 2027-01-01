@@ -92,6 +92,52 @@ test("what each defense does (pure)", () => {
   assert.deepEqual(e("sleepGas").check, { skill: "Resist Torture/Drugs", dv: 13 });
 });
 
+test("a hidden device that goes off or attacks shows itself; a camera that sees someone doesn't", async () => {
+  asGM(true);
+  await Settings.set("security", true);
+  class Docs extends Map { [Symbol.iterator]() { return this.values(); } }
+  const scene = { id: "sc3", grid: { size: 100, units: "m", distance: 2 }, tiles: new Docs(), tokens: new Docs(), walls: new Docs(), regions: [], flags: {} };
+  const tile = (id, kind, x, y, size = 100) => {
+    const doc = { id, x, y, width: size, height: size, rotation: 0, hidden: true, parent: scene, flags: { [M]: { security: { kind } } }, async setFlag(m, k, v) { (this.flags[m] ??= {})[k] = v; }, async update(d) { for (const [k, v] of Object.entries(d)) { if (k === `flags.${M}.security`) this.flags[M].security = v; else this[k] = v; } } };
+    scene.tiles.set(id, doc);
+    return doc;
+  };
+  const actor = makeActor({ name: "Ana" });
+  const ana = { id: "Ana", name: "Ana", x: 0, y: 9000, width: 1, height: 1, elevation: 0, parent: scene, isOwner: true, actor };
+  scene.tokens.set("Ana", ana);
+  const prev = { post: Cards.post, hurt: Security.hurt, fx: Security.fx, at: Dv.at, canvas: globalThis.canvas };
+  const shown = [];
+  globalThis.canvas = { ...(prev.canvas ?? {}), scene, dimensions: { size: 100, distance: 2 }, grid: null, ready: false };
+  Cards.post = async () => null;
+  Security.hurt = async () => 0;
+  Security.fx = ({ tile: id }) => shown.push([id, scene.tiles.get(id).hidden]);
+  Dv.at = async () => 15;
+  try {
+    const cam = tile("cam", "camera", 500, 0);
+    const tur = tile("tur", "turret", 2500, 0);
+    const blade = tile("blade", "melee", 4500, 0);
+    const pit = tile("pit", "tipFloor", 6000, 0, 200);
+    const zap = tile("zap", "electric", 8000, 0, 200);
+    Object.assign(ana, { x: 500, y: 600 });
+    assert.deepEqual(await Security.sweep(ana, { moved: true }), ["cam"]);
+    assert.equal(cam.hidden, true, "it only saw her");
+    for (const [doc, x, y] of [[tur, 2500, 600], [blade, 4500, 100], [pit, 6000, 0], [zap, 8000, 0]]) {
+      assert.equal(doc.hidden, true);
+      Object.assign(ana, { x, y });
+      assert.deepEqual(await Security.sweep(ana, { moved: true }), [doc.id]);
+      assert.equal(doc.hidden, false, doc.id);
+      assert.deepEqual(shown.at(-1), [doc.id, false], "shown before its effect plays");
+    }
+  } finally {
+    Object.assign(Cards, { post: prev.post });
+    Object.assign(Security, { hurt: prev.hurt, fx: prev.fx });
+    Dv.at = prev.at;
+    globalThis.canvas = prev.canvas;
+    Security.inside.clear();
+    Security.fired.clear();
+  }
+});
+
 test("security at the table: a camera, a turret, a live floor, a tip-floor, a search, a hack", async () => {
   asGM(true);
   await Settings.set("security", true);
