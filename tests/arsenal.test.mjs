@@ -873,6 +873,23 @@ test("gas asks each target for a save instead of dealing damage", async () => {
   assert.match(card.content, /data-adds="teargassed"/);
 });
 
+test("where a blind area attack landed is the GM's to read", async () => {
+  const { doc } = await sceneWith([], { actorId: "x", itemId: "y", tokenId: "tz", kind: "grenadeLauncher", area: { shape: "rect", size: 10 }, at: Date.now(), state: "placed" });
+  const was = globalThis.canvas;
+  globalThis.canvas = { ...was, scene: doc.parent, grid: { size: 100 }, dimensions: { size: 100, distance: 2 }, tokens: { get: () => null, placeables: [] } };
+  try {
+    for (const [extra, whisper] of [[{}, undefined], [{ blind: true, whisper: ["gm1"] }, ["gm1"]]]) {
+      const attack = await ChatMessage.create({ content: "", ...extra });
+      await Blast.onAttack({ actorId: "x", itemId: "y", total: 5, messageId: attack.id }, doc);
+      assert.equal(doc.flags[M].blast.attackId, attack.id);
+      assert.deepEqual(chat.at(-1).whisper, whisper);
+      assert.equal(Defense.secret(attack.id), !!whisper);
+    }
+  } finally {
+    globalThis.canvas = was;
+  }
+});
+
 test("the GM's Scatter moves a missed blast to a random square around the aimed one", async () => {
   const { doc } = await sceneWith([], { actorId: "x", itemId: "y", tokenId: "tz", kind: "grenadeLauncher", area: { shape: "rect", size: 10 }, ammoType: "basic", ammoVariety: "grenade", ammoName: "Grenade", explosive: true, at: Date.now(), state: "miss", aim: { x: 550, y: 550 } });
   const before = chat.length;

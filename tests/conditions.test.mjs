@@ -1,7 +1,9 @@
 /** Neon Conditions: the built-in set, the registry, the engine and its hooks, and CLT support. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeActor, registerSettings, settle, chat, notes, dice, worldSettings, asGM, missingKeys } from "./helpers/foundry.mjs";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { makeActor, registerSettings, settle, root, chat, notes, dice, worldSettings, asGM, missingKeys } from "./helpers/foundry.mjs";
 
 const Settings = await registerSettings();
 const { CONDITIONS, BY_ID, CORE_STATUS_IDS } = await import("../scripts/conditions/data.js");
@@ -295,4 +297,67 @@ test("formulas: stats, sums and dice", () => {
   assert.equal(Conditions.formula("2", actor).total, 2);
   dice.push(6, 6, 1, 1, 1, 1);
   assert.equal(Conditions.formula("6d6", actor).total, 16);
+});
+
+test("the set's own icons are in the module", () => {
+  const own = `modules/${M}/`;
+  const ours = CONDITIONS.filter((c) => c.img.startsWith(own));
+  assert.ok(ours.length);
+  assert.deepEqual(ours.filter((c) => !existsSync(path.join(root, c.img.slice(own.length)))).map((c) => `${c.id}: ${c.img}`), []);
+});
+
+/** Deletes as Foundry's server does: one id that's gone and the whole batch is refused, naming it. */
+function strictDeletes(actor) {
+  const real = actor.deleteEmbeddedDocuments;
+  const gone = new Set();
+  const asked = [];
+  actor.deleteEmbeddedDocuments = async function (type, ids, options) {
+    asked.push([...ids]);
+    await new Promise((r) => setTimeout(r, 5));
+    const missing = ids.find((id) => gone.has(id) || !this.effects.get(id));
+    if (missing) throw new Error(`ActiveEffect "${missing}" does not exist!`);
+    return real.call(this, type, ids, options);
+  };
+  return { gone, asked };
+}
+
+test("an effect someone else deleted first doesn't keep the rest in place", async () => {
+  const actor = makeActor({ name: "Raced" });
+  const [a] = await Conditions.add("prone", actor);
+  const [b] = await Conditions.add("grappled", actor);
+  const [c] = await Conditions.add("deaf", actor);
+  await settle();
+  const { gone, asked } = strictDeletes(actor);
+  // The server has lost two of them, and this client hasn't heard.
+  gone.add(a.id);
+  gone.add(b.id);
+  await Conditions.removeAll(actor);
+  assert.deepEqual(asked, [[a.id, b.id, c.id], [b.id, c.id], [c.id]]);
+  assert.equal(Conditions.has("deaf", actor), false);
+  // One that isn't here at all is never asked for.
+  asked.length = 0;
+  assert.deepEqual(await Conditions.deleteEffects(actor, ["nothing"]), []);
+  assert.deepEqual(asked, []);
+  // Anything else that goes wrong is still said.
+  actor.deleteEmbeddedDocuments = async () => { throw new Error("lacks permission"); };
+  await assert.rejects(Conditions.deleteEffects(actor, [a.id]), /lacks permission/);
+});
+
+test("an actor's trigger passes run one after another, each on what the last one left", async () => {
+  const actor = makeActor({ name: "Busy" });
+  await actor.update({ "system.derivedStats.hp.value": 30 });
+  await Triggers.evaluate(actor);
+  await settle();
+  assert.ok(Conditions.has("lightlyWounded", actor));
+  const { asked } = strictDeletes(actor);
+  await actor.update({ "system.derivedStats.hp.value": 40 });
+  await Promise.all([Triggers.evaluate(actor), Triggers.evaluate(actor), Triggers.evaluate(actor)]);
+  assert.equal(asked.length, 1, "only the first had anything to delete");
+  assert.deepEqual(Conditions.active(actor), []);
+  // A pass that fails is its caller's to hear of, and doesn't stop the next.
+  const bad = Triggers.queued(actor, async () => { throw new Error("no"); });
+  const next = Triggers.queued(actor, async () => "ran");
+  await assert.rejects(bad, /no/);
+  assert.equal(await next, "ran");
+  assert.equal(Triggers._queue.size, 0);
 });

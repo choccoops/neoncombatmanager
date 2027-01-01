@@ -207,7 +207,7 @@ export const Environment = {
   async apply(actor, desired) {
     const mine = actor.effects.filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === ENV);
     const stale = mine.filter((e) => !desired.has(Registry.ofEffect(e)?.id));
-    if (stale.length) await actor.deleteEmbeddedDocuments("ActiveEffect", stale.map((e) => e.id), { [MODULE_ID]: { quiet: true } });
+    if (stale.length) await Conditions.deleteEffects(actor, stale.map((e) => e.id), { [MODULE_ID]: { quiet: true } });
     for (const [id, spec] of desired) {
       const c = Registry.get(id);
       if (!c || c.disabled) continue;

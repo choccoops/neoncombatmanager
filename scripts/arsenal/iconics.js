@@ -4,6 +4,7 @@ import { L, esc } from "../util.js";
 import { Rebuilds } from "./rebuilds.js";
 import { loadedAmmo } from "./aa.js";
 import { specialsOf } from "./specials.js";
+import { Quality } from "./quality.js";
 
 /**
  * Weapons with rules nothing else shares (Item Compendium, 2070): the R.N.Geezus! and its Blind
@@ -71,7 +72,7 @@ export function nextRound(list, currentId) {
 }
 
 const roll = async (formula) => (await new Roll(formula).evaluate()).total;
-const post = (actor, title, body) => Cards.post({ actor, kicker: L(`${LANG}.Arsenal.Kicker`), title, tone: "pink", body });
+const post = (actor, title, body, reach = {}) => Cards.post({ actor, kicker: L(`${LANG}.Arsenal.Kicker`), title, tone: "pink", body, ...reach });
 
 export const Iconics = {
   init() {
@@ -86,8 +87,8 @@ export const Iconics = {
     });
   },
 
-  /** An Attack with an R.N.Geezus!: what came out of the Blind Box, for everyone. */
-  async blindBox(a) {
+  /** An Attack with an R.N.Geezus!: what came out of the Blind Box, for whoever saw the roll. */
+  async blindBox(a, message = null) {
     const actor = game.actors.get(a.actorId);
     const weapon = actor?.items?.get(a.itemId);
     // One d100, and more only for a Combo Casing (which redraws Junk, Combo and GACHA!).
@@ -111,7 +112,7 @@ export const Iconics = {
       faults.push(n);
       lines.push(`<p><strong>${L(`${LANG}.Arsenal.BlindBox.Malfunction`, { n })}</strong>: ${L(`${LANG}.Arsenal.Malfunction.${n}`)}</p>`);
     }
-    await post(actor, L(`${LANG}.Arsenal.BlindBox.Title`, { weapon: esc(weapon?.name ?? "") }), lines.join(""));
+    await post(actor, L(`${LANG}.Arsenal.BlindBox.Title`, { weapon: esc(weapon?.name ?? "") }), lines.join(""), Quality.reach(message));
     return { ...out, faults };
   },
 

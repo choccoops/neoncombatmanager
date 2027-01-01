@@ -1,5 +1,6 @@
 import { MODULE_ID, LANG, FLAGS } from "../constants.js";
 import { Compat } from "../compat.js";
+import { Conditions } from "./engine.js";
 import { L, esc } from "../util.js";
 
 /**
@@ -106,14 +107,14 @@ export const EffectsCheck = {
     if (!game.user?.isGM || !actor) return [];
     const gone = this.report(actor).filter((r) => r.state === "orphan" || (expired && r.state === "expired"));
     if (!gone.length) return [];
-    await actor.deleteEmbeddedDocuments("ActiveEffect", gone.map((r) => r.id));
+    await Conditions.deleteEffects(actor, gone.map((r) => r.id));
     return gone.map((r) => r.name);
   },
 
   /** GM: delete one of an actor's own effects, whatever its state. */
   async remove(actor, effectId) {
     if (!game.user?.isGM || !actor?.effects?.get?.(effectId)) return false;
-    await actor.deleteEmbeddedDocuments("ActiveEffect", [effectId]);
+    await Conditions.deleteEffects(actor, [effectId]);
     return true;
   },
 

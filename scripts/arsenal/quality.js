@@ -98,7 +98,7 @@ export const Quality = {
       tone: "red",
       body: `<p>${L(`${LANG}.Arsenal.Poor.${EFFECTS[effect]}`, data)}</p>`,
       buttons: effect === "coinToss" ? [{ action: "arsenal-coin", label: L(`${LANG}.Arsenal.Poor.Toss`), icon: "fa-solid fa-coins", owner: true, data: { weapon: item.name } }] : [],
-      whisper: this.audience(message),
+      ...this.reach(message),
       flags: { poor: effect }
     });
   },
@@ -108,6 +108,11 @@ export const Quality = {
     if (message.blind) return Cards.gms();
     const to = [...(message.whisper ?? [])].map((u) => u?.id ?? u);
     return to.length ? to : null;
+  },
+
+  /** The same, as Cards.post takes it: what a blind roll came to isn't for the one who rolled it either. */
+  reach(message) {
+    return message ? { whisper: this.audience(message), gmOnly: !!message.blind } : {};
   },
 
   /** The coin, for a weapon whose failure is a coin toss: thrown in the open. What each side means is the table's (its card says). */

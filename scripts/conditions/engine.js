@@ -194,7 +194,30 @@ export const Conditions = {
       const remove = [ids].flat().flatMap((id) => this.effects(actor, id))
         .filter((e) => !options.managed || e.getFlag(MODULE_ID, FLAGS.managed) === options.managed)
         .map((e) => e.id);
-      if (remove.length) await actor.deleteEmbeddedDocuments("ActiveEffect", [...new Set(remove)]);
+      if (remove.length) await this.deleteEffects(actor, remove);
+    }
+  },
+
+  /**
+   * Delete effects by id, whoever else is at it: only those still there are asked for, and when one
+   * goes in the meantime (Foundry then refuses the whole batch) the rest are asked for again.
+   */
+  async deleteEffects(actor, ids, options = {}) {
+    let left = [...new Set(ids)];
+    for (let again = false; ;) {
+      left = left.filter((id) => !!actor.effects.get(id));
+      if (!left.length) return [];
+      try {
+        return await actor.deleteEmbeddedDocuments("ActiveEffect", left, options);
+      } catch (err) {
+        const text = String(err?.message ?? err);
+        if (!/does not exist/i.test(text)) throw err;
+        // The error names the one that's gone, which this client may not have heard yet.
+        const rest = left.filter((id) => !text.includes(id));
+        if (rest.length === left.length && again) throw err;
+        again = true;
+        left = rest;
+      }
     }
   },
 
@@ -289,7 +312,7 @@ export const Conditions = {
       const auto = !!effect.getFlag(MODULE_ID, FLAGS.managed);
       const others = actor.effects.filter((e) => e.id !== effect.id && Registry.ofEffect(e)?.group === c.group && Registry.ofEffect(e)?.id !== c.id
         && (!auto || !!e.getFlag(MODULE_ID, FLAGS.managed)));
-      if (others.length) await actor.deleteEmbeddedDocuments("ActiveEffect", others.map((e) => e.id), QUIET);
+      if (others.length) await this.deleteEffects(actor, others.map((e) => e.id), QUIET);
     }
     if (c.critical && !effect.getFlag(MODULE_ID, FLAGS.item)) await this._linkCritical(actor, c, effect, options);
     // Brought along for as long as this lasts, unless they have a clock of their own.
@@ -353,7 +376,7 @@ export const Conditions = {
       if (keeper) await e.update({ [`flags.${MODULE_ID}.${FLAGS.alsoOf}`]: keeper.id }, QUIET);
       else remove.push(e.id);
     }
-    if (remove.length) await actor.deleteEmbeddedDocuments("ActiveEffect", remove);
+    if (remove.length) await this.deleteEffects(actor, remove);
   },
 
   /** Effects that change (repair CPR's flags if another module dropped them). */
@@ -425,7 +448,7 @@ export const Conditions = {
     if (item.type !== "criticalInjury" || options?.[MODULE_ID]?.fromCondition || !this._runs(userId)) return;
     const actor = item.parent;
     const markers = actor?.effects.filter((e) => e.getFlag(MODULE_ID, FLAGS.item) === item.id) ?? [];
-    if (markers.length) await actor.deleteEmbeddedDocuments("ActiveEffect", markers.map((e) => e.id), { [MODULE_ID]: { fromItem: true } });
+    if (markers.length) await this.deleteEffects(actor, markers.map((e) => e.id), { [MODULE_ID]: { fromItem: true } });
   },
 
   /* ---------------------------------------- */
@@ -478,7 +501,7 @@ export const Conditions = {
       });
       if (!done.length) continue;
       const ended = done.map((e) => Registry.ofEffect(e));
-      await actor.deleteEmbeddedDocuments("ActiveEffect", done.map((e) => e.id));
+      await this.deleteEffects(actor, done.map((e) => e.id));
       for (const c of ended) if (c?.secondary) await Cards.secondary(actor, c);
       // Ran its time (not taken off by hand): what follows it is someone else's to do.
       for (const c of ended) if (c) Hooks.callAll(`${MODULE_ID}.conditionExpired`, actor, c);

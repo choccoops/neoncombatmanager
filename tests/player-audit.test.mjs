@@ -251,6 +251,53 @@ test("a melee attack asks its target to defend: the total on the attacker's own 
   }
 });
 
+test("what came of a blind or whispered attack is the GMs' alone, whoever's client works it out", async () => {
+  const { Quality } = await import("../scripts/arsenal/quality.js");
+  const { Iconics } = await import("../scripts/arsenal/iconics.js");
+  const roll = { rollCard: "modules/cpr-neon-combat-manager/templates/chat-card.hbs", resultTotal: 19, roll: async () => {} };
+  const me = place(mine());
+  const hit = place(npc("Hit"), 100);
+  hit.actor.createRoll = me.actor.createRoll = () => ({ ...roll });
+  const attack = (extra) => post(false, { ...extra, flags: { [M]: { arsenal: { kind: "attack", ranged: false, total: 13, actorId: me.actor.id, tokenId: me.id, targets: [hit.id] } } } });
+  const answer = async (card) => {
+    chat.length = 0;
+    chat.push(card);
+    await asPlayer("arsenalDefend", { message: card.id, target: hit.document.uuid, melee: true });
+    return chat.slice(1);
+  };
+  // In the open: the Evasion roll and the result, for everyone.
+  let out = await answer(await attack({}));
+  assert.equal(out.length, 2);
+  assert.ok(out.every((m) => !m.whisper?.length && !m.blind));
+  assert.match(out[1].content, /19/);
+  // Blind, or whispered to the GM: both the GM's.
+  for (const extra of [{ whisper: ["gm1"], blind: true }, { whisper: ["gm1"] }]) {
+    out = await answer(await attack(extra));
+    assert.equal(out.length, 2);
+    for (const m of out) assert.deepEqual([m.whisper, m.author.id], [["gm1"], "gm1"]);
+    assert.equal(out[0].blind, true);
+    assert.equal(out[0].rolls, undefined, "no dice for the others to see something was rolled");
+  }
+  // A player who answers the GM's blind attack: Foundry shows a whisper to its author, so the GM posts the result.
+  const blind = await post(true, { whisper: ["gm1"], blind: true, flags: { [M]: { arsenal: { kind: "attack", total: 13 } } } });
+  chat.length = 0;
+  chat.push(blind);
+  asGM(false);
+  await Defense.evade(null, { dataset: { target: me.document.uuid, attack: "13", message: blind.id } }, {}, me.actor);
+  assert.deepEqual(chat.slice(1).map((m) => [m.whisper, m.author.id]), [[["gm1", "pl1"], "pl1"], [["gm1"], "gm1"]]);
+  assert.equal(chat[2].flags[M].defended.outcome, "dodged");
+  // The roller's own follow-ups to a blind roll go the same way.
+  chat.length = 0;
+  await Cards.post({ actor: me.actor, title: "Jam", ...Quality.reach(blind), flags: { poor: "jammed", stakes: {} } });
+  await Iconics.blindBox({ actorId: me.actor.id, itemId: "x", critSuccess: true }, blind);
+  assert.deepEqual(chat.map((m) => [m.whisper, m.author.id]), [[["gm1"], "gm1"], [["gm1"], "gm1"]]);
+  assert.deepEqual(chat[0].flags[M], { card: true, poor: "jammed" });
+  // No GM to post it: nobody sees it.
+  testUsers.gm.active = false;
+  assert.equal(await Cards.post({ actor: me.actor, title: "Jam", ...Quality.reach(blind) }), null);
+  assert.equal(chat.length, 2);
+});
+
 test("a Blazing Fury's miss: asked for by whoever evaded it, for the one who threw it", async () => {
   const me = place(mine());
   const brawler = place(npc("Brawler"), 100);

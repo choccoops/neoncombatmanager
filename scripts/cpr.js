@@ -31,11 +31,13 @@ export const CPR = {
    * whisper read it, so when this user is one of "the rest" the real card is the GM's to post;
    * with no GM on, only the second card is posted, to everyone.
    * @param {object} data - the message: content, speaker, flags
-   * @param {object} [o] - secret: the GM's and the actor's players' alone (no second card: they all know them)
+   * @param {object} [o] - secret: the GM's and the actor's players' alone (no second card: they all know them);
+   *   gmOnly: the GMs' alone, blind
    */
-  async say(actor, data, { secret = false } = {}) {
+  async say(actor, data, { secret = false, gmOnly = false } = {}) {
     // A whisper with dice in it shows everyone else that something was rolled: a kept roll carries its card only.
     const { rolls, ...quiet } = data;
+    if (gmOnly) return ChatMessage.create({ ...quiet, whisper: game.users.filter((u) => u.isGM).map((u) => u.id), blind: true });
     if (secret) return ChatMessage.create({ ...quiet, whisper: this._privy(actor) });
     let mask = null;
     try {
@@ -319,10 +321,10 @@ export const CPR = {
   /**
    * Roll a Skill Check through Cyberpunk RED's own roll: its dialog (unless Ctrl-clicked), LUCK,
    * situational modifiers (including this module's conditions), critical dice and its roll card.
-   * Without the skill it's the STAT alone.
+   * Without the skill it's the STAT alone. `secret` and `gmOnly`: who its card is for (see `say`).
    * @returns {Promise<{total: number}|null>} null when cancelled
    */
-  async skillCheck(actor, skillName, { event = null, stat = "will" } = {}) {
+  async skillCheck(actor, skillName, { event = null, stat = "will", secret = false, gmOnly = false } = {}) {
     const skill = this.skill(actor, skillName);
     let roll = null;
     if (skill && typeof skill.createRoll === "function") roll = skill.createRoll("skill", actor);
@@ -340,7 +342,7 @@ export const CPR = {
       const have = this.stat(actor, "luck");
       await actor.update({ "system.stats.luck.value": Math.max(0, have - luck) });
     }
-    await this.showRoll(actor, roll, { item: skill });
+    await this.showRoll(actor, roll, { item: skill, secret, gmOnly });
     return { total: Number(roll.resultTotal) || 0 };
   },
 
@@ -361,12 +363,12 @@ export const CPR = {
    * the criticals. Whispered to the GM and the actor's players when it's a secret; for someone aboard
    * a vehicle and concealed, see `say`.
    * @param {object} roll - a CPRRoll, rolled
-   * @param {object} [o] - { item, token, tokens: the tokens a damage card offers to apply to, secret }
+   * @param {object} [o] - { item, token, tokens: the tokens a damage card offers to apply to, secret, gmOnly }
    */
-  async showRoll(actor, roll, { item = null, token = null, tokens = [], secret = false, crit = false } = {}) {
+  async showRoll(actor, roll, { item = null, token = null, tokens = [], secret = false, gmOnly = false, crit = false } = {}) {
     if (!roll?.rollCard) return null;
     roll.entityData = { actor: actor?.id ?? null, token: token?.id ?? null, item: item?.id ?? null, tokens };
-    return this.say(actor, { ...(await this.rollCard(roll, { crit })), speaker: ChatMessage.getSpeaker({ actor }) }, { secret });
+    return this.say(actor, { ...(await this.rollCard(roll, { crit })), speaker: ChatMessage.getSpeaker({ actor }) }, { secret, gmOnly });
   },
 
   /**
