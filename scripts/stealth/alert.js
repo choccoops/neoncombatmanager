@@ -189,6 +189,7 @@ export const Alert = {
 
   /** The countdown ran out: the response is called. The Alert stays. */
   async call(combat) {
+    if (!combat) return null;
     const { Cards } = await import("../combat/cards.js");
     await combat.setFlag(MODULE_ID, "alert", { ...this.of(combat), called: true });
     await Cards.post({ kicker: L(`${LANG}.Alert.Kicker`), title: L(`${LANG}.Alert.Card.Called`), body: `<p>${L(`${LANG}.Alert.Card.CalledBody`)}</p>`, tone: "red", whisper: Cards.gms() });
