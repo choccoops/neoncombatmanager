@@ -33,10 +33,10 @@ const { player, gm } = testUsers;
 /* ---------------------------------------- */
 
 const TABLES = {
-  "DV Rifle": [{ range: [0, 6], text: "17" }, { range: [7, 12], text: "16" }, { range: [13, 50], text: "15" }],
-  "DV Assault Rifle (Autofire)": [{ range: [0, 12], text: "22" }, { range: [13, 25], text: "20" }, { range: [26, 999], text: "-1" }],
-  "DV Grenade": [{ range: [0, 6], text: "16" }, { range: [7, 50], text: "15" }],
-  "DV Short": [{ range: [0, 6], text: "13" }]
+  "DV Rifle": [{ range: [0, 6], description: "17" }, { range: [7, 12], description: "16" }, { range: [13, 50], description: "15" }],
+  "DV Assault Rifle (Autofire)": [{ range: [0, 12], description: "22" }, { range: [13, 25], description: "20" }, { range: [26, 999], description: "-1" }],
+  "DV Grenade": [{ range: [0, 6], description: "16" }, { range: [7, 50], description: "15" }],
+  "DV Short": [{ range: [0, 6], description: "13" }]
 };
 game.tables = { getName: (n) => (TABLES[n] ? { results: TABLES[n] } : null) };
 const keys = {};

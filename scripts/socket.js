@@ -14,7 +14,8 @@ export const Socket = {
   },
 
   init() {
-    game.socket.on(this.name, (msg) => this._receive(msg));
+    // The server says who sent it: what the message says of its sender isn't to be trusted (a player could write a GM's id).
+    game.socket.on(this.name, (msg, senderId) => this._receive(msg, senderId));
   },
 
   /** Register what the GM does for an action: async (data, userId) => result. */
@@ -41,9 +42,10 @@ export const Socket = {
     game.socket.emit(this.name, { type: "event", action, data, from: game.user.id });
   },
 
-  async _receive(msg) {
+  async _receive(msg, senderId = msg?.from) {
     if (!msg || typeof msg !== "object") return;
-    if (msg.type === "response" && msg.to === game.user.id) {
+    if (msg.type === "response") {
+      if (msg.to !== game.user.id || (senderId && !game.users?.get(senderId)?.isGM)) return;
       const p = this.pending.get(msg.id);
       if (!p) return;
       this.pending.delete(msg.id);
@@ -52,7 +54,7 @@ export const Socket = {
       return;
     }
     if (msg.type === "event") {
-      this.handlers.get(`event:${msg.action}`)?.(msg.data, msg.from);
+      this.handlers.get(`event:${msg.action}`)?.(msg.data, senderId);
       return;
     }
     if (msg.type !== "request" || !Compat.isActiveGM) return;
@@ -60,11 +62,11 @@ export const Socket = {
     let result = null;
     let error = null;
     try {
-      result = fn ? await fn(msg.data, msg.from) : null;
+      result = fn ? await fn(msg.data, senderId) : null;
     } catch (err) {
       console.error(`${MODULE_ID} | socket ${msg.action} failed`, err);
       error = err.message;
     }
-    game.socket.emit(this.name, { type: "response", id: msg.id, to: msg.from, result, error });
+    game.socket.emit(this.name, { type: "response", id: msg.id, to: senderId, result, error });
   }
 };

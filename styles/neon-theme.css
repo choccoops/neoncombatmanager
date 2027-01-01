@@ -210,35 +210,33 @@ html.ncm-neon-theme .application:not(.neon-combat) .window-content table tr:nth-
 html.ncm-neon-theme .application:not(.neon-combat) .window-content table td { border-color: var(--ncm-line); }
 
 /* Links to documents, inline rolls, code */
-html.ncm-neon-theme :is(.application, #chat-log) :is(a.content-link, a.inline-roll) { background: var(--ncm-bg-3); color: var(--ncm-text); border: 1px solid var(--ncm-line-2); }
-html.ncm-neon-theme :is(.application, #chat-log) :is(a.content-link, a.inline-roll) i { color: var(--ncm-cyan); }
+html.ncm-neon-theme :is(.application, .chat-log) :is(a.content-link, a.inline-roll) { background: var(--ncm-bg-3); color: var(--ncm-text); border: 1px solid var(--ncm-line-2); }
+html.ncm-neon-theme :is(.application, .chat-log) :is(a.content-link, a.inline-roll) i { color: var(--ncm-cyan); }
 html.ncm-neon-theme .application:not(.neon-combat) .window-content :is(code, pre) { background: var(--ncm-bg-3); color: var(--ncm-green); border-color: var(--ncm-line-2); }
 
 /* Chat: Foundry's parchment messages (the system's and this module's cards have their own look) */
-html.ncm-neon-theme #chat-log .chat-message {
+html.ncm-neon-theme .chat-log .chat-message {
   background: var(--ncm-bg-2);
   color: var(--ncm-text);
   border: 1px solid var(--ncm-line-2);
   border-radius: 0;
 }
-html.ncm-neon-theme #chat-log .chat-message .message-header { color: var(--ncm-soft); }
-html.ncm-neon-theme #chat-log .chat-message .message-header .message-sender { color: var(--ncm-text); }
-html.ncm-neon-theme #chat-log .chat-message .message-header .message-metadata { color: var(--ncm-dim); }
-html.ncm-neon-theme #chat-log .chat-message.whisper { border-color: var(--ncm-cyan); background: #0b1318; }
-html.ncm-neon-theme #chat-log .chat-message.blind { border-color: #9d4dff; background: #100d18; }
-html.ncm-neon-theme #chat-log .chat-message .dice-roll :is(.dice-formula, .dice-total) { background: var(--ncm-bg-3); color: var(--ncm-text); border: 1px solid var(--ncm-line-2); box-shadow: none; }
-html.ncm-neon-theme #chat-log .chat-message .dice-roll .dice-total.critical { color: var(--ncm-green); }
-html.ncm-neon-theme #chat-log .chat-message .dice-roll .dice-total.fumble { color: var(--ncm-red); }
-html.ncm-neon-theme #chat-log .chat-message .dice-tooltip { color: var(--ncm-text); }
-html.ncm-neon-theme #chat-log .chat-message .dice-tooltip .part-header { border-color: var(--ncm-line-2); }
-html.ncm-neon-theme #chat-form textarea { background: var(--ncm-bg-2); color: var(--ncm-text); border: 1px solid var(--ncm-line-2); border-radius: 0; }
+html.ncm-neon-theme .chat-log .chat-message .message-header { color: var(--ncm-soft); }
+html.ncm-neon-theme .chat-log .chat-message .message-header .message-sender { color: var(--ncm-text); }
+html.ncm-neon-theme .chat-log .chat-message .message-header .message-metadata { color: var(--ncm-dim); }
+html.ncm-neon-theme .chat-log .chat-message.whisper { border-color: var(--ncm-cyan); background: #0b1318; }
+html.ncm-neon-theme .chat-log .chat-message.blind { border-color: #9d4dff; background: #100d18; }
+html.ncm-neon-theme .chat-log .chat-message .dice-roll :is(.dice-formula, .dice-total) { background: var(--ncm-bg-3); color: var(--ncm-text); border: 1px solid var(--ncm-line-2); box-shadow: none; }
+html.ncm-neon-theme .chat-log .chat-message .dice-roll .dice-total.critical { color: var(--ncm-green); }
+html.ncm-neon-theme .chat-log .chat-message .dice-roll .dice-total.fumble { color: var(--ncm-red); }
+html.ncm-neon-theme .chat-log .chat-message .dice-tooltip { color: var(--ncm-text); }
+html.ncm-neon-theme .chat-log .chat-message .dice-tooltip .part-header { border-color: var(--ncm-line-2); }
+html.ncm-neon-theme #chat-message { background: var(--ncm-bg-2); color: var(--ncm-text); border: 1px solid var(--ncm-line-2); border-radius: 0; }
 
-/* Sidebar */
-html.ncm-neon-theme #sidebar { background: rgba(7, 7, 11, 0.92); border: 1px solid var(--ncm-line-2); border-radius: 0; box-shadow: 0 0 18px rgba(0, 0, 0, 0.8); }
-html.ncm-neon-theme #sidebar-tabs { border-bottom: 1px solid var(--ncm-line-2); box-shadow: none; }
-html.ncm-neon-theme #sidebar-tabs > .item { color: var(--ncm-soft); }
-html.ncm-neon-theme #sidebar-tabs > .item.active { color: var(--ncm-cyan); border-color: var(--ncm-cyan); box-shadow: none; text-shadow: none; }
-html.ncm-neon-theme #sidebar .directory-header :is(input, button), html.ncm-neon-theme #sidebar .directory-footer button, html.ncm-neon-theme #sidebar .action-buttons button, html.ncm-neon-theme #sidebar #settings button {
+/* Sidebar: the open tab is the panel (the column of tab buttons beside it has none, and stays when it's shut) */
+html.ncm-neon-theme .sidebar-tab { --sidebar-background: rgba(7, 7, 11, 0.92); color: var(--ncm-text); }
+html.ncm-neon-theme #sidebar .sidebar-tab { border: 1px solid var(--ncm-line-2); border-radius: 0; box-shadow: 0 0 18px rgba(0, 0, 0, 0.8); }
+html.ncm-neon-theme #sidebar :is(.directory-header, .directory-footer, .action-buttons, #settings) :is(button:not(.inline-control), input) {
   background: var(--ncm-bg-3);
   color: var(--ncm-text);
   border: 1px solid var(--ncm-line-2);
@@ -254,13 +252,23 @@ html.ncm-neon-theme #context-menu li.context-item:hover { color: var(--ncm-cyan)
 html.ncm-neon-theme #tooltip, html.ncm-neon-theme .locked-tooltip { background: var(--ncm-bg); color: var(--ncm-text); border: 1px solid var(--ncm-line-2); border-radius: 0; }
 
 /* The bars round the map */
-html.ncm-neon-theme #hotbar .macro { background: rgba(7, 7, 11, 0.85); border: 1px solid var(--ncm-line-2); border-radius: 0; box-shadow: none; }
-html.ncm-neon-theme #hotbar .macro:hover { border-color: var(--ncm-cyan); }
-html.ncm-neon-theme #controls ol :is(.scene-control, .control-tool) { background: rgba(7, 7, 11, 0.85); border: 1px solid var(--ncm-line-2); border-radius: 0; color: var(--ncm-soft); box-shadow: none; }
-html.ncm-neon-theme #controls ol :is(.scene-control, .control-tool):is(.active, :hover) { color: var(--ncm-cyan); border-color: var(--ncm-cyan); box-shadow: 0 0 8px rgba(5, 217, 232, 0.35); }
-html.ncm-neon-theme #navigation :is(#nav-toggle, .scene) { background: rgba(7, 7, 11, 0.85); border: 1px solid var(--ncm-line-2); border-radius: 0; box-shadow: none; }
-html.ncm-neon-theme #navigation .scene.view { border-color: var(--ncm-cyan); }
-html.ncm-neon-theme #navigation .scene.active { border-color: var(--ncm-pink); }
+html.ncm-neon-theme #hotbar .slot { background: rgba(7, 7, 11, 0.85); border: 1px solid var(--ncm-line-2); border-radius: 0; box-shadow: none; }
+html.ncm-neon-theme #hotbar .slot:hover { border-color: var(--ncm-cyan); }
+html.ncm-neon-theme :is(#scene-controls, #sidebar-tabs, #hotbar, #scene-navigation, #chat-notifications) .ui-control {
+  --control-bg-color: rgba(7, 7, 11, 0.85);
+  --control-border-color: var(--ncm-line-2);
+  --control-icon-color: var(--ncm-soft);
+  --control-hover-bg-color: var(--ncm-bg-3);
+  --control-hover-border-color: var(--ncm-cyan);
+  --control-hover-icon-color: var(--ncm-cyan);
+  --control-active-bg-color: var(--ncm-bg-3);
+  --control-active-border-color: var(--ncm-cyan);
+  --control-active-icon-color: var(--ncm-cyan);
+  border-radius: 0;
+}
+html.ncm-neon-theme :is(#scene-controls, #sidebar-tabs) .ui-control[aria-pressed="true"] { box-shadow: 0 0 8px rgba(5, 217, 232, 0.35); }
+html.ncm-neon-theme #scene-navigation .scene.view { border-color: var(--ncm-cyan); }
+html.ncm-neon-theme #scene-navigation .scene.active { border-color: var(--ncm-pink); }
 html.ncm-neon-theme #players { background: rgba(7, 7, 11, 0.85); border: 1px solid var(--ncm-line-2); border-radius: 0; box-shadow: none; }
 
 /* Scrollbars */
@@ -345,7 +353,7 @@ html.ncm-neon-theme.ncm-neon-theme .application:not(.neon-combat) input[type="ch
  */
 
 /* Chat: anything inside a message that asks for "dark text" (a table draw's description, a roll's flavour) */
-html.ncm-neon-theme :is(#chat-log, .chat-popout, #chat-popout) .chat-message {
+html.ncm-neon-theme :is(.chat-log, .chat-popout) .chat-message {
   --color-text-dark-primary: var(--ncm-text);
   --color-text-dark-secondary: var(--ncm-soft);
   --color-text-dark-header: var(--ncm-text);
@@ -356,9 +364,14 @@ html.ncm-neon-theme :is(#chat-log, .chat-popout, #chat-popout) .chat-message {
   --color-text-dark-4: var(--ncm-soft);
   --color-text-dark-5: #8a8fae;
   --color-text-dark-6: var(--ncm-dim);
+  /* v13's own, set by the light scheme the log is always in */
+  --color-text-primary: var(--ncm-text);
+  --color-text-secondary: var(--ncm-soft);
+  --color-text-emphatic: #ffffff;
+  --color-text-subtle: var(--ncm-dim);
 }
-html.ncm-neon-theme :is(#chat-log, .chat-popout, #chat-popout) .chat-message.emote { background: var(--ncm-bg-3); font-style: italic; }
-html.ncm-neon-theme :is(#chat-log, .chat-popout, #chat-popout) .chat-message .table-draw .table-description { color: var(--ncm-soft); }
+html.ncm-neon-theme :is(.chat-log, .chat-popout) .chat-message.emote { background: var(--ncm-bg-3); font-style: italic; }
+html.ncm-neon-theme :is(.chat-log, .chat-popout) .chat-message .table-draw .table-description { color: var(--ncm-soft); }
 
 /* Dice: the numbers on the dice of a roll's breakdown were black, and the breakdown of an inline roll sat on parchment */
 html.ncm-neon-theme .dice-tooltip .dice-rolls .roll { color: var(--ncm-text); }
@@ -368,8 +381,8 @@ html.ncm-neon-theme .dice-tooltip .dice-rolls .roll:is(.discarded, .rerolled) { 
 html.ncm-neon-theme .dice-tooltip .part-header .part-flavor { color: var(--ncm-soft); }
 html.ncm-neon-theme .dice-roll .dice-tooltip .reroll { color: var(--ncm-dim); }
 html.ncm-neon-theme .inline-roll .dice-tooltip { background: var(--ncm-bg-2); color: var(--ncm-text); border: 1px solid var(--ncm-line-2); }
-html.ncm-neon-theme :is(.application, #chat-log) a.inline-roll.gmroll { background: #0b1318; border-color: var(--ncm-cyan); }
-html.ncm-neon-theme :is(.application, #chat-log) a.inline-roll.blindroll { background: #100d18; border-color: #9d4dff; }
+html.ncm-neon-theme :is(.application, .chat-log) a.inline-roll.gmroll { background: #0b1318; border-color: var(--ncm-cyan); }
+html.ncm-neon-theme :is(.application, .chat-log) a.inline-roll.blindroll { background: #100d18; border-color: #9d4dff; }
 
 /* The text editor's menu: its buttons turned black when hovered or switched on, and its dropdowns were pale */
 html.ncm-neon-theme .prosemirror menu button { color: var(--ncm-text); }
@@ -385,9 +398,9 @@ html.ncm-neon-theme .prosemirror.collaborating menu .concurrent-users .scene-pla
 html.ncm-neon-theme .application .tox .tox-edit-area__iframe { background: #e9e6dc; }
 
 /* Key caps in the controls reference and the keybindings window were pale */
-html.ncm-neon-theme #keybindings .binding .key,
+html.ncm-neon-theme #controls-config kbd,
 html.ncm-neon-theme #controls-reference ol.hotkey-list li .key { background: var(--ncm-bg-3); color: var(--ncm-text); border: 1px solid var(--ncm-line-2); }
-html.ncm-neon-theme #keybindings .binding .key.uneditable { background: var(--ncm-bg); color: var(--ncm-dim); }
+html.ncm-neon-theme #controls-config kbd.uneditable { background: var(--ncm-bg); color: var(--ncm-dim); }
 html.ncm-neon-theme #controls-reference ol.hotkey-list li.gm .key { border-color: #9d4dff; }
 
 /* Journal pages opened without the system's own journal styling */

@@ -338,8 +338,8 @@ export const Hands = {
     item.updateSource?.(upd);
   },
 
-  /** An Item dropped on a character token on the canvas (no Item Piles): it goes to them, Carried. */
-  async onCanvasDrop(canvas, data) {
+  /** An Item dropped on a character token on the canvas (no Item Piles): it goes to them, Carried, and the drop is theirs (false, at once: a Promise wouldn't end the hook). */
+  onCanvasDrop(canvas, data) {
     if (data?.type !== "Item" || itemPiles() || !Settings.get("pickupCarried")) return true;
     const token = (canvas?.tokens?.placeables ?? []).find((t) => t.actor?.isOwner && this._picker(t.actor) && t.bounds?.contains?.(data.x, data.y));
     if (!token) return true;
@@ -356,11 +356,11 @@ export const Hands = {
   },
 
   init() {
-    Hooks.on("item-piles-preTransferItems", (source, sourceUpdates, target, targetUpdates) => this.onPileTransfer(source, target, targetUpdates));
-    Hooks.on("item-piles-preTransferAllItems", (source, sourceUpdates, target, targetUpdates) => this.onPileTransfer(source, target, targetUpdates));
-    Hooks.on("preCreateItem", (item, data, options, userId) => this.onPreCreate(item, data, options, userId));
+    Hooks.on("item-piles-preTransferItems", (source, sourceUpdates, target, targetUpdates) => { this.onPileTransfer(source, target, targetUpdates); });
+    Hooks.on("item-piles-preTransferAllItems", (source, sourceUpdates, target, targetUpdates) => { this.onPileTransfer(source, target, targetUpdates); });
+    Hooks.on("preCreateItem", (item, data, options, userId) => { this.onPreCreate(item, data, options, userId); });
     // Cyberpunk RED's sheet takes a dropped Item itself, past Foundry's dropActorSheetData: watch the drop on the window.
     Hooks.on("renderActorSheetV2", (sheet, html) => this.watchDrops(sheet, html));
-    Hooks.on("dropCanvasData", (canvas, data) => this.onCanvasDrop(canvas, data));
+    Hooks.on("dropCanvasData", (canvas, data) => this.onCanvasDrop(canvas, data)); // may cancel: the token takes the item
   }
 };

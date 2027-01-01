@@ -47,8 +47,8 @@ export const Stairs = {
     )), "tiles"));
     Socket.on("wayTake", (data, userId) => this._take(data, userId));
     const soon = debounce(() => this.offer(), 150);
-    for (const h of ["canvasReady", "controlToken", "updateTile", "deleteTile", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => soon());
-    Hooks.on("canvasReady", () => this.seeAll());
+    for (const h of ["canvasReady", "controlToken", "updateTile", "deleteTile", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => { soon(); });
+    Hooks.on("canvasReady", () => { this.seeAll(); });
     Hooks.on("canvasTearDown", () => this.hide());
     Hooks.on("createToken", (doc) => this.see(doc));
     Hooks.on("deleteToken", (doc) => {

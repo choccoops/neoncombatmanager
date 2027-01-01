@@ -1,3 +1,5 @@
+import { MODULE_ID } from "../constants.js";
+
 /**
  * An AV's flight in to land, drawn on each client. The token is already on the pad (one update,
  * no animation); its art is drawn back along the path and bigger (closer to the camera, up in
@@ -81,7 +83,16 @@ export const Flight = {
     const ticker = canvas?.app?.ticker;
     if (!ticker) return;
     if (this.active.size && !this._ticker) {
-      this._ticker = () => this.tick(performance.now());
+      this._ticker = () => {
+        try {
+          this.tick(performance.now());
+        } catch (err) {
+          // Once, not every frame.
+          console.error(`${MODULE_ID} | token motion`, err);
+          this.active.clear();
+          this._ensureTicker();
+        }
+      };
       ticker.add(this._ticker);
     } else if (!this.active.size && this._ticker) {
       ticker.remove(this._ticker);

@@ -65,7 +65,7 @@ export const Hud = {
     this.soon = soon;
     for (const h of ["controlToken", "canvasReady", "updateCombat", "createCombat", "deleteCombat", "createCombatant",
       "updateCombatant", "deleteCombatant", `${MODULE_ID}.refreshUI`]) {
-      Hooks.on(h, () => soon());
+      Hooks.on(h, () => { soon(); });
     }
     for (const h of ["updateActor", "createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) {
       Hooks.on(h, (doc) => {

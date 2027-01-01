@@ -33,7 +33,7 @@ export const Environment = {
     const soon = debounce(() => this.refresh(), 350, { max: 2000 });
     this.soon = soon;
     const tokenKeys = ["x", "y", "elevation", "light", "hidden", "width", "height"];
-    Hooks.on("canvasReady", () => this.sweep().then(() => soon()));
+    Hooks.on("canvasReady", () => { this.sweep().then(() => soon()); });
     Hooks.on("updateScene", (scene, changed) => {
       if (scene.id !== canvas?.scene?.id) return;
       const flat = Object.keys(foundry.utils.flattenObject(changed));

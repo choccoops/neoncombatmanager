@@ -508,7 +508,7 @@ test("Tech charges: a Spinetickler trades the Bonus Damage for EMP, a Wallpunche
   assert.deepEqual([w2.formula, w2.autofireMultiplierMax], ["2d6dmg", 5]);
   // On the attack, the hit check counts it too.
   await Rebuilds.setState(wall.actor, wall.gun, { chargedUntil: 99999, fired: false });
-  game.tables = { getName: () => ({ results: [{ range: [0, 100], text: "15" }] }) };
+  game.tables = { getName: () => ({ results: [{ range: [0, 100], description: "15" }] }) };
   targetAt(10);
   await Arsenal.preRoll(wall.gun, attackRoll([], { Type: CPRAutofireRoll }));
   assert.equal(Arsenal.pending.tag.cap, 5);
@@ -711,7 +711,7 @@ test("an attachment set up as a second weapon (an underbarrel) is read as a weap
   const roll = attack(tube, CPRAttackRoll, [{ key: "bonuses.universalAttack", value: 1, source: "Micromissile Underbarrel" }]);
   assert.deepEqual(roll.mods.map((m) => [m.id, m.value]), [[`${M}-smart`, 1]], "taken out of its own modifier and shown by name, as for any Smart gun");
   actor.getActiveTokens = () => []; // off the map: no blast to place
-  game.tables = { getName: (n) => (n === "DV Missile Launcher" ? { results: [{ range: [0, 100], text: "17" }] } : null) };
+  game.tables = { getName: (n) => (n === "DV Missile Launcher" ? { results: [{ range: [0, 100], description: "17" }] } : null) };
   const { Dv } = await import("../scripts/arsenal/dv.js");
   Dv.clear();
   assert.equal(await Dv.forWeapon(tube, 40), 17);

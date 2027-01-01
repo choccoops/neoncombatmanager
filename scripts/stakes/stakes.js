@@ -34,7 +34,7 @@ export const Stakes = {
       { name: "ncm-stakes", title: `${LANG}.Stakes.Title`, icon: "fa-solid fa-dice-six", order: 110, onClick: () => this.open() }
     ]));
     // "/stakes" opens the window ("/stakes why" with a reason: the GM raises, a player asks).
-    Hooks.on("chatMessage", (log, message) => this.onChatCommand(message));
+    Hooks.on("chatMessage", (log, message) => this.onChatCommand(message)); // may cancel: it was our command
     Hooks.on("createChatMessage", (message, options, userId) => {
       this.onChatMessage(message, userId).catch((err) => console.error(`${MODULE_ID} | plot die bonus`, err));
     });

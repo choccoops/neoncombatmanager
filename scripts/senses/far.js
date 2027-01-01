@@ -32,7 +32,7 @@ export const Far = {
 
   init() {
     const soon = debounce(() => this.refresh(), 120);
-    for (const h of ["canvasReady", "controlToken", "updateToken", "updateScene", "updateRegion", "deleteRegion", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => soon());
+    for (const h of ["canvasReady", "controlToken", "updateToken", "updateScene", "updateRegion", "deleteRegion", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => { soon(); });
     Hooks.on("canvasTearDown", () => this.drop());
     Hooks.on("getSceneControlButtons", (controls) => Compat.addSceneTools(controls, [
       { name: "ncm-far", title: `${LANG}.Far.Tool`, icon: "fa-solid fa-binoculars", order: 114, visible: !!game.user?.isGM, onClick: () => this.open() }
@@ -126,9 +126,9 @@ export const Far = {
     this._showing = null;
     if (!s) return;
     try {
-      (s.remove ?? s.destroy)?.call(s);
+      (s.destroy ?? s.remove)?.call(s);
       canvas?.effects?.visionSources?.delete?.(SOURCE_ID);
-      canvas?.perception?.update?.({ refreshVision: true, refreshLighting: true });
+      canvas?.perception?.update?.({ initializeVisionModes: true, refreshVision: true, refreshLighting: true });
     } catch {
       /* gone with the canvas */
     }
@@ -153,7 +153,7 @@ export const Far = {
       if (typeof src.add === "function") src.add();
       else canvas.effects?.visionSources?.set?.(SOURCE_ID, src);
       this._source = src;
-      canvas.perception?.update?.({ refreshVision: true, refreshLighting: true });
+      canvas.perception?.update?.({ initializeVisionModes: true, refreshVision: true, refreshLighting: true });
     } catch (err) {
       // The outlines still show who's there; the map of the far area stays as the scene has it.
       console.warn(`${MODULE_ID} | linked areas: no point of view in the far area`, err);

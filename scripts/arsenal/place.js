@@ -37,7 +37,7 @@ export async function placePreview({ at, start, width = 0, data = {}, hint = "" 
     return d;
   };
   const cls = CONFIG.MeasuredTemplate.documentClass;
-  const doc = new cls({ ...here(start), user: game.user.id, fillColor: game.user.color?.css ?? game.user.color ?? "#ff2a6d", ...data }, { parent: canvas.scene });
+  const doc = new cls({ ...here(start), author: game.user.id, fillColor: game.user.color?.css ?? game.user.color ?? "#ff2a6d", ...data }, { parent: canvas.scene });
   const preview = new CONFIG.MeasuredTemplate.objectClass(doc);
   await preview.draw();
   const calibrate = () => {

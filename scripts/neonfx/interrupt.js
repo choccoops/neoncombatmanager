@@ -119,7 +119,7 @@ export const Interrupt = {
     Hooks.on("deleteCombat", () => this.sync(null));
     // Someone taken out of the fight, or a world opened with an old interrupt still on its combat.
     Hooks.on("deleteCombatant", (cb) => this.sweep(cb?.parent ?? cb?.combat ?? game.combat));
-    Hooks.on("canvasReady", () => this.sweep(game.combat));
+    Hooks.on("canvasReady", () => { this.sweep(game.combat); });
     Hooks.on("deleteActiveEffect", () => this.dropIfOver());
     Hooks.on(`${MODULE_ID}.fxChanged`, () => this.sync(game.combat));
   },

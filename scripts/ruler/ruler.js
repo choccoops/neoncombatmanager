@@ -29,7 +29,7 @@ export const NeonRuler = {
       }
     });
     // In a fight, on their Turn, a token goes as far as its character can this Turn.
-    Compat.onPreMove((doc, changes, options, userId, movement) => this.limit(doc, changes, options, movement));
+    Compat.onPreMove((doc, changes, options, userId, movement) => this.limit(doc, changes, options, movement)); // may cancel: too far
   },
 
   get on() {

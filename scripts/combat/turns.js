@@ -33,7 +33,7 @@ export const Turns = {
     Hooks.on("deleteCombat", (combat) => this.last.delete(combat.id));
     Compat.onMoved((token, changed, options, userId, movement) => this.onMove(token, changed, options, movement));
     // Where every token stands, as this client last saw it: a move is measured from there.
-    Hooks.on("canvasReady", () => this.seeAll());
+    Hooks.on("canvasReady", () => { this.seeAll(); });
     Hooks.on("createToken", (token) => this.see(token));
     Hooks.on("deleteToken", (token) => this.pos.delete(token.id));
   },

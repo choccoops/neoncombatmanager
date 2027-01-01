@@ -25,7 +25,7 @@ export const isTyped = (m) => !!m?.flags?.[MODULE_ID]?.chat && !m.rolls?.length;
  */
 export function merges(prev, next, gap = MERGE_GAP) {
   if (!prev || !next || !isTyped(prev) || !isTyped(next)) return false;
-  const who = (m) => `${m.author?.id ?? m.user?.id ?? m.author ?? ""}|${m.speaker?.actor ?? ""}|${m.speaker?.alias ?? ""}`;
+  const who = (m) => `${m.author?.id ?? m.author ?? ""}|${m.speaker?.actor ?? ""}|${m.speaker?.alias ?? ""}`;
   const aud = (m) => [...(m.whisper ?? [])].sort().join(",");
   return who(prev) === who(next) && aud(prev) === aud(next) && Math.abs((next.timestamp ?? 0) - (prev.timestamp ?? 0)) <= gap;
 }
@@ -41,10 +41,12 @@ export const Chat = {
 
   init() {
     Stage.init();
-    Hooks.on("chatMessage", (log, text, data) => this.onChatMessage(log, text, data));
-    Hooks.on("preCreateChatMessage", (message, data, options, userId) => this.onPreCreate(message, data, options, userId));
+    Hooks.on("chatMessage", (log, text, data) => this.onChatMessage(log, text, data)); // may cancel: it was our command
+    Hooks.on("preCreateChatMessage", (message, data, options, userId) => { this.onPreCreate(message, data, options, userId); });
     Hooks.on(Compat.chatRenderHook, (message, html) => this.onRender(message, html));
-    Hooks.on("renderChatLog", (app, html) => this.onRenderLog(html));
+    // The chat box is one element Foundry moves about: into the log while its tab is open, by the notifications otherwise.
+    for (const h of ["renderChatLog", "renderChatInput"]) Hooks.on(h, () => this.onRenderLog());
+    Hooks.on("chatInput", (event, options) => this.onChatInput(event, options)); // may cancel: Up edits your last message
     Hooks.on("getChatMessageContextOptions", (app, options) => this.contextMenu(options));
     Hooks.on("getActorContextOptions", (app, options) => this.actorMenu(options));
     game.keybindings.register(MODULE_ID, "editLastMessage", {
@@ -66,7 +68,7 @@ export const Chat = {
     }
     this.registerCommands();
     if (!Commands.external) Hooks.callAll("chatCommandsReady", game.chatCommands);
-    if (typeof document !== "undefined") this.onRenderLog(document);
+    this.onRenderLog();
     Stage.render();
   },
 
@@ -139,21 +141,24 @@ export const Chat = {
     for (const s of el.querySelectorAll(".ncm-spoiler")) s.addEventListener("click", () => s.classList.add("is-shown"));
   },
 
-  onRenderLog(html) {
-    const root = Compat.element(html) ?? document;
-    if (!Commands.external && Settings.get("chatCommandMenu")) CommandMenu.attach(root);
-    for (const input of root.querySelectorAll?.("textarea#chat-message") ?? []) {
-      if (input._ncmEdit) continue;
-      input._ncmEdit = true;
-      // Up in an empty chat box: edit your last message.
-      input.addEventListener("keydown", (ev) => {
-        if (ev.key === "ArrowUp" && !input.value && Settings.get("chatEditing") && !input._ncmMenu?.el) {
-          ev.preventDefault();
-          this.editLast();
-        }
-      });
-    }
+  onRenderLog() {
+    if (typeof document === "undefined") return;
+    if (!Commands.external && Settings.get("chatCommandMenu")) CommandMenu.attach(document);
     Stage.renderDock();
+  },
+
+  /**
+   * Up in an empty chat box: edit your last message. Before Foundry's own use of the key (it puts
+   * the last thing sent back in the box), and only when there's one to edit.
+   */
+  onChatInput(event, options = {}) {
+    const input = event?.target;
+    if (event?.key !== "ArrowUp" || !input || input.value || input._ncmMenu?.el || !Settings.get("chatEditing")) return true;
+    if (!this.lastMine()) return true;
+    options.recordPending = false;
+    event.preventDefault();
+    this.editLast()?.catch?.((err) => console.error(`${MODULE_ID} | chat edit`, err));
+    return false;
   },
 
   /* ---------------------------------------- */
@@ -179,9 +184,13 @@ export const Chat = {
   },
 
   /** Your last typed message (the newest one you may edit). */
+  lastMine() {
+    return (game.messages?.contents ?? []).filter((m) => m.isAuthor && this.canEdit(m)).at(-1) ?? null;
+  },
+
   editLast() {
-    const mine = (game.messages?.contents ?? []).filter((m) => m.isAuthor && this.canEdit(m));
-    return mine.length ? this.edit(mine.at(-1)) : null;
+    const last = this.lastMine();
+    return last ? this.edit(last) : null;
   },
 
   contextMenu(options) {

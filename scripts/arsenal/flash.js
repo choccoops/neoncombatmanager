@@ -71,9 +71,12 @@ export const Flash = {
 
   /**
    * For other modules: a muzzle flash for a weapon (`item`, with the ammo and upgrades it has) or
-   * for a kind of gun ({ weapon: "assaultRifle", mode: "autofire" }).
+   * for a kind of gun ({ weapon: "assaultRifle", mode: "autofire" }). A token by itself is taken too,
+   * with the rest after it: read as options, its own `target` is a drawing of Foundry's (and v13 warns).
    */
-  api({ token = null, target = null, item = null, ammo = null, upgrades = [], weapon = null, mode = "single", rounds = null, gap = null, ...rest } = {}) {
+  api(options = {}, more = null) {
+    const alone = !!(options?.document ?? options?.documentName);
+    const { token = null, target = null, item = null, ammo = null, upgrades = [], weapon = null, mode = "single", rounds = null, gap = null, ...rest } = alone ? { ...(typeof more === "object" ? more : {}), token: options } : options ?? {};
     const info = item ? classify(item, ammo, upgrades) : { kind: weapon ?? "pistol", ranged: true };
     return this.fire(token, target, {
       kind: info.kind, ranged: info.ranged, flavor: info.flavor ?? null, ammoType: info.ammoType ?? "", ammoVariety: info.ammoVariety ?? "",

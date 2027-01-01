@@ -1019,8 +1019,8 @@
 .chat-message .ncm-edited { margin-right: 4px; font-size: 10px; font-style: italic; color: var(--ncm-dim); }
 
 /* Merged messages: one block per speaker */
-#chat-log .chat-message.ncm-merged { margin-top: -6px; padding-top: 2px; border-top-color: transparent; }
-#chat-log .chat-message.ncm-merged .message-header { display: none; }
+.chat-scroll .chat-message.ncm-merged { margin-top: -6px; padding-top: 2px; border-top-color: transparent; }
+.chat-scroll .chat-message.ncm-merged .message-header { display: none; }
 
 /* Portraits */
 .chat-message .message-header.ncm-has-portrait { align-items: center; }
@@ -1032,9 +1032,9 @@
 .chat-message .ncm-chat-portrait.shape-circle { border-radius: 50%; }
 
 /* Narration in the log */
-#chat-log .chat-message.ncm-narration-msg { background: linear-gradient(90deg, rgba(26, 7, 18, 0.95), rgba(7, 7, 11, 0.95)); border: 1px solid var(--ncm-line-2); border-left: 3px solid var(--ncm-yellow); color: var(--ncm-text); }
-#chat-log .chat-message.ncm-narration-msg .message-sender { font-family: var(--ncm-display); letter-spacing: 0.18em; text-transform: uppercase; color: var(--ncm-yellow); }
-#chat-log .chat-message.ncm-narration-msg .message-content { font-style: italic; }
+.chat-log .chat-message.ncm-narration-msg { background: linear-gradient(90deg, rgba(26, 7, 18, 0.95), rgba(7, 7, 11, 0.95)); border: 1px solid var(--ncm-line-2); border-left: 3px solid var(--ncm-yellow); color: var(--ncm-text); }
+.chat-log .chat-message.ncm-narration-msg .message-sender { font-family: var(--ncm-display); letter-spacing: 0.18em; text-transform: uppercase; color: var(--ncm-yellow); }
+.chat-log .chat-message.ncm-narration-msg .message-content { font-style: italic; }
 
 /* The command menu */
 .neon-combat.ncm-cc { position: fixed; z-index: 1000; max-height: 50vh; overflow-y: auto; background: rgba(7, 7, 11, 0.97); border: 1px solid var(--ncm-line-2); border-bottom: 2px solid var(--ncm-pink); box-shadow: 0 0 16px rgba(255, 42, 109, 0.22), 0 -6px 16px rgba(0, 0, 0, 0.6); }
@@ -1091,7 +1091,7 @@ body.ncm-stage-focus > :not(#board, #interface, #ncm-stage, #ncm-stage-veil, .ap
 body.ncm-stage-focus #interface > :not(#ui-right, #ui-middle, #context-menu),
 body.ncm-stage-focus #ui-middle > :not(#ui-top),
 body.ncm-stage-focus #ui-top > :not(#notifications, #loading),
-body.ncm-stage-focus #ui-right > :not(#sidebar, [id*=notification]),
+body.ncm-stage-focus #ui-right > :not(#sidebar, #ui-right-column-1),
 body.ncm-stage-focus [data-ncm-stage-hidden],
 body.ncm-stage-focus > :is(.app, .application):not(:has(> .window-header), .ncm-st-director, #chat-popout, .chat-popout, .dialog, .filepicker, .file-picker) { visibility: hidden !important; pointer-events: none !important; }
 

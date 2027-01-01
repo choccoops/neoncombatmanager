@@ -64,7 +64,7 @@ export const Rides = {
       if (this._isRide(doc?.actor)) sync(true);
     });
     // A scene opens: whoever's at a wheel here gets what's theirs (nothing is taken off for a vehicle that's elsewhere).
-    Hooks.on("canvasReady", () => sync(false));
+    Hooks.on("canvasReady", () => { sync(false); });
   },
 
   _isRide(vehicle) {

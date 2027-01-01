@@ -66,7 +66,7 @@ export const Roller = {
       self.pending = cprRoll;
       return render.call(this, cprRoll);
     };
-    Hooks.on("preCreateChatMessage", (message, data, options, userId) => this.onPreCreate(message, userId));
+    Hooks.on("preCreateChatMessage", (message, data, options, userId) => { this.onPreCreate(message, userId); });
   },
 
   /* ---------------------------------------- */

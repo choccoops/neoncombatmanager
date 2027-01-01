@@ -130,9 +130,9 @@ export const OS = {
       this.turn(combat).catch((err) => console.error(`${MODULE_ID} | chrome turn`, err));
     });
     // HP about to go from someone whose chrome soaks damage: less goes (whoever makes the change).
-    Hooks.on("preUpdateActor", (actor, changes, options) => this.soak(actor, changes, options));
+    Hooks.on("preUpdateActor", (actor, changes, options) => { this.soak(actor, changes, options); });
     // An unlinked token's character changes through its delta.
-    Hooks.on("preUpdateActorDelta", (delta, changes, options) => (delta?.syntheticActor ? this.soak(delta.syntheticActor, changes, options) : null));
+    Hooks.on("preUpdateActorDelta", (delta, changes, options) => { if (delta?.syntheticActor) this.soak(delta.syntheticActor, changes, options); });
   },
 
   framed(actor) {

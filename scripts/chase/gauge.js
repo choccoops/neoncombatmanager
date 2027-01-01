@@ -43,7 +43,7 @@ export const Gauge = {
   init() {
     const soon = debounce(() => this.render().catch((err) => console.error(`${MODULE_ID} | NewDash gauge`, err)), 80);
     this.soon = soon;
-    for (const h of WATCH) Hooks.on(h, () => soon());
+    for (const h of WATCH) Hooks.on(h, () => { soon(); });
     // A token's name or look, not every step it takes.
     Hooks.on("updateToken", (doc, changed) => {
       if (Object.keys(changed ?? {}).some((k) => !MOVES.has(k))) soon();

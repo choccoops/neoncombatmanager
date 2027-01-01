@@ -210,7 +210,7 @@ const api = {
   /** Neon Lights: short lights drawn on every client and never saved, and (placed) animations kept on a scene's own lights. */
   lights: {
     /** A muzzle flash: { token, target, item } (with ammo, upgrades), or { token, target, weapon: "smg", mode, rounds, ammoType, flavor, silenced }. */
-    flash: (options) => Flash.api(options),
+    flash: (options, more) => Flash.api(options, more),
     /** Play a profile (an id, or a profile) at a token or point: { at, toward, rotation, life, delay, onlyHere }. Returns its id. */
     play: (profile, options) => Lights.play(profile, options),
     stop: (id) => Lights.stop(id),
@@ -688,10 +688,10 @@ Hooks.once("init", () => {
   ]);
 
   // Conditions: the same handling whether placed through the API, the token HUD or a macro.
-  Hooks.on("preCreateActiveEffect", (effect, data, options, userId) => Conditions.onPreCreate(effect, data, options, userId));
+  Hooks.on("preCreateActiveEffect", (effect, data, options, userId) => Conditions.onPreCreate(effect, data, options, userId)); // may cancel: someone immune
   Hooks.on("createActiveEffect", (effect, options, userId) => Conditions.onCreate(effect, options, userId));
   Hooks.on("deleteActiveEffect", (effect, options, userId) => Conditions.onDelete(effect, options, userId));
-  Hooks.on("preUpdateActiveEffect", (effect, changes, options, userId) => Conditions.onPreUpdate(effect, changes, options, userId));
+  Hooks.on("preUpdateActiveEffect", (effect, changes, options, userId) => { Conditions.onPreUpdate(effect, changes, options, userId); });
   Hooks.on("createItem", (item, options, userId) => Conditions.onCreateItem(item, options, userId));
   Hooks.on("deleteItem", (item, options, userId) => Conditions.onDeleteItem(item, options, userId));
   Hooks.on(`${MODULE_ID}.conditionsChanged`, () => Registry.refresh());

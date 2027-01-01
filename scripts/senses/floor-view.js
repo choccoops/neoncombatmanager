@@ -34,7 +34,7 @@ export const FloorView = {
 
   init() {
     const soon = debounce(() => this.draw(), 80);
-    for (const h of ["canvasReady", "controlToken", "updateToken", "createToken", "deleteToken", "targetToken", "updateScene", "updateRegion", "deleteRegion", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => soon());
+    for (const h of ["canvasReady", "controlToken", "updateToken", "createToken", "deleteToken", "targetToken", "updateScene", "updateRegion", "deleteRegion", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => { soon(); });
     Hooks.on("canvasTearDown", () => this.clear());
   },
 

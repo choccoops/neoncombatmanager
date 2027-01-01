@@ -144,7 +144,7 @@ export const Hold = {
     }
     const to = carriedTo(doc, this.heldBy(held));
     if (to.x === held.x && to.y === held.y) return;
-    await held.update(to, { [MODULE_ID]: { free: true, carried: true }, ...(options?.animate === false ? { animate: false } : {}) });
+    await held.update(to, { ...Compat.unblocked(held.id), [MODULE_ID]: { free: true, carried: true }, ...(options?.animate === false ? { animate: false } : {}) });
   },
 
   async onGone(doc) {

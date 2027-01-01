@@ -34,7 +34,7 @@ export const Blood = {
 
   init() {
     const draw = debounce(() => this.draw(), 60);
-    for (const h of ["canvasReady", "controlToken", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => draw());
+    for (const h of ["canvasReady", "controlToken", `${MODULE_ID}.fxChanged`]) Hooks.on(h, () => { draw(); });
     Hooks.on("updateScene", (scene, changed) => {
       if (scene.id === canvas?.scene?.id && changed?.flags?.[MODULE_ID] && (BLOOD_FLAG in changed.flags[MODULE_ID] || `-=${BLOOD_FLAG}` in changed.flags[MODULE_ID])) draw();
     });

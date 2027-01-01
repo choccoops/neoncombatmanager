@@ -86,7 +86,7 @@ export const Equipped = {
     Hooks.on("createItem", onItem);
     Hooks.on("updateItem", onItem);
     Hooks.on("deleteItem", onItem);
-    Hooks.on("canvasReady", () => this.syncScene());
+    Hooks.on("canvasReady", () => { this.syncScene(); });
     Hooks.on(`${MODULE_ID}.rebuildConditionsChanged`, () => this.syncScene({ everyone: true }));
   },
 

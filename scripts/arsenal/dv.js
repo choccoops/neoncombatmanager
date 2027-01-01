@@ -15,13 +15,13 @@ export const HUB_DV_PACK = `${NEON_HUB_ID}.dv-tables-2070`;
 /**
  * The DV a range table gives at a distance, pure: the result whose range holds it, as a number;
  * null past the table's end or when the result isn't a number.
- * @param {object[]} results - [{ range: [lo, hi], text|description|name }]
+ * @param {object[]} results - [{ range: [lo, hi], description|name }]
  */
 export function dvFromResults(results, distance) {
   const d = Math.max(0, Math.round(Number(distance) || 0));
   const r = (results ?? []).find((x) => Array.isArray(x.range) && d >= x.range[0] && d <= x.range[1]);
   if (!r) return null;
-  const n = parseInt(String(r.description ?? r.text ?? r.name ?? "").replace(/<[^>]+>/g, ""), 10);
+  const n = parseInt(String(r.description || r.name || "").replace(/<[^>]+>/g, ""), 10);
   return Number.isFinite(n) ? n : null;
 }
 
@@ -98,7 +98,7 @@ export const Dv = {
         if (table) break;
       }
     }
-    const results = table ? [...(table.results ?? [])].map((r) => ({ range: r.range, text: r.text, description: r.description, name: r.name })) : null;
+    const results = table ? [...(table.results ?? [])].map((r) => ({ range: r.range, description: r.description, name: r.name })) : null;
     this.cache.set(name, results);
     return results;
   },

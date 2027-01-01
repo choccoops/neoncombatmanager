@@ -126,13 +126,13 @@ test("the Autofire table: the one a 2070 card names, else the type's", () => {
 
 test("the DV a weapon faces follows its own table, so a Snub Barrel's swap shows everywhere", async () => {
   Dv.clear();
-  Dv.cache.set("DV Pistol", [{ range: [0, 6], text: "13" }]);
-  Dv.cache.set("DV Snubnose Pistol", [{ range: [0, 6], text: "11" }]);
-  Dv.cache.set("DV Pistol (Autofire, Machine Pistol)", [{ range: [0, 6], text: "17" }]);
+  Dv.cache.set("DV Pistol", [{ range: [0, 6], description: "13" }]);
+  Dv.cache.set("DV Snubnose Pistol", [{ range: [0, 6], description: "11" }]);
+  Dv.cache.set("DV Pistol (Autofire, Machine Pistol)", [{ range: [0, 6], description: "17" }]);
   const snub = weapon("Snub", { weaponType: "medPistol", dvTable: "DV Snubnose Pistol", fireModes: { autoFire: 3 } }, { "cpr-neon-hub": { dvTableBase: "DV Pistol" } });
   assert.equal(await Dv.forWeapon(snub, 5), 11);
   assert.equal(await Dv.forWeapon(snub, 5, { autofire: true }), 17);
-  Dv.cache.set("DV Long Barrel Shotgun", [{ range: [0, 6], text: "15" }]);
+  Dv.cache.set("DV Long Barrel Shotgun", [{ range: [0, 6], description: "15" }]);
   Dv.cache.set("DV Long Barrel Shotgun (Autofire)", null);
   assert.equal(await Dv.forWeapon(weapon("Choked", { weaponType: "shotgun", dvTable: "DV Long Barrel Shotgun" }), 5, { autofire: true }), 15);
   Dv.clear();
@@ -301,7 +301,7 @@ test("ammo effects follow the 2070 Item Compendium", () => {
 /*  DV tables                               */
 /* ---------------------------------------- */
 
-const TABLE = [{ range: [0, 6], text: "13" }, { range: [7, 12], text: "15" }, { range: [13, 25], description: "<p>20</p>" }];
+const TABLE = [{ range: [0, 6], description: "13" }, { range: [7, 12], description: "15" }, { range: [13, 25], description: "<p>20</p>" }];
 
 test("a range table's DV at a distance", () => {
   assert.equal(dvFromResults(TABLE, 4), 13);
@@ -515,7 +515,7 @@ test("does it hit: beat the DV (a tie misses), Autofire's multiplier up to the g
 });
 
 test("before the dice, each target's DV at its range goes on the card", async () => {
-  const table = [{ range: [0, 6], text: "13" }, { range: [7, 12], text: "15" }];
+  const table = [{ range: [0, 6], description: "13" }, { range: [7, 12], description: "15" }];
   game.tables = { getName: (n) => (n === "DV Pistol" ? { results: table } : null) };
   Dv.clear();
   const { actor, item } = armed(weapon("Pistol", { weaponType: "medPistol", dvTable: "DV Pistol" }));

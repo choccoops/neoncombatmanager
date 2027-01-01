@@ -22,7 +22,7 @@ export function speakerOf(message) {
  */
 export function portraitOf(message, source = "token") {
   const { actor, token } = speakerOf(message);
-  const author = message?.author ?? message?.user ?? null;
+  const author = message?.author ?? null;
   if (actor) {
     if (source === "token") return token?.texture?.src ?? actor.prototypeToken?.texture?.src ?? actor.img ?? FALLBACK;
     return actor.img ?? FALLBACK;
@@ -42,7 +42,7 @@ export const Portraits = {
     const header = el.querySelector(".message-header");
     const sender = header?.querySelector(".message-sender");
     if (!sender) return;
-    const author = message.author ?? message.user;
+    const author = message.author;
     const img = document.createElement("img");
     img.className = `ncm-chat-portrait shape-${Settings.get("chatPortraitShape")}`;
     img.src = portraitOf(message, source);

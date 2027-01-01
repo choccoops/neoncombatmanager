@@ -187,8 +187,17 @@ export const Compat = {
   everyFrame(fn) {
     const ticker = canvas?.app?.ticker;
     if (!ticker) return null;
-    ticker.add(fn, undefined, PIXI.UPDATE_PRIORITY.OBJECTS);
-    return () => ticker.remove(fn);
+    // A throw here would be a throw every frame, and would take the rest of that frame's work with it.
+    const run = () => {
+      try {
+        fn();
+      } catch (err) {
+        ticker.remove(run);
+        console.error(`${MODULE_ID} | stopped: it failed while drawing a frame`, err);
+      }
+    };
+    ticker.add(run, undefined, PIXI.UPDATE_PRIORITY.OBJECTS);
+    return () => ticker.remove(run);
   },
 
   /** Is a point inside a darkness source (a darkness light)? */
@@ -356,6 +365,16 @@ export const Compat = {
     const half = { x: ((Number(doc?.width) || 1) * size) / 2, y: ((Number(doc?.height) || 1) * size) / 2 };
     const on = [movement.origin, ...(movement.passed?.waypoints ?? []), ...(whole ? movement.pending?.waypoints ?? [] : [])];
     return on.length > 1 ? on.map((p) => ({ x: p.x + half.x, y: p.y + half.y })) : null;
+  },
+
+  /**
+   * What goes on an update's options for these tokens to get where it puts them: v13 holds even a plain
+   * update of x and y to the walls on the way, and drops it (a new elevation with it) where there's one.
+   * For a move this module has already settled: carried, thrown, let go of a wall.
+   * @param {...string} ids - token ids
+   */
+  unblocked(...ids) {
+    return { movement: Object.fromEntries(ids.map((id) => [id, { constrainOptions: { ignoreWalls: true, ignoreCost: true } }])) };
   },
 
   /**

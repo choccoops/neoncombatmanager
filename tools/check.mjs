@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { readFile, readdir, access } from "node:fs/promises";
 import path from "node:path";
+import { stoppers } from "./stoppable.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 let failed = 0;
@@ -110,6 +111,13 @@ for (const file of [...scripts, ...styles]) {
   for (const [re, why] of RETIRED) {
     const m = text.match(re);
     if (m) fail(`${path.relative(root, file)}: ${m[0]} (${why})`);
+  }
+}
+
+// A listener that can end a hook for everyone after it by accident (see stoppable.mjs).
+for (const file of scripts) {
+  for (const { line, hooks } of stoppers(await readFile(file, "utf8"))) {
+    fail(`${path.relative(root, file)}:${line}: ${hooks.join(", ")} stops at a handler that returns false: give the arrow braces, or say "may cancel" in a comment`);
   }
 }
 
