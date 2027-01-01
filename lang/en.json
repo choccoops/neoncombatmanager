@@ -4658,6 +4658,7 @@
       }
     },
     "Guard": {
+      "NotOwner": "Damage to {name} is applied by the GM, or by whoever plays them.",
       "Kicker": "{name}: what their gear does",
       "CritTitle": "{injury}",
       "Immune": "{name}'s {chrome} keeps {injury} off: the injury is gone.",

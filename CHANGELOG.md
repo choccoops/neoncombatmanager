@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.92.4
+
+Found running the player checks live with two clients.
+
+- **Apply Damage on someone else's character says who applies it.** A player pressing the damage card's button on an NPC got
+  Foundry's raw permission error. They're now told the GM, or whoever plays the target, applies it.
+
 ## 1.92.3
 
 **Checked from the player's chair.** Everything a player can click was traced on a player's own client, and what they
