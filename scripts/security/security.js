@@ -47,7 +47,8 @@ const COLORS = { camera: 0x05d9e8, turret: 0xff4d4d, melee: 0xff4d4d, seen: 0xf3
  * - **The rest** go off when someone without a pass steps on (or near) their Tile. A Check the
  *   book gives them is a button on a chat card for their player; what follows is applied to the
  *   character.
- * - **Hidden** devices are hidden Tiles: a Perception search finds the ones a character beats.
+ * - **Hidden** devices are hidden Tiles: a Perception search finds the ones a character beats, and
+ *   one that goes off or attacks shows itself. A camera that only sees someone stays hidden.
  * - **By hand**, next to one: Electronics/Security Tech against its DV puts it out of action.
  *   **With a deck**, within reach of its Control Node: Interface against the node's DV takes it.
  *   Whoever holds a pass or the node can switch it and, for a camera, look through it.
@@ -553,6 +554,13 @@ export const Security = {
     return went;
   },
 
+  /** GM's client: a hidden device is hidden no more, for everyone (its token follows its Tile). */
+  async reveal(dev) {
+    if (!dev.tile.hidden) return;
+    await dev.doc.update({ hidden: false });
+    dev.tile.hidden = false;
+  },
+
   /** A turret or a blade attacks: its Combat Number + 1d10 against the range's DV, or the target's Evasion if they can and will. Once a Round each. */
   async attack(dev, doc) {
     const key = dev.id;
@@ -567,6 +575,7 @@ export const Security = {
       this.fired.delete(key);
       return null;
     }
+    await this.reveal(dev);
     const die = (await Conditions.roll("1d10", doc.actor)).total;
     const total = COMBAT_NUMBER + die;
     this.fx({ kind: melee ? "slash" : dev.d.weapon === "flamethrower" ? "flame" : "shot", tile: dev.id, token: doc.id, sound: melee ? "secBlade" : gun.sound, voice: "secTurretLock" });
@@ -615,6 +624,7 @@ export const Security = {
     const d = dev.d;
     const actor = doc.actor;
     const e = effectOf(d, { grapple: Climb.hasLine(actor), meat: CPR.isMeat(actor) });
+    await this.reveal(dev);
     this.fx({ kind: d.kind, tile: dev.id, token: doc.id, sound: `sec${d.kind[0].toUpperCase()}${d.kind.slice(1)}` });
     const name = esc(doc.name ?? "");
     const title = L(`${LANG}.Security.Card.Tripped`, { device: esc(dev.name), name });
@@ -863,7 +873,7 @@ export const Security = {
     for (const dev of this.devices(sc)) {
       if (!dev.tile.hidden || this.distance(dev, doc) > SEARCH_REACH || this.blocked(dev, doc)) continue;
       if (!beats(data.total, KINDS[dev.d.kind].spot)) continue;
-      await dev.doc.update({ hidden: false });
+      await this.reveal(dev);
       found.push(dev);
     }
     const name = esc(doc.name ?? "");
