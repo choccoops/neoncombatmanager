@@ -256,14 +256,15 @@ your own settings (client).
 
 - **Discord formatting**: `**bold**`, `*italic*` or `_italic_`, `__underline__`, `~~strike~~`,
   `||spoiler||` (click to reveal), `` `code` `` and code blocks, `> quotes` (`>>>` quotes the rest),
-  `#` headings, `-# small text`, lists, and `[masked links](https://…)`. Inline rolls, `@UUID`
-  links and HTML you type pass through untouched.
+  `#` headings, `-# small text`, lists (indent to nest), and `[masked links](https://…)`. A
+  backslash keeps a mark literal. Web addresses, inline rolls, `@UUID` links and HTML you type pass
+  through untouched, and maths like `2*3*4` stays maths.
 - **Chat portraits**: the speaker's token art or actor art by their name, in their player's
   colour. Out of character, a player gets their avatar. Double-click a portrait to pan to the
   token. Size and shape are client settings.
 - **Merged messages**: lines from the same speaker a few minutes apart read as one block.
 - **Edit sent messages**: right-click a message, or press Up in an empty chat box. It shows
-  *edited*. The GM can edit anyone's.
+  *edited*. The GM can edit anyone's. You edit what you typed; inline rolls keep their results.
 - **Adventure Log**: `/log something happened` keeps a dated line in a journal the players can
   read, and `/log q "Source" what they said` keeps a quote. `/gmlog` writes to the GM's own log.
   Right-click any message to add it to the log.
@@ -284,21 +285,27 @@ Visual novel scenes over the table, in the spirit of Theatre Inserts.
 
 - **Putting characters on stage**:
   - from the chat box, `/stage` (your selected tokens or your character) or `/stage Name`
-  - the + on the stage bar over the chat box
+  - the + on the bar over the chat box, for the character picked there (players: once someone is
+    on stage)
+  - the **stage director** (GM, `/director` or the masks on that bar): add the selected tokens, or
+    drop actors on it
   - **Put on stage** in the Actors directory menu
 
   They come on as big portraits at the bottom of the screen, alternating sides.
-- **Speaking as someone**: click their portrait on the stage bar, or type `/as Name`. What you
-  type in chat is then theirs, in character, and appears in a dialogue box under them, typed
-  out and formatted. Emotes (`/em`) show in italics. Out of character (`/ooc`) stays off stage.
-- **Expressions**: the face buttons on the stage bar, or `/mood angry`. The expressions are
+- **Speaking as someone**: pick them in the menu over the chat box, or type `/as Name`: anyone of
+  yours on stage (the GM: anyone), with a token on the scene or without. What you type in chat is
+  then theirs, in character, and appears in a dialogue box under them, typed out and formatted.
+  Emotes (`/em`, `/me`) show in italics. Out of character (`/ooc`), rolls and cards stay off
+  stage. With several talking, the light is on whoever spoke last.
+- **Expressions**: the face buttons over the chat box, or `/mood angry`, for who you speak as. They are
   Neutral, Happy, Angry, Sad, Surprised, Scared, Smug, Hurt and Thinking, each with its own
   animation. **Stage expressions** in the Actors directory menu sets a picture for each.
 - **The narrator** (GM): `/narrate text`, or the megaphone (narrator mode: everything you type
   is narration). It shows in a box across the screen and in chat.
-- On the stage bar, right-click a portrait to move it to the other side, and × takes it off.
-  `/unstage [Name|all]` and `/curtain` (GM) clear the stage. **Show the stage** hides it for
-  you alone.
+- **Leaving**: `/unstage` takes who you speak as off, as the walking figure by the expressions does;
+  `/unstage Name` takes off someone of yours (the GM: anyone). `/unstage all` and `/curtain` clear
+  the stage (GM). In the director, the arrow moves someone to the other side and × takes them off.
+  **Show the stage** hides it for you alone.
 
 If you also run DF Chat Enhancements, Chat Portrait or Theatre Inserts, switch off the matching
 part here or there.

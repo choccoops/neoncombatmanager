@@ -56,6 +56,24 @@ export function castChange(cast, change) {
   }
 }
 
+/**
+ * What a chat message puts on stage: a line (or an emote) under its speaker, if they're on. Only what
+ * someone says: rolls, this module's cards and the system's (damage, items, purchases: no style) stay off.
+ * @returns {{ actorId: string, emote: boolean }|null}
+ */
+export function lineOf(message, cast) {
+  const flags = message?.flags?.[MODULE_ID] ?? {};
+  const actorId = message?.speaker?.actor;
+  if (!actorId || !(cast ?? []).some((c) => c.id === actorId)) return null;
+  if (message.rolls?.length || flags.card) return null;
+  const { IC, EMOTE } = CONST.CHAT_MESSAGE_STYLES;
+  return message.style === IC || message.style === EMOTE ? { actorId, emote: message.style === EMOTE } : null;
+}
+
+/** A portrait's classes: its expression, its line if it has one, and the light on whoever spoke last. */
+export const figureClass = (c, { line = null, latest = null, speaker = null } = {}) =>
+  `ncm-st-insert mood-${c.mood}${c.flip ? " is-flip" : ""}${line ? " is-speaking" : ""}${line && c.id === latest ? " is-latest" : ""}${c.id === speaker ? " is-mine" : ""}`;
+
 /** Windows stage mode leaves alone: the director, the chat, dialogs, file pickers. */
 export const STAGE_KEEP = ".ncm-st-director, #chat-popout, .chat-popout, .dialog, dialog, .filepicker, .file-picker, #notifications";
 
@@ -78,6 +96,10 @@ export const Stage = {
   narrating: false,
   /** Lines on screen: actorId -> { html, text, timer, emote }. */
   lines: new Map(),
+  /** The actor who spoke last. */
+  latest: null,
+  /** GM: changes to the cast, one after another. */
+  _changes: Promise.resolve(),
 
   get cast() {
     return Settings.get("stageCast")?.cast ?? [];
@@ -107,18 +129,26 @@ export const Stage = {
   },
 
   registerSocket() {
-    Socket.on("stageSet", async (change, userId) => {
-      const user = game.users.get(userId);
-      const actor = change.actorId ? game.actors.get(change.actorId) : null;
-      const gmOnly = change.op === "clear" || change.op === "focus";
-      if (gmOnly ? !user?.isGM : !(user?.isGM || actor?.testUserPermission(user, "OWNER"))) throw new Error(L(`${LANG}.Stage.NotYours`));
-      const cur = Settings.get("stageCast") ?? {};
-      if (change.op === "focus") return Settings.set("stageCast", { ...cur, focus: !!change.value, at: Date.now() });
-      const data = change.op === "add" ? { ...change, name: actor?.name ?? change.name, img: actor?.img ?? change.img } : change;
-      // A cleared stage comes back in stage mode next time.
-      const focus = change.op === "clear" ? true : cur.focus !== false;
-      return Settings.set("stageCast", { cast: castChange(this.cast, data), focus, at: Date.now() });
+    // In turn: two at once would both start from the same cast, and one would be lost.
+    Socket.on("stageSet", (change, userId) => {
+      const done = this._changes.then(() => this._change(change, userId));
+      this._changes = done.catch(() => null);
+      return done;
     });
+  },
+
+  /** On the GM's client: one change to the stage, if whoever asked may make it. */
+  async _change(change, userId) {
+    const user = game.users.get(userId);
+    const actor = change.actorId ? game.actors.get(change.actorId) : null;
+    const gmOnly = change.op === "clear" || change.op === "focus";
+    if (gmOnly ? !user?.isGM : !(user?.isGM || actor?.testUserPermission(user, "OWNER"))) throw new Error(L(`${LANG}.Stage.NotYours`));
+    const cur = Settings.get("stageCast") ?? {};
+    if (change.op === "focus") return Settings.set("stageCast", { ...cur, focus: !!change.value, at: Date.now() });
+    const data = change.op === "add" ? { ...change, name: actor?.name ?? change.name, img: actor?.img ?? change.img } : change;
+    // A cleared stage comes back in stage mode next time.
+    const focus = change.op === "clear" ? true : cur.focus !== false;
+    return Settings.set("stageCast", { cast: castChange(this.cast, data), focus, at: Date.now() });
   },
 
   /* ---------------------------------------- */
@@ -144,12 +174,13 @@ export const Stage = {
   },
 
   async mood(mood, actorId = this.speaker) {
-    if (!actorId) throw new Error(L(`${LANG}.Stage.NotSpeaking`));
+    if (!this.cast.some((c) => c.id === actorId)) throw new Error(L(`${LANG}.Stage.NotSpeaking`));
     if (!(mood in MOODS)) throw new Error(L(`${LANG}.Stage.NoMood`, { mood }));
     return this.set({ op: "mood", actorId, mood });
   },
 
   async clear() {
+    if (!game.user.isGM) throw new Error(L(`${LANG}.Error.GMOnly`));
     if (this.cast.some((c) => c.id === this.speaker)) this.speakAs(null);
     return this.set({ op: "clear" });
   },
@@ -207,8 +238,9 @@ export const Stage = {
    */
   speakerFor() {
     if (this.speaker === "me") return { speaker: { scene: null, token: null, actor: null, alias: game.user.name } };
-    const actor = this.speaker ? game.actors.get(this.speaker) : null;
-    if (!actor?.isOwner) return null;
+    // (someone who has left the stage and the scene since isn't who you speak as any more)
+    const actor = this.speaker && this.speakOptions().some((o) => o.id === this.speaker) ? game.actors.get(this.speaker) : null;
+    if (!actor) return null;
     const scene = game.scenes?.viewed ?? globalThis.canvas?.scene ?? null;
     const controlled = (globalThis.canvas?.tokens?.controlled ?? []).map((t) => t.document).find((t) => t?.actorId === actor.id && t.parent?.id === scene?.id);
     const token = controlled ?? scene?.tokens?.find((t) => t.actorId === actor.id) ?? null;
@@ -221,19 +253,17 @@ export const Stage = {
     if (!this.enabled || !message?.visible) return;
     const flags = message.flags?.[MODULE_ID] ?? {};
     if (flags.narration) return this.narrate(message.content);
-    const actorId = message.speaker?.actor;
-    if (!actorId || !this.cast.some((c) => c.id === actorId)) return;
-    if (message.rolls?.length || flags.card) return;
-    const style = message.style ?? message.type;
-    const emote = style === CONST.CHAT_MESSAGE_STYLES?.EMOTE;
-    if (style === CONST.CHAT_MESSAGE_STYLES?.OOC) return;
-    return this.say(actorId, message.content, { emote });
+    const line = lineOf(message, this.cast);
+    return line ? this.say(line.actorId, message.content, { emote: line.emote }) : null;
   },
 
   /** A line under a character. */
   say(actorId, html, { emote = false } = {}) {
     const prev = this.lines.get(actorId);
-    if (prev) clearTimeout(prev.timer);
+    if (prev) {
+      clearTimeout(prev.timer);
+      prev.stop?.();
+    }
     const text = textOf(html);
     const line = { html, text, emote, fresh: true };
     line.timer = setTimeout(() => {
@@ -241,6 +271,7 @@ export const Stage = {
       this.render();
     }, readTime(text));
     this.lines.set(actorId, line);
+    this.latest = actorId;
     this.render();
   },
 
@@ -248,26 +279,50 @@ export const Stage = {
   narrate(html) {
     if (typeof document === "undefined") return;
     this.render();
+    // With no one on stage too.
+    if (!this.el && this.enabled && Settings.get("stageShow")) this._build();
     const box = document.createElement("div");
     box.className = "ncm-st-narration";
     box.innerHTML = `<span class="ncm-kicker">// ${esc(L(`${LANG}.Stage.Narrator`))}</span><div class="ncm-st-ntext"></div>`;
-    box.addEventListener("click", () => box.remove());
+    const close = () => {
+      box.remove();
+      this.render();
+    };
+    box.addEventListener("click", (ev) => (reveal(ev) ? null : close()));
     document.querySelector("#ncm-stage .ncm-st-narration")?.remove();
     this.el?.append(box);
     const target = box.querySelector(".ncm-st-ntext");
     const text = textOf(html);
-    FX.typeOut(target, text, { speed: 18 });
+    const stop = FX.typeOut(target, text, { speed: 18 });
     setTimeout(() => {
+      stop?.();
       if (target.isConnected) target.innerHTML = html;
     }, Math.min(6000, text.length * 18 + 400));
-    setTimeout(() => box.remove(), readTime(text) + 4000);
+    setTimeout(() => (box.isConnected ? close() : null), readTime(text) + 4000);
   },
 
   /* ---------------------------------------- */
   /*  Rendering                               */
   /* ---------------------------------------- */
 
+  /** The stage's element. */
+  _build() {
+    this.el = document.createElement("section");
+    this.el.id = "ncm-stage";
+    this.el.className = "neon-combat ncm-stage";
+    this.el.innerHTML = '<div class="ncm-st-side left"></div><div class="ncm-st-side right"></div>';
+    this.el.addEventListener("click", reveal);
+    document.body.append(this.el);
+  },
+
   render() {
+    // Whoever left takes their line along.
+    for (const [id, line] of this.lines) {
+      if (this.cast.some((c) => c.id === id)) continue;
+      clearTimeout(line.timer);
+      line.stop?.();
+      this.lines.delete(id);
+    }
     if (typeof document === "undefined") return;
     this.director?.render();
     const cast = this.enabled && Settings.get("stageShow") ? this.cast : [];
@@ -281,13 +336,7 @@ export const Stage = {
       this.renderDock();
       return;
     }
-    if (!this.el) {
-      this.el = document.createElement("section");
-      this.el.id = "ncm-stage";
-      this.el.className = "neon-combat ncm-stage";
-      this.el.innerHTML = '<div class="ncm-st-side left"></div><div class="ncm-st-side right"></div>';
-      document.body.append(this.el);
-    }
+    if (!this.el) this._build();
     this.renderFocus(this.focus);
     // Stop short of the sidebar.
     const sidebar = document.getElementById("sidebar");
@@ -299,14 +348,15 @@ export const Stage = {
       for (const fig of [...box.children]) if (!want.some((c) => c.id === fig.dataset.actorId)) fig.remove();
       for (const c of want) {
         let fig = box.querySelector(`[data-actor-id="${c.id}"]`);
-        if (!fig) {
+        const made = !fig;
+        if (made) {
           fig = document.createElement("figure");
           fig.dataset.actorId = c.id;
           fig.innerHTML = '<div class="ncm-st-say"><b></b><div class="ncm-st-text"></div></div><img alt=""><figcaption></figcaption>';
           box.append(fig);
         }
         const line = this.lines.get(c.id);
-        fig.className = `ncm-st-insert mood-${c.mood}${c.flip ? " is-flip" : ""}${line ? " is-speaking" : ""}${c.id === this.speaker ? " is-mine" : ""}`;
+        fig.className = figureClass(c, { line, latest: this.latest, speaker: this.speaker });
         const img = fig.querySelector("img");
         const src = this.imgOf(c);
         if (img.getAttribute("src") !== src) img.src = src;
@@ -319,11 +369,14 @@ export const Stage = {
           text.textContent = "";
         } else if (line.fresh) {
           line.fresh = false;
-          FX.typeOut(text, line.text, { speed: 22 });
-          const html = line.html;
+          line.stop = FX.typeOut(text, line.text, { speed: 22 });
           setTimeout(() => {
-            if (text.isConnected && this.lines.get(c.id)?.html === html) text.innerHTML = html;
+            if (!text.isConnected || this.lines.get(c.id) !== line) return;
+            line.stop?.();
+            text.innerHTML = line.html;
           }, Math.min(5000, line.text.length * 22 + 300));
+        } else if (made) {
+          text.innerHTML = line.html; // moved to the other side mid-line
         }
       }
     }
@@ -482,7 +535,9 @@ export const Stage = {
   /** A cast member by name. */
   findCast(name) {
     const want = String(name ?? "").trim().toLowerCase();
-    return this.cast.find((c) => c.name.toLowerCase() === want) ?? this.cast.find((c) => c.name.toLowerCase().startsWith(want)) ?? null;
+    if (!want) return null;
+    const named = this.cast.map((c) => ({ c, name: (game.actors.get(c.id)?.name ?? c.name).toLowerCase() }));
+    return (named.find((x) => x.name === want) ?? named.find((x) => x.name.startsWith(want)))?.c ?? null;
   },
 
   /** Set the expression pictures for a character (owner). */
@@ -510,10 +565,20 @@ export const Stage = {
   }
 };
 
-/** The words of a message, for typing out. */
-function textOf(html) {
-  if (typeof document === "undefined") return String(html ?? "").replace(/<[^>]+>/g, "");
+/** A click on a spoiler shows it. */
+function reveal(ev) {
+  const spoiler = ev.target.closest?.(".ncm-spoiler");
+  spoiler?.classList.add("is-shown");
+  return !!spoiler;
+}
+
+/** The words of a message, for typing out: line by line, what's in a spoiler blacked out. */
+export function textOf(html) {
+  const broken = String(html ?? "").replace(/<br\s*\/?>|<\/(?:p|div|li|h[1-6]|blockquote|pre|small|tr)>|(?<=[^>\s])(?=<(?:ul|ol|pre|blockquote|h[1-6]|small)\b)/gi, "\n");
+  const tidy = (s) => s.replace(/\n{2,}/g, "\n").trim();
+  if (typeof document === "undefined") return tidy(broken.replace(/<[^>]+>/g, ""));
   const d = document.createElement("div");
-  d.innerHTML = html ?? "";
-  return d.textContent ?? "";
+  d.innerHTML = broken;
+  for (const s of d.querySelectorAll?.(".ncm-spoiler") ?? []) s.textContent = "\u2592".repeat(Math.min(40, s.textContent.length));
+  return tidy(d.textContent ?? "");
 }
