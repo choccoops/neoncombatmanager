@@ -2087,10 +2087,12 @@
       "CallActor": "Holocall {name}",
       "SheetButton": "Holocall",
       "MenuEntry": "Holocall",
-      "NoNumber": "{name} has no number in Night City Messenger. The GM gives numbers in its Phone settings.",
+      "NoNumber": "Can't call {name}: {name} has no number in Night City Messenger. The GM gives numbers in its Phone settings.",
       "Failed": "The call to {name} didn't go through.",
       "WithheldTitle": "No number",
       "WithheldAsk": "{name} has no number in Night City Messenger. Give them one and call with it withheld? Whoever they call sees an unknown caller.",
+      "WithheldNo": "Call not made: {name} has no number to call from.",
+      "WithheldFailed": "Call not made: Night City Messenger couldn't give {name} a number. {why}",
       "NoSignalFx": {
         "Title": "No signal",
         "Sub": "Carrier lost. Messages and calls won't get through here.",

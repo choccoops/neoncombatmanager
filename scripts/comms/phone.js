@@ -72,7 +72,8 @@ export const Phone = {
   },
 
   /**
-   * Holocall a character through Night City Messenger. Every refusal is a warning, never a throw.
+   * Holocall a character through Night City Messenger. Every call that isn't made says why, on screen
+   * and in the console (a notification is gone in five seconds); it never throws.
    * @param {Actor} target
    * @param {object} [options] - { as: the actor to call as }
    * @returns {Promise<{ callId, emergency } | null>}
@@ -80,8 +81,18 @@ export const Phone = {
   async call(target, { as = null } = {}) {
     const warn = (text) => {
       ui.notifications.warn(text);
+      console.warn(`${MODULE_ID} | no call: ${text}`);
       return null;
     };
+    try {
+      return await this._call(target, as, warn);
+    } catch (err) {
+      console.error(`${MODULE_ID} | the call failed`, err);
+      return warn(L(`${LANG}.Holocall.Failed`, { name: target?.name ?? "?" }));
+    }
+  },
+
+  async _call(target, as, warn) {
     if (!this.on) return warn(L(`${LANG}.Holocall.NoMessenger`));
     if (!target) return warn(L(`${LANG}.Holocall.NoOne`));
     const from = this.caller(as, { not: target });
@@ -89,8 +100,8 @@ export const Phone = {
     if (why) return warn(why);
     const number = await this.numberOf(target);
     if (!number) return warn(L(`${LANG}.Holocall.NoNumber`, { name: target.name }));
-    const caller = await this._callingAs(from);
-    if (!caller) return null;
+    const { refused, ...caller } = await this._callingAs(from);
+    if (refused) return warn(refused);
     // (The public api has no way to withhold a number: the messenger's own call service does.)
     const res = caller.anon ? await this._placeWithheld(number, caller) : await this.api.calls.place(number, caller);
     if (!res?.ok) return warn(res?.error || L(`${LANG}.Holocall.Failed`, { name: target.name }));
@@ -101,7 +112,7 @@ export const Phone = {
    * How the messenger is to place a call from someone. It needs the caller to have a number. The GM's
    * NPC with none of its own calls as the directory contact linked to it; with no contact either, the
    * GM is asked whether to give it a line, whose number is withheld from whoever it calls.
-   * @returns {Promise<object|null>} { actorId } | { contactId } | { actorId, anon: true } | {} (the operator), or null: don't call
+   * @returns {Promise<object>} { actorId } | { contactId } | { actorId, anon: true } | {} (the operator), or { refused: why not }
    */
   async _callingAs(from) {
     if (!from) return {};
@@ -122,13 +133,10 @@ export const Phone = {
       content: `<p>${L(`${LANG}.Holocall.WithheldAsk`, { name: esc(from.name) })}</p>`,
       rejectClose: false
     });
-    if (!ok) return null;
+    if (!ok) return { refused: L(`${LANG}.Holocall.WithheldNo`, { name: from.name }) };
     const line = svc.suggestNumbers({ count: 1 })[0]?.number;
     const given = line ? await svc.assignNumber({ actorId: from.id, number: line, why: "Neon Combat Manager" }) : null;
-    if (!given?.ok) {
-      ui.notifications.warn(given?.error || L(`${LANG}.Holocall.NoNumber`, { name: from.name }));
-      return null;
-    }
+    if (!given?.ok) return { refused: L(`${LANG}.Holocall.WithheldFailed`, { name: from.name, why: given?.error ?? "" }).trim() };
     await base.setFlag(MODULE_ID, "withheldLine", lineOf() || line);
     return { ...own, anon: true };
   },

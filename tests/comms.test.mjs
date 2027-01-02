@@ -207,9 +207,25 @@ test("the GM calls as an NPC with no number: as its contact, else with a number 
   let asked = 0;
   try {
     Compat.DialogV2.confirm = async () => (asked++, false);
+    const last = () => notes.filter(([k]) => k === "warn").at(-1)?.[1];
+    // The one called comes first: without a number there's nothing to ask about the caller's.
+    const silent = pc("Silent");
+    assert.equal(await Phone.call(silent, { as: tyger }), null);
+    assert.match(last(), /Can't call Silent: Silent has no number/);
+    assert.equal(asked, 0);
     assert.equal(await Phone.call(hazel, { as: tyger }), null);
+    assert.match(last(), /Call not made: Tyger has no number/);
     assert.equal(numbers[tyger.id], undefined, "No: nothing is given, nobody is called");
     Compat.DialogV2.confirm = async () => (asked++, true);
+    const { assignNumber, suggestNumbers } = game.nightcity.callService;
+    game.nightcity.callService.assignNumber = async () => ({ ok: false, error: "Taken." });
+    assert.equal(await Phone.call(hazel, { as: tyger }), null);
+    assert.match(last(), /couldn't give Tyger a number\. Taken\./);
+    game.nightcity.callService.suggestNumbers = () => { throw new Error("no table"); };
+    assert.equal(await Phone.call(hazel, { as: tyger }), null, "the messenger failing is said too, not thrown");
+    assert.match(last(), /The call to Hazel didn't go through/);
+    Object.assign(game.nightcity.callService, { assignNumber, suggestNumbers });
+    asked = 1;
     assert.deepEqual(await Phone.call(hazel, { as: tyger }), { callId: "anon1", emergency: false });
     await Phone.call(hazel, { as: tyger });
   } finally {

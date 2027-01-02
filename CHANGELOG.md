@@ -8,6 +8,8 @@ More fixes from live tests on Foundry 13.
   -8). Doubles of what the module places by itself are now taken off as soon as they appear, and on load.
 - **The GM can call as an NPC with no number.** The NPC calls as its directory contact; without one, you're asked
   whether to give it a number, and its calls show as an unknown caller.
+- **A Holocall that isn't made always says why**, on screen and in the console: first of all when the person called has
+  no number.
 - **Broken Ribs and Foreign Object** still reopen at the end of the Turn when the GM's page was reloaded during it.
 - **The City Map** no longer fails when a place is selected while it's opening, and opening it twice at once gives one map.
 
