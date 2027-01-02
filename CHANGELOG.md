@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.92.7
+
+What follows a private roll stays private.
+
+- **Second Chance, Close Call and a granted Opportunity or Complication follow the roll.** On a blind roll these cards,
+  and the cards from spending the result, go to the GM only; on a self or whispered roll, to the same people.
+- **So do the other cards that come from a roll's card.** The Tarot Critical offer and draw, a weapon's own table, the
+  Equalizer die, the Improved Smart retry, a net round, the Shock Tip and its Resist roll, damage to cover, a blast's
+  Scatter and Apply cards, Second Heart and the Synaptic Accelerator reroll.
+- A private follow-up that rolls dice posts as a card without 3D dice, so nobody else sees that something was rolled.
+
 ## 1.92.6
 
 Owner rulings after the live tests, and a chase that wouldn't start.
