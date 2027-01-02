@@ -1099,7 +1099,7 @@ export const Arsenal = {
         ev.currentTarget.disabled = true;
         const c = a.cover[Number(ev.currentTarget.dataset.i)];
         const dmg = damageFromHtml(message.content);
-        Cover.damage(c, (dmg?.total ?? 0) * (Number(ev.currentTarget.dataset.times) || 1), { explosive: !!a.explosive || !!a.throughCover }).catch((err) => ui.notifications.error(err.message));
+        Cover.damage(c, (dmg?.total ?? 0) * (Number(ev.currentTarget.dataset.times) || 1), { explosive: !!a.explosive || !!a.throughCover, message: message.id }).catch((err) => ui.notifications.error(err.message));
       });
     }
     box.querySelector("[data-arsenal=effect]")?.addEventListener("click", (ev) => {
@@ -1123,7 +1123,7 @@ export const Arsenal = {
     box.querySelector("[data-arsenal=shock]")?.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.currentTarget.disabled = true;
-      import("../neonfx/gear.js").then(({ Gear }) => Gear.shockTip(actor, a.targets, a.occupants ?? {})).catch((err) => ui.notifications.error(err.message));
+      import("../neonfx/gear.js").then(({ Gear }) => Gear.shockTip(actor, a.targets, a.occupants ?? {}, message)).catch((err) => ui.notifications.error(err.message));
     });
     box.querySelector("[data-arsenal=equalizer]")?.addEventListener("click", (ev) => {
       ev.preventDefault();
@@ -1133,12 +1133,12 @@ export const Arsenal = {
     box.querySelector("[data-arsenal=table]")?.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.currentTarget.disabled = true;
-      this.rollTable(a).catch((err) => ui.notifications.error(err.message));
+      this.rollTable(a, message).catch((err) => ui.notifications.error(err.message));
     });
     box.querySelector("[data-arsenal=net]")?.addEventListener("click", (ev) => {
       ev.preventDefault();
       ev.currentTarget.disabled = true;
-      Iconics.netRound(a).catch((err) => ui.notifications.error(err.message));
+      Iconics.netRound(a, message).catch((err) => ui.notifications.error(err.message));
     });
     box.querySelector("[data-arsenal=retry]")?.addEventListener("click", (ev) => {
       ev.preventDefault();
@@ -1201,20 +1201,20 @@ export const Arsenal = {
     return tag.fury;
   },
 
-  /** Roll a weapon's own table (its card: "Each Critical Injury also rolls 1d6") and post what came up. */
-  async rollTable(a) {
+  /** Roll a weapon's own table (its card: "Each Critical Injury also rolls 1d6") and post what came up, for whoever the damage card (`message`) was for. */
+  async rollTable(a, message = null) {
     if (!a?.table?.die) return null;
     const roll = await new Roll(`1d${a.table.die}`).evaluate();
     const actor = game.actors.get(a.actorId);
     const weapon = actor?.items?.get(a.itemId);
     const text = a.table.entries[String(roll.total)] ?? "";
-    await Cards.post({ actor, kicker: L(`${LANG}.Arsenal.Kicker`), title: L(`${LANG}.Arsenal.TableTitle`, { weapon: esc(weapon?.name ?? ""), total: roll.total }), tone: "pink", body: `<p>${esc(text)}</p>` });
+    await Cards.post({ actor, kicker: L(`${LANG}.Arsenal.Kicker`), title: L(`${LANG}.Arsenal.TableTitle`, { weapon: esc(weapon?.name ?? ""), total: roll.total }), tone: "pink", body: `<p>${esc(text)}</p>`, ...Quality.reach(message) });
     return { total: roll.total, text };
   },
 
   /**
-   * An Equalizer's die: for a hit whose damage didn't beat the target's SP, 1d6 more, rolled in the
-   * open. It says the new total; applying it is the table's (the die never counts for a Critical Injury).
+   * An Equalizer's die: for a hit whose damage didn't beat the target's SP, 1d6 more, for
+   * whoever saw the damage. It says the new total; applying it is the table's (the die never counts for a Critical Injury).
    */
   async equalize(message) {
     const a = message?.flags?.[MODULE_ID]?.arsenal;
@@ -1224,7 +1224,7 @@ export const Arsenal = {
     a.equalized = true;
     const damage = Number(damageFromHtml(message.content)?.total) || 0;
     const roll = await new Roll("1d6").evaluate();
-    await roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: L(`${LANG}.Arsenal.Equalizer.Flavor`, { damage, die: roll.total, total: damage + roll.total }) });
+    await Quality.sayRoll(message, roll, { actor, flavor: L(`${LANG}.Arsenal.Equalizer.Flavor`, { damage, die: roll.total, total: damage + roll.total }) });
     return { damage, die: roll.total, total: damage + roll.total };
   },
 
@@ -1295,8 +1295,8 @@ export const Arsenal = {
     if (ap) await Rebuilds.setState(actor, item, { retryAp: true });
     Shots.retry(a, hit);
     Sound.play("smartReacquire");
-    return roll.toMessage({
-      speaker: ChatMessage.getSpeaker({ actor }),
+    return Quality.sayRoll(message, roll, {
+      actor,
       flavor: `${L(`${LANG}.Arsenal.SmartRetryFlavor`)}${spent ? ` · ${L(`${LANG}.Arsenal.RetryLuck`, { luck: spent })}` : ""} · ${L(`${LANG}.Arsenal.${hit ? "Hit" : "Miss"}`, { total: roll.total, dv: a.dv })}${ap ? ` · ${L(`${LANG}.Arsenal.RetryAp`)}` : ""}`
     });
   },

@@ -549,3 +549,125 @@ test("a blind roll keeps its secret from the one who rolled: no smart retry offe
     foundry.applications.api.DialogV2.wait = wait;
   }
 });
+
+test("every follow-up to a roll is for whoever the roll was for", async () => {
+  const { Quality } = await import("../scripts/arsenal/quality.js");
+  const { Iconics } = await import("../scripts/arsenal/iconics.js");
+  const { Roller } = await import("../scripts/roller/roller.js");
+  const { Tarot } = await import("../scripts/roller/tarot.js");
+  const { Gear } = await import("../scripts/neonfx/gear.js");
+  const me = place(mine());
+  const foe = place(npc("Foe"), 100);
+  Object.assign(me.actor.system.stats, { luck: { value: 9, max: 9 } });
+  me.actor.items.set("heart", { id: "heart", type: "cyberware", name: "Second Heart", system: { isInstalled: true }, flags: {}, update: async () => {} });
+  me.actor.items.set("tip", { id: "tip", type: "cyberware", name: "Shock Tip Cyberfinger", system: { isInstalled: true }, flags: {} });
+  me.actor.items.set("syn", { id: "syn", type: "cyberware", name: "Synaptic Accelerator", system: { isInstalled: true }, flags: {} });
+  const seen = [];
+  const was = game.dice3d;
+  game.dice3d = { showForRoll: async (r, user, sync, users, blind) => seen.push([users ?? null, !!blind]) };
+  const roll = { kind: "skill", title: "Stealth", initial: 3, crit: 0, total: 15, flat: 12, actorId: me.actor.id };
+  const one = { ...roll, initial: 1, crit: 6, critFail: true, total: 7 };
+  const a = { kind: "damage", actorId: me.actor.id, itemId: "x", tokenId: me.id, targets: [foe.id], table: { die: 6, entries: {} }, equalizer: true };
+  const shot = { ...a, kind: "attack", total: 10, dv: 13, flavor: "smart", ammoType: "smart" };
+  const press = (action, data = {}) => ({ dataset: { ncmAction: action, ...data } });
+  // Each: what it answers, and who does it (the roller, or the GM).
+  const all = {
+    secondChance: [{ roll }, false, (m) => Roller.edge(m, "secondChance")],
+    closeCall: [{ roll: one }, false, (m) => Roller.edge(m, "closeCall")],
+    opportunity: [{ roll }, true, (m) => Roller.edge(m, "opportunity")],
+    complication: [{ roll: one }, true, (m) => Roller.edge(m, "complication")],
+    tarot: [{ roll }, true, (m) => Tarot.click({ isOwner: false }, press("roller-tarot", { target: "", from: m.id }))],
+    table: [{ arsenal: a }, false, (m) => Arsenal.rollTable(a, m)],
+    equalizer: [{ arsenal: a }, false, (m) => Arsenal.equalize(m)],
+    smartRetry: [{ arsenal: shot }, false, (m) => Arsenal.smartRetry(m)],
+    netRound: [{ arsenal: a }, false, (m) => Iconics.netRound(a, m)],
+    shockTip: [{ arsenal: a }, false, async (m) => {
+      await me.actor.update({ [`flags.${M}.-=uses`]: null });
+      return Gear.shockTip(me.actor, [foe.id], {}, m);
+    }],
+    cover: [{ arsenal: a }, true, (m) => Cover.card([{ label: "Wall", before: 10, after: 4 }], m)],
+    heart: [{ roll }, false, (m) => Gear._heart(me.actor, press("gear-heart-pass", { item: "heart", from: m.id }), "pass")]
+  };
+  const reaches = [
+    [{}, undefined],
+    [{ whisper: ["gm1"], blind: true }, ["gm1"]],
+    [{ whisper: ["pl1"] }, ["pl1"]],
+    [{ whisper: ["gm1"] }, ["gm1", "pl1"]]
+  ];
+  await Settings.set("tarotDeck", {});
+  try {
+    for (const [name, [flags, gm, act]] of Object.entries(all)) {
+      for (const [extra, whisper] of reaches) {
+        me.actor.system.stats.luck.value = 9;
+        for (const key of Object.keys(me.actor.flags[M] ?? {})) delete me.actor.flags[M][key];
+        await Settings.set("stakesSession", (Number(Settings.get("stakesSession")) || 0) + 1);
+        const message = await post(false, { ...extra, flags: { [M]: structuredClone(flags) } });
+        const said = `${name}, ${JSON.stringify(extra)}`;
+        chat.length = seen.length = 0;
+        chat.push(message);
+        asGM(gm);
+        await act(message);
+        const out = chat.slice(1);
+        assert.ok(out.length, `${said}: posted`);
+        for (const m of out) {
+          assert.deepEqual(m.whisper?.length ? [...m.whisper] : undefined, whisper, said);
+          if (extra.blind) assert.equal(m.author.id, "gm1", `${said}: the GM posts it`);
+          if (whisper) assert.equal(m.rolls, undefined, `${said}: no dice for the others to see`);
+        }
+        for (const [users, blind] of seen) assert.deepEqual([users ?? undefined, blind], [whisper, !!extra.blind], `${said}: its 3D dice`);
+        if (name === "secondChance") assert.equal(seen.length, 1);
+      }
+    }
+    // What a roll offers its character: their players and the GM, unless the roll was kept.
+    for (const [extra, whisper] of reaches) {
+      for (const r of [{ ...roll, kind: "deathSave", initial: 10, total: 20 }, { kind: "initiative", initial: 1, actorId: me.actor.id }]) {
+        for (const key of Object.keys(me.actor.flags[M] ?? {})) delete me.actor.flags[M][key];
+        const message = await post(false, { ...extra, flags: { [M]: { roll: r } } });
+        chat.length = 0;
+        asGM(false);
+        await Gear.onRoll(message, "pl1");
+        assert.equal(chat.length, 1, r.kind);
+        assert.deepEqual([...chat[0].whisper].sort(), whisper ?? ["gm1", "pl1"], r.kind);
+        assert.equal(chat[0].author.id, extra.blind ? "gm1" : "pl1");
+        assert.match(chat[0].content, new RegExp(`data-from="${message.id}"`));
+      }
+    }
+    // The GM's Tarot offer: three 6s on a blind roll aren't the roller's to hear of.
+    const blind = await post(false, { whisper: ["gm1"], blind: true });
+    chat.length = 0;
+    asGM(false);
+    await Tarot.offer({ ...roll, faces: [6, 6, 6] }, blind);
+    assert.deepEqual([chat[0].whisper, chat[0].author.id], [["gm1"], "gm1"]);
+    // An area: its later cards follow the attack's, or the damage's when that was the one kept.
+    const open = await post(false, {});
+    const kept = await post(false, { whisper: ["pl1"] });
+    chat.push(blind, open, kept);
+    assert.deepEqual(Blast.reach({ attackId: open.id }, open.id), {});
+    assert.deepEqual(Blast.reach({ attackId: open.id }, kept.id), Quality.reach(kept));
+    assert.deepEqual(Blast.reach({ attackId: kept.id }, blind.id), Quality.reach(blind));
+    // The damage card's own cover button says which card it is.
+    asGM(true);
+    const { damagePiece } = Cover;
+    Cover.damagePiece = async () => ({ label: "Table", before: 10, after: 4 });
+    try {
+      chat.length = 0;
+      chat.push(kept);
+      await Cover.damage({ scene: "s1", kind: "piece", id: "t" }, 6, { message: kept.id });
+      assert.deepEqual(chat.at(-1).whisper, ["pl1"]);
+    } finally {
+      Cover.damagePiece = damagePiece;
+    }
+    // A kept roll made again: its card, and its Chain Reaction's dice, for the same people.
+    let reach = null;
+    me.actor.createRoll = () => ({ rollCard: "modules/cpr-neon-combat-manager/templates/chat-card.hbs", resultTotal: 9, _evaluated: true, async roll() { reach = this[M]?.reach; } });
+    for (const [message, whisper] of [[kept, ["pl1"]], [blind, ["gm1"]]]) {
+      chat.length = 0;
+      await CPR.skillCheck(me.actor, "Stealth", Quality.reach(message));
+      assert.deepEqual([chat[0].whisper, !!chat[0].blind, chat[0].rolls], [whisper, !!message.blind, undefined]);
+      assert.deepEqual(reach, { whisper, gmOnly: !!message.blind });
+    }
+  } finally {
+    game.dice3d = was;
+    asGM(true);
+  }
+});

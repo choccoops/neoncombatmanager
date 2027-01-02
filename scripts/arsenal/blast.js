@@ -241,8 +241,14 @@ export const Blast = {
     const t = templateData(b.area, { center: to }, grid);
     await doc.update({ x: t.x, y: t.y });
     const actor = game.actors.get(b.actorId);
-    await Cards.post({ actor, kicker: L(`${LANG}.Arsenal.Kicker`), title: L(`${LANG}.Arsenal.Scattered`, { metres: to.metres }), tone: "cyan" });
+    await Cards.post({ actor, kicker: L(`${LANG}.Arsenal.Kicker`), title: L(`${LANG}.Arsenal.Scattered`, { metres: to.metres }), tone: "cyan", ...this.reach(b) });
     return to;
+  },
+
+  /** Who an area's later cards are for: whoever its attack's card was, or its damage card's (by id), when that was the one kept from the table. */
+  reach(b, damageId = null) {
+    const from = [b?.attackId, damageId].map((id) => (id ? game.messages?.get?.(id) : null)).filter(Boolean);
+    return Quality.reach(from.find((m) => m.blind) ?? from.find((m) => Quality.audience(m)) ?? null);
   },
 
   /** A moved miss comes down where the GM put it. */
@@ -359,7 +365,8 @@ export const Blast = {
       return a?.kind === "damage" && a.actorId === b.actorId && a.itemId === b.itemId && (m.timestamp ?? 0) >= b.at - 1000;
     });
     const m = list.sort((x, y) => (y.timestamp ?? 0) - (x.timestamp ?? 0))[0];
-    return m ? damageFromHtml(m.content) : null;
+    const dmg = m ? damageFromHtml(m.content) : null;
+    return dmg ? { ...dmg, message: m.id } : null;
   },
 
   /** The GM's dialog: who is in it (untick anyone who dodged out or hid behind cover), Blown back. */
@@ -493,7 +500,8 @@ export const Blast = {
       kicker: L(`${LANG}.Arsenal.Kicker`),
       title: L(`${LANG}.Arsenal.Applied`, { count: lines.length }),
       tone: "pink",
-      body: lines.length ? `<ul class="ncm-chain-pay">${lines.join("")}</ul>` : `<p>${L(`${LANG}.Arsenal.Nobody`)}</p>`
+      body: lines.length ? `<ul class="ncm-chain-pay">${lines.join("")}</ul>` : `<p>${L(`${LANG}.Arsenal.Nobody`)}</p>`,
+      ...this.reach(b, damage?.message)
     });
     return lines.length;
   },

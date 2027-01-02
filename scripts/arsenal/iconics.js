@@ -131,14 +131,14 @@ export const Iconics = {
   },
 
   /** A NET-linked round got through: the highest quickhack DV that lands with it. */
-  async netRound(a) {
+  async netRound(a, message = null) {
     const actor = game.actors.get(a.actorId);
     const weapon = actor?.items?.get(a.itemId);
     const role = [...(actor?.items ?? [])].find((i) => i.type === "role" && /netrunner/i.test(i.name ?? ""));
     const iface = Number(role?.system?.rank) || 0;
     const crit = !!(a.crit || a.ruleCrit);
     const total = await roll(netRoundFormula(crit, iface));
-    await post(actor, L(`${LANG}.Arsenal.NetRound.Title`, { weapon: esc(weapon?.name ?? ""), total }), `<p>${L(`${LANG}.Arsenal.NetRound.Body`, { total, formula: netRoundFormula(crit, iface) })}</p>`);
+    await post(actor, L(`${LANG}.Arsenal.NetRound.Title`, { weapon: esc(weapon?.name ?? ""), total }), `<p>${L(`${LANG}.Arsenal.NetRound.Body`, { total, formula: netRoundFormula(crit, iface) })}</p>`, Quality.reach(message));
     return total;
   },
 

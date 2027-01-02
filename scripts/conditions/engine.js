@@ -621,7 +621,8 @@ export const Conditions = {
     return faces.length ? `${expr} (${faces.join(", ")})` : String(expr);
   },
 
-  async roll(expr, actor) {
+  /** Roll a formula, its 3D dice shown to everyone, or to whoever `whisper` and `gmOnly` say (Quality.reach). */
+  async roll(expr, actor, { whisper = null, gmOnly = false } = {}) {
     const text = String(expr ?? "0").replace(/@(\w+)/g, (m, stat) => String(CPR.stat(actor, stat)));
     if (!/d/i.test(text)) return this.formula(text, actor);
     try {
@@ -629,7 +630,7 @@ export const Conditions = {
       await roll.evaluate();
       if (Number.isFinite(Number(roll.total))) {
         try {
-          await game.dice3d?.showForRoll?.(roll, game.user, true);
+          await game.dice3d?.showForRoll?.(roll, game.user, true, whisper, gmOnly);
         } catch {
           /* the dice are for show */
         }

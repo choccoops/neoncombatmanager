@@ -118,6 +118,15 @@ export const Quality = {
     return message ? { whisper: this.audience(message), gmOnly: !!message.blind } : {};
   },
 
+  /**
+   * A die rolled because of a card (`message`), in chat: with its dice when the card was everyone's. Kept from
+   * the table, the card alone, since a whisper with dice says something was rolled.
+   */
+  async sayRoll(message, roll, { actor = null, flavor = "" } = {}) {
+    if (message && this.audience(message)) return Cards.post({ actor, title: flavor, body: await roll.render(), ...this.reach(message) });
+    return roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor });
+  },
+
   /** The coin, for a weapon whose failure is a coin toss: thrown in the open. What each side means is the table's (its card says). */
   async toss(btn, actor, message = null) {
     btn.disabled = true;

@@ -81,8 +81,8 @@ export const Cards = {
     return pageLabel(page);
   },
 
-  async note(actor, html, { whisper = null, tone = "cyan", title = null } = {}) {
-    return this.post({ actor, title: title ?? actor?.name ?? "", body: html, tone, whisper: whisper ?? this.owners(actor) });
+  async note(actor, html, { whisper = null, gmOnly = false, tone = "cyan", title = null } = {}) {
+    return this.post({ actor, title: title ?? actor?.name ?? "", body: html, tone, whisper: whisper ?? this.owners(actor), gmOnly });
   },
 
   /** Start of a Mortally Wounded character's Turn: roll the Death Save. */
@@ -310,7 +310,9 @@ export const Cards = {
       }
       case "resist": {
         if (!actor.isOwner) return ui.notifications?.warn(L(`${LANG}.Error.NotOwner`));
-        const result = await CPR.skillCheck(actor, "Resist Torture/Drugs", { event });
+        // Called for by a roll (a Shock Tip's damage card): for whoever that was for.
+        const { Quality } = await import("../arsenal/quality.js");
+        const result = await CPR.skillCheck(actor, "Resist Torture/Drugs", { event, ...Quality.reach(game.messages?.get?.(d.from) ?? null) });
         if (!result) return;
         // Beat the DV to resist.
         if (result.total <= Number(d.dv)) await Conditions.add(d.adds, actor, Number(d.duration) ? { duration: Number(d.duration) } : {});
