@@ -3,6 +3,7 @@ import { MODULE_ID, LANG, HOOKS } from "../constants.js";
 import { Compat } from "../compat.js";
 import { CPR } from "../cpr.js";
 import { Cards } from "../combat/cards.js";
+import { Quality } from "../arsenal/quality.js";
 import { Conditions } from "../conditions/engine.js";
 import { Registry } from "../conditions/registry.js";
 import { Cover } from "../cover/cover.js";
@@ -226,8 +227,8 @@ export const Gear = {
     }
   },
 
-  card(actor, key, data = {}, { buttons = [], tone = "cyan", whisper = null, flags = {} } = {}) {
-    return Cards.post({ actor, kicker: L(`${LANG}.Gear.Kicker`), title: L(`${LANG}.Gear.Card.${key}.Title`, { name: esc(actor?.name ?? ""), ...data }), body: `<p>${L(`${LANG}.Gear.Card.${key}.Body`, data)}</p>`, tone, buttons, whisper, flags });
+  card(actor, key, data = {}, { buttons = [], tone = "cyan", whisper = null, gmOnly = false, flags = {} } = {}) {
+    return Cards.post({ actor, kicker: L(`${LANG}.Gear.Kicker`), title: L(`${LANG}.Gear.Card.${key}.Title`, { name: esc(actor?.name ?? ""), ...data }), body: `<p>${L(`${LANG}.Gear.Card.${key}.Body`, data)}</p>`, tone, buttons, whisper, gmOnly, flags });
   },
 
   /** Spend one of a thing's uses and say so; null when there's none left. */
@@ -284,8 +285,8 @@ export const Gear = {
     return { target: t.id };
   },
 
-  /** A Shock Tip's charge into whoever a Brawling hit landed on (from the damage card). */
-  async shockTip(actor, tokenIds = [], occupants = {}) {
+  /** A Shock Tip's charge into whoever a Brawling hit landed on (from the damage card, `message`: for whoever that was for). */
+  async shockTip(actor, tokenIds = [], occupants = {}, message = null) {
     const items = this.items(actor);
     if (!actor?.isOwner || !hasChrome(items, /^shock tip cyberfinger\b/i)) return null;
     if (!(await Uses.spend(actor, "shockTip", GEAR_USES.shockTip(items)))) return void ui.notifications?.warn(L(`${LANG}.Gear.Spent`, { name: "Shock Tip Cyberfinger" })) ?? null;
@@ -299,7 +300,8 @@ export const Gear = {
         actor: t.actor, kicker: L(`${LANG}.Gear.Kicker`), tone: "yellow",
         title: L(`${LANG}.Gear.Card.ShockTip.Title`, { name: esc(actor.name), target: esc(t.name) }),
         body: `<p>${L(`${LANG}.Gear.Card.ShockTip.Body`)}</p>`,
-        buttons: [{ action: "resist", label: L(`${LANG}.Card.Resist`, { dv: 13 }), icon: "fa-solid fa-dice-d10", data: { dv: 13, adds: "shockTipped" } }]
+        buttons: [{ action: "resist", label: L(`${LANG}.Card.Resist`, { dv: 13 }), icon: "fa-solid fa-dice-d10", data: { dv: 13, adds: "shockTipped", from: message?.id } }],
+        ...Quality.reach(message)
       });
     }
     return true;
@@ -514,26 +516,33 @@ export const Gear = {
     const actor = r?.actorId ? game.actors?.get?.(r.actorId) : null;
     if (!actor) return null;
     await diceSettled(message);
-    if (r.kind === "deathSave" && deathSaveFailed(r, CPR.stat(actor, "body"))) return this.secondHeart(actor);
+    if (r.kind === "deathSave" && deathSaveFailed(r, CPR.stat(actor, "body"))) return this.secondHeart(actor, message);
     const items = this.items(actor);
     const again = hasChrome(items, /^synaptic accelerator\b/i) ? synapticRoll(r, r.itemId ? actor.items.get(r.itemId)?.name : "") : null;
     if (again && Uses.plan(actor, "synaptic", GEAR_USES.synaptic(items)).ready) {
-      return this.card(actor, "Synaptic", {}, { whisper: Cards.owners(actor), buttons: [{ action: "gear-reroll", label: L(`${LANG}.Gear.Card.Synaptic.Button`), icon: "fa-solid fa-rotate-right", owner: true, data: again }] });
+      return this.card(actor, "Synaptic", {}, { ...this.offered(actor, message), buttons: [{ action: "gear-reroll", label: L(`${LANG}.Gear.Card.Synaptic.Button`), icon: "fa-solid fa-rotate-right", owner: true, data: { ...again, from: message.id } }] });
     }
     return null;
+  },
+
+  /** Who an offer about a roll is for: its character's players and the GM, or whoever the roll's card (`message`) was kept to. */
+  offered(actor, message = null) {
+    const kept = message ? Quality.audience(message) : null;
+    return kept ? Quality.reach(message) : { whisper: Cards.owners(actor) };
   },
 
   /**
    * A Death Save failed: a Second Heart (the first time in a fight, while it isn't Damaged) offers
    * to pass it instead, or to stabilize. True when the offer was made (the choice is the player's).
+   * @param {ChatMessage} [message] - the Death Save's card
    */
-  async secondHeart(actor) {
+  async secondHeart(actor, message = null) {
     const heart = chromeNamed(this.items(actor), /^second heart\b/i);
     if (!heart || heart.flags?.[MODULE_ID]?.damaged || !Uses.plan(actor, "secondHeart", GEAR_USES.secondHeart).ready) return false;
     const surge = fittedCount(this.items(actor), /^cardiac surge\b/i, /second heart/i) > 0;
-    const b = (action, key, icon) => ({ action, label: L(`${LANG}.Gear.Card.SecondHeart.${key}`), icon, owner: true, data: { item: heart.id } });
+    const b = (action, key, icon) => ({ action, label: L(`${LANG}.Gear.Card.SecondHeart.${key}`), icon, owner: true, data: { item: heart.id, from: message?.id } });
     await this.card(actor, "SecondHeart", { surge: surge ? L(`${LANG}.Gear.Card.SecondHeart.Surge`) : "" }, {
-      tone: "red", whisper: Cards.owners(actor),
+      tone: "red", ...this.offered(actor, message),
       buttons: [b("gear-heart-pass", "Pass", "fa-solid fa-heart-pulse"), b("gear-heart-stabilize", "Stabilize", "fa-solid fa-bed-pulse"), b("gear-heart-no", "No", "fa-solid fa-skull")]
     });
     return true;
@@ -542,6 +551,8 @@ export const Gear = {
   async _heart(actor, btn, how) {
     const heart = actor.items.get(btn.dataset.item);
     if (!heart || !(await Uses.spend(actor, "secondHeart", GEAR_USES.secondHeart))) return null;
+    // What came of it is for whoever the Death Save was for.
+    const reach = Quality.reach(game.messages?.get?.(btn.dataset.from) ?? null);
     const lines = [];
     if (how === "pass") {
       // A passed Death Save, as the system counts one: the next is a point harder.
@@ -552,13 +563,13 @@ export const Gear = {
       lines.push(L(`${LANG}.Gear.Card.SecondHeart.Stabilized`, { name: esc(actor.name) }));
     }
     if (fittedCount(this.items(actor), /^cardiac surge\b/i, /second heart/i) > 0) {
-      const rolled = await Conditions.roll("1d6", actor);
+      const rolled = await Conditions.roll("1d6", actor, reach);
       const back = await CPR.healHP(actor, rolled.total);
       lines.push(L(`${LANG}.Gear.Card.SecondHeart.Surged`, { roll: esc(Conditions.shown("1d6", rolled)), n: back }));
     }
     await heart.update({ [`flags.${MODULE_ID}.damaged`]: true });
     lines.push(L(`${LANG}.Gear.Card.SecondHeart.Damaged`));
-    return Cards.note(actor, `<ul>${lines.map((l) => `<li>${l}</li>`).join("")}</ul>`, { whisper: [] });
+    return Cards.note(actor, `<ul>${lines.map((l) => `<li>${l}</li>`).join("")}</ul>`, { ...reach, whisper: reach.whisper ?? [] });
   },
 
   /** GM: a Second Heart is mended (it works again). */
@@ -589,7 +600,7 @@ export const Gear = {
           const cb = [...(game.combat?.combatants ?? [])].find((c) => c.actor === actor || c.actorId === actor.id);
           return cb ? CPR.rollInitiative(game.combat, [cb.id]) : null;
         }
-        return CPR.skillCheck(actor, d.skill, { event });
+        return CPR.skillCheck(actor, d.skill, { event, ...Quality.reach(game.messages?.get?.(d.from) ?? null) });
       }
       case "gear-damage": {
         const ids = String(d.targets ?? "").split(",").filter(Boolean);

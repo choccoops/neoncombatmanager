@@ -5,6 +5,7 @@ import { Socket } from "../socket.js";
 import { Rights } from "../rights.js";
 import { CPR } from "../cpr.js";
 import { Cards } from "../combat/cards.js";
+import { Quality } from "../arsenal/quality.js";
 import { L, esc, debounce } from "../util.js";
 import { Vehicles } from "../vehicle-source.js";
 import { Levels } from "../senses/levels.js";
@@ -303,7 +304,7 @@ export const Cover = {
     return this.damageAsGM({ scene, kind, id, section, amount: Math.max(0, Math.min(18, Number(data.amount) || 0)) });
   },
 
-  async damageAsGM({ scene: sceneId, kind, id, section = 0, amount = 0, explosive = false, bunkerBuster = false, quiet = false }) {
+  async damageAsGM({ scene: sceneId, kind, id, section = 0, amount = 0, explosive = false, bunkerBuster = false, quiet = false, message = null }) {
     const scene = game.scenes?.get(sceneId) ?? canvas?.scene;
     if (!scene) return null;
     let out = null;
@@ -311,7 +312,7 @@ export const Cover = {
     else if (kind === "piece") out = await this.damagePiece(scene, id, amount, { explosive, bunkerBuster });
     else if (kind === "vehicle") out = await this.damageVehicle(scene, id, amount, { explosive, bunkerBuster });
     else if (kind === "glass") out = await this.damageGlass(scene, id, section, amount, { explosive, bunkerBuster });
-    if (out && !quiet) await this.card([out]);
+    if (out && !quiet) await this.card([out], game.messages?.get?.(message) ?? null);
     Hooks.callAll(`${MODULE_ID}.coverChanged`, scene);
     return out;
   },
@@ -399,11 +400,11 @@ export const Cover = {
     return { ...r, label: cover.name };
   },
 
-  /** What the cover took, for everyone. */
-  card(results) {
+  /** What the cover took, for everyone, or for whoever the damage roll's card (`message`) was for. */
+  card(results, message = null) {
     const lines = results.filter(Boolean).map((r) => `<li><strong>${esc(r.label)}</strong> · ${T("HpLine", { before: r.before, after: r.after })}${r.destroyed ? ` · ${T("Destroyed")}` : ""}</li>`);
     if (!lines.length) return null;
-    return Cards.post({ kicker: T("Kicker"), title: T("Took", { count: lines.length }), tone: "cyan", body: `<ul class="ncm-chain-pay">${lines.join("")}</ul>` });
+    return Cards.post({ kicker: T("Kicker"), title: T("Took", { count: lines.length }), tone: "cyan", body: `<ul class="ncm-chain-pay">${lines.join("")}</ul>`, ...Quality.reach(message) });
   },
 
   /* ---------------------------------------- */

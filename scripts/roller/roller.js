@@ -91,8 +91,8 @@ export const Roller = {
     if (!CHECKS.includes(n.kind) || !Settings.get("chainReactions") || !roll.calculateCritical || !roll.criticalRoll) return;
     const kind = roll.wasCritFail?.() ? "implode" : roll.wasCritSuccess?.() ? "explode" : null;
     if (!kind) return;
-    // No card yet to say who the roll is for: the chat's roll mode does, as it will for the card.
-    const reach = Quality.reach(ChatMessage.applyRollMode?.({}, "roll"));
+    // No card yet to say who the roll is for: whoever asked for it did, or the chat's roll mode does, as it will for the card.
+    const reach = n.reach ?? Quality.reach(ChatMessage.applyRollMode?.({}, "roll"));
     n.chain = await chainFrom(kind, Math.abs(roll.criticalRoll), () => d10(reach));
   },
 
@@ -148,7 +148,7 @@ export const Roller = {
     if (r.chain) await this.chainCard(r, { message });
     if (r.kind === "damage" && Settings.get("tarotCriticals") && drawsTarot(r.faces, { area: r.autofire || this.isArea(r) })) {
       const { Tarot } = await import("./tarot.js");
-      await Tarot.offer(r);
+      await Tarot.offer(r, message);
     }
   },
 
@@ -239,7 +239,7 @@ export const Roller = {
       if (!game.user.isGM) return null;
       await message.setFlag(MODULE_ID, "twist", what);
       const res = what === "opportunity" ? plotResult(6) : { face: 0, kind: "complication", bonus: 0 };
-      return Stakes.result(actor, res, { granted: true });
+      return Stakes.result(actor, res, { granted: true, message });
     }
     if (!actor.isOwner || f.edge) return null;
     if (what === "secondChance") return this.secondChance(message, actor, r);
@@ -270,7 +270,8 @@ export const Roller = {
       title: L(`${LANG}.Roller.SecondChanceTitle`, { name: esc(actor.name), total }),
       img: DIE_IMG,
       tone: "yellow",
-      body: `<p class="ncm-roll">${esc(r.title)} · d10: ${dice}</p><p>${L(`${LANG}.Roller.Was`, { total: r.total })}</p>`
+      body: `<p class="ncm-roll">${esc(r.title)} · d10: ${dice}</p><p>${L(`${LANG}.Roller.Was`, { total: r.total })}</p>`,
+      ...Quality.reach(message)
     });
     if (chain) await this.chainCard({ ...r, crit, chain }, { from: L(`${LANG}.Roller.SecondChance`), message });
     return total;
@@ -290,7 +291,8 @@ export const Roller = {
       title: L(`${LANG}.Roller.CloseCallTitle`, { name: esc(actor.name), total }),
       img: DIE_IMG,
       tone: "yellow",
-      body: `<p class="ncm-roll">${esc(r.title)}</p><p>${L(`${LANG}.Roller.CloseCallBody`, { crit: Math.abs(r.crit), was: r.total })}</p>`
+      body: `<p class="ncm-roll">${esc(r.title)}</p><p>${L(`${LANG}.Roller.CloseCallBody`, { crit: Math.abs(r.crit), was: r.total })}</p>`,
+      ...Quality.reach(message)
     });
     return total;
   },
@@ -319,9 +321,7 @@ export const Roller = {
         if (!actor.isOwner) return null;
         btn.disabled = true;
         const roll = await new Roll(`${Number(d.dice) || 1}d6`).evaluate();
-        // Kept from the table: the card alone, since a whisper with dice says something was rolled.
-        if (Quality.audience(message)) return Cards.post({ actor, title: L(`${LANG}.Roller.ChainDamage`), body: await roll.render(), ...Quality.reach(message) });
-        return roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor }), flavor: L(`${LANG}.Roller.ChainDamage`) });
+        return Quality.sayRoll(message, roll, { actor, flavor: L(`${LANG}.Roller.ChainDamage`) });
       }
       case "roller-crit":
         if (!actor.isOwner) return null;
