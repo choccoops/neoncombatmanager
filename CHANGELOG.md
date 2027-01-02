@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.92.8
+
+Neon Chat formats like Discord across several lines, and the stage handles a full cast.
+
+- **Multi-line formatting works.** Lists with several items and nested items, numbered lists, quotes over several
+  lines, a heading followed by text, and fenced code blocks now come out as typed. Before, only the first line of a
+  block was read.
+- **Links are left alone.** Formatting characters inside a web address no longer break the link.
+- **More of Discord's rules:** formatted link labels, `<https://…>`, lists that start at another number, and blocks
+  inside quotes. `>` needs a space after it, so `>:(` is not a quote.
+- **Emotes and rolls follow `/as`.** `/em`, `/me` and `/r` after `/as Name` now come from that character, also for a GM
+  with no token selected.
+- **Speaking as someone with no token on the scene** stays in character and shows on stage.
+- **Editing a message** shows the text as typed, formats it once on saving, keeps line breaks, and keeps the results
+  of inline rolls.
+- **The stage:** the highlight moves to whoever spoke last, system cards no longer appear as speech, spoilers stay
+  hidden until clicked, two quick lines no longer garble each other, and `/narrate` shows on an empty stage.
+- Masked links can no longer carry anything but an http or https address.
+
 ## 1.92.7
 
 What follows a private roll stays private.
