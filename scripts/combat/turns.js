@@ -116,7 +116,8 @@ export const Turns = {
         else await Conditions._delete(actor, [e.id]);
       }
     });
-    const metres = this.moved.get(combatant.id)?.metres ?? 0;
+    // (Since a reload mid-Turn nothing is counted here yet: the combatant carries the Turn's sum.)
+    const metres = this.moved.get(combatant.id)?.metres ?? (Number(combatant.flags?.[MODULE_ID]?.path?.metres) || 0);
     // ThreatEvac: Mortally Wounded, moving doesn't reopen anything.
     const evac = CPR.woundState(actor) === "mortallyWounded" && CPR.hasGear(actor, ["ThreatEvac"]);
     if (Settings.get("trackMovement") && metres > MOVE_LIMIT) {

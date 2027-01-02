@@ -44,6 +44,7 @@ export const Triggers = {
 
   /** Inside a queued job, as are syncWound and syncPsychosis. */
   async _evaluate(actor) {
+    await Conditions._dedupe(actor);
     await this.syncWound(actor);
     await this.syncPsychosis(actor);
     for (const t of this.list()) {

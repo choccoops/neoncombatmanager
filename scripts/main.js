@@ -825,6 +825,7 @@ Hooks.once("ready", async () => {
           await Triggers.syncPsychosis(actor);
         });
       }
+      await Conditions.tidy();
       for (const combat of game.combats ?? []) await CombatTime.stampStart(combat);
       await Conditions.expire();
       await Hub.migratePins();

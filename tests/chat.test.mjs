@@ -463,3 +463,17 @@ test("only what someone says goes on stage: not rolls, nor the system's cards", 
   assert.equal(say({ speaker: { actor: "b" } }), null, "not on stage");
   assert.equal(textOf("a<br />b<ul><li>c</li><li>d</li></ul>"), "a\nb\nc\nd", "typed out line by line");
 });
+
+test("the stage director's face buttons set the expression clicked, picture or not", async () => {
+  const { StageDirector } = await import("../scripts/chat/director.js");
+  const calls = [];
+  const { mood } = Stage;
+  Stage.mood = async (...args) => calls.push(args);
+  try {
+    const target = { dataset: { action: "mood", mood: "angry" }, closest: () => ({ dataset: { actorId: "a1" } }) };
+    await StageDirector.DEFAULT_OPTIONS.actions.mood.call({}, {}, target);
+  } finally {
+    Stage.mood = mood;
+  }
+  assert.deepEqual(calls, [["angry", "a1"]]);
+});

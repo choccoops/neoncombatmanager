@@ -206,6 +206,7 @@ export const Environment = {
   /** Make an actor's environment effects match what's wanted. The GM's own effects are left alone. */
   async apply(actor, desired) {
     await Conditions.queued(actor, async () => {
+      await Conditions._dedupe(actor);
       const mine = actor.effects.filter((e) => e.getFlag(MODULE_ID, FLAGS.managed) === ENV);
       const stale = mine.filter((e) => !desired.has(Registry.ofEffect(e)?.id));
       if (stale.length) await Conditions._delete(actor, stale.map((e) => e.id), { [MODULE_ID]: { quiet: true } });

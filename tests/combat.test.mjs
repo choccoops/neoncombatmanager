@@ -85,6 +85,22 @@ test("Turn end: fire burns; moving over 4 m/yds reopens Broken Ribs and locks a 
   assert.equal(Turns.metres(cb.id), 0, "movement resets each Turn");
 });
 
+test("Broken Ribs reopen after a reload mid-Turn too: the combatant carries what was walked", async () => {
+  const actor = makeActor({ name: "Reloaded" });
+  await Conditions.add("brokenRibs", actor, { force: true });
+  await new Promise((r) => setTimeout(r, 20));
+  chat.length = 0;
+  const combat = makeCombat([actor]);
+  const cb = combat.combatant;
+  Turns.moved.delete(cb.id);
+  cb.flags["cpr-neon-combat-manager"] = { path: { points: [], metres: 4 } };
+  await Turns.turnEnd(combat, cb);
+  assert.deepEqual(chat.filter((m) => m.content.includes("5 damage")).map((m) => m.content), [], "4 m/yds is still fine");
+  cb.flags["cpr-neon-combat-manager"].path.metres = 6;
+  await Turns.turnEnd(combat, cb);
+  assert.ok(chat.some((m) => m.content.includes("5 damage") && m.content.includes("Broken Ribs")));
+});
+
 test("hazard damage can apply itself", async () => {
   await Settings.set("hazardDamage", "auto");
   const actor = makeActor({ name: "Burning" });
