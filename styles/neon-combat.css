@@ -1103,7 +1103,8 @@ body.ncm-stage-focus > :is(.app, .application):not(:has(> .window-header), .ncm-
 #ncm-stage .ncm-st-insert { position: relative; display: flex; flex-direction: column; align-items: center; margin: 0 -24px; width: min(30vw, 380px); pointer-events: none; animation: ncm-st-in 0.45s ease-out; }
 #ncm-stage .ncm-st-insert img { display: block; max-height: 52vh; max-width: 100%; object-fit: contain; border: 0; filter: drop-shadow(0 0 10px rgba(0, 0, 0, 0.9)) brightness(0.72) saturate(0.8); transition: filter 0.3s, transform 0.3s; transform-origin: bottom center; }
 #ncm-stage .ncm-st-insert.is-flip img { transform: scaleX(-1); }
-#ncm-stage .ncm-st-insert.is-speaking img { filter: drop-shadow(0 0 14px rgba(255, 42, 109, 0.55)) brightness(1); }
+#ncm-stage .ncm-st-insert.is-latest { z-index: 3; }
+#ncm-stage .ncm-st-insert.is-latest img { filter: drop-shadow(0 0 14px rgba(255, 42, 109, 0.55)) brightness(1); }
 #ncm-stage .ncm-st-insert figcaption {
   position: absolute; bottom: 10px; padding: 2px 12px; font-family: var(--ncm-display); font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase;
   color: #fff; background: rgba(7, 7, 11, 0.85); border-bottom: 2px solid var(--ncm-pink); clip-path: var(--ncm-notch-sm);
@@ -1120,7 +1121,15 @@ body.ncm-stage-focus > :is(.app, .application):not(:has(> .window-header), .ncm-
 #ncm-stage .ncm-st-insert.is-speaking .ncm-st-say { display: block; animation: ncm-st-say 0.25s ease-out; }
 #ncm-stage .ncm-st-say b { display: block; font-family: var(--ncm-display); font-weight: 400; font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ncm-yellow); }
 #ncm-stage .ncm-st-say.is-emote .ncm-st-text { font-style: italic; color: var(--ncm-cyan); }
-#ncm-stage .ncm-st-text .ncm-spoiler { background: #202030; color: transparent; }
+#ncm-stage .ncm-st-insert.is-speaking:not(.is-latest) .ncm-st-say { border-top-color: var(--ncm-line-2); filter: brightness(0.65); }
+#ncm-stage :is(.ncm-st-text, .ncm-st-ntext) { white-space: pre-line; }
+#ncm-stage .ncm-spoiler { background: #202030; color: transparent; cursor: pointer; }
+#ncm-stage .ncm-spoiler.is-shown { color: inherit; background: rgba(255, 42, 109, 0.14); }
+.chat-bubble .ncm-spoiler { background: #202030; color: transparent; }
+#ncm-stage pre.ncm-code { margin: 4px 0; max-height: 30vh; overflow: auto; text-align: left; white-space: pre-wrap; }
+#ncm-stage blockquote.ncm-quote { margin: 3px 0; padding: 1px 0 1px 8px; border-left: 3px solid var(--ncm-line-2); background: none; color: inherit; }
+#ncm-stage .ncm-h { margin: 2px 0; padding: 0; border: 0; color: var(--ncm-pink); }
+#ncm-stage .ncm-sub { display: block; margin: 0; font-family: inherit; font-size: 0.82em; letter-spacing: 0; text-transform: none; }
 #ncm-stage .ncm-st-text code { color: var(--ncm-cyan); }
 #ncm-stage .ncm-st-narration {
   position: fixed; left: calc(50% - min(35vw, 410px)); top: 22vh; z-index: 36; pointer-events: all; cursor: pointer;

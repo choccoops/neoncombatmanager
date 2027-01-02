@@ -1,7 +1,7 @@
 /** Neon Chat: formatting, commands, merging, the Adventure Log's parsing, portraits and the stage. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makeActor, registerSettings, asGM, testUsers, chat, notes, missingKeys } from "./helpers/foundry.mjs";
+import { makeActor, registerSettings, asGM, testUsers, twoClients, chat, notes, missingKeys } from "./helpers/foundry.mjs";
 
 const Settings = await registerSettings();
 const { format, hasFormatting } = await import("../scripts/chat/format.js");
@@ -9,7 +9,7 @@ const { Commands, parse, matching } = await import("../scripts/chat/commands.js"
 const { Chat, merges } = await import("../scripts/chat/chat.js");
 const { parseLog, entryHtml } = await import("../scripts/chat/log.js");
 const { portraitOf } = await import("../scripts/chat/portraits.js");
-const { Stage, castChange, readTime, MOODS } = await import("../scripts/chat/stage.js");
+const { Stage, castChange, readTime, lineOf, figureClass, textOf, MOODS } = await import("../scripts/chat/stage.js");
 const { Socket } = await import("../scripts/socket.js");
 Chat.registerSocket();
 
@@ -223,4 +223,243 @@ test("stage mode: the GM's switch, kept as the cast changes, back on after the c
   await set({ op: "clear" }, game.user.id);
   assert.equal(Stage.focus, true);
   assert.equal(Stage.active, false);
+});
+
+/* ---------------------------------------- */
+/*  From the chat box to the log            */
+/* ---------------------------------------- */
+
+const ID = "cpr-neon-combat-manager";
+const ROLL = (n) => `<a class="inline-roll inline-result"><i class="fa-solid fa-dice-d20"></i>${n}</a>`;
+let rolled = 0;
+
+/** What Foundry 13's ChatLog#processMessage does with talk, as far as it matters here; `speaker`: whoever its getSpeaker finds. */
+async function type(text, speaker = { alias: game.user.name }) {
+  const data = { speaker, user: game.user.id };
+  text = text.trim();
+  if (Chat.onChatMessage(null, text, data) === false) {
+    await new Promise((r) => setTimeout(r, 0));
+    return null;
+  }
+  const m = text.match(/^\/(ic|ooc|em(?:ote)?|me) ([^]*)/i);
+  const cmd = m ? m[1].toLowerCase().replace(/^(em|me)$/, "emote") : data.speaker.token ? "ic" : "ooc";
+  if (cmd !== "ooc" && !(data.speaker.actor || data.speaker.token)) throw new Error("You cannot chat in-character without an identified speaker");
+  data.content = (m ? m[2] : text).replace(/\n/g, "<br>");
+  data.style = { ooc: 1, ic: 2, emote: 3 }[cmd];
+  if (cmd === "emote") data.content = `${data.speaker.alias} ${data.content}`;
+  if (cmd === "ooc") delete data.speaker;
+  data.content = data.content.replace(/\[\[.*?\]\]/g, () => ROLL(++rolled));
+  const message = await ChatMessage.create({ ...data, flags: {} });
+  message.updateSource = (u) => {
+    for (const [k, v] of Object.entries(u)) foundry.utils.setProperty(message, k, v);
+  };
+  message.isAuthor = true;
+  Chat.onPreCreate(message, data, {}, game.user.id);
+  Stage.onMessage(message);
+  return message;
+}
+
+/** Someone edits a message: what the box shows, and what they make of it. */
+async function editTo(message, change) {
+  let shown;
+  const { DialogV2 } = foundry.applications.api;
+  const prompt = DialogV2.prompt;
+  DialogV2.prompt = async ({ content }) => {
+    shown = content.match(/<textarea[^>]*>([^]*)<\/textarea>/)[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+    return change(shown);
+  };
+  try {
+    await Chat.edit(message);
+  } finally {
+    DialogV2.prompt = prompt;
+  }
+  return shown;
+}
+
+const curtain = async () => {
+  Stage.speakAs(null);
+  await Settings.set("stageCast", { cast: [] });
+  Stage.render();
+  for (const l of Stage.lines.values()) clearTimeout(l.timer);
+  Stage.lines.clear();
+};
+
+test("blocks typed over several lines are formatted as they were typed", async () => {
+  assert.equal((await type("- item one\n- item two")).content, "<ul><li>item one</li><li>item two</li></ul>");
+  assert.equal((await type("> q1\n> q2\nafter")).content, '<blockquote class="ncm-quote">q1<br>q2</blockquote>after');
+  assert.equal((await type("```\ncode **x**\n  more\n```")).content, '<pre class="ncm-code"><code>code **x**\n  more</code></pre>');
+  assert.equal((await type("plain\nlines")).content, "plain<br>lines", "no formatting: as Foundry made it");
+});
+
+test("editing shows what was typed, and formats it once", async () => {
+  const typed = "**a** <b>&amp;</b>\n- b\n- `c < d`\n\nend";
+  const m = await type(typed);
+  const before = m.content;
+  assert.equal(await editTo(m, (t) => t), typed);
+  assert.equal(m.flags[ID].edited, undefined, "nothing changed");
+  await editTo(m, (t) => `${t}!`);
+  assert.equal(m.content, `${before}!`);
+  assert.equal(m.flags[ID].edited, true);
+  assert.equal(await editTo(m, (t) => t), `${typed}!`, "and again");
+  await editTo(m, () => "two\nlines");
+  assert.equal(m.content, "two<br>lines", "without formatting too");
+  await editTo(m, () => " ");
+  assert.equal(m.content, "two<br>lines", "emptied: left as it was");
+});
+
+test("editing keeps the inline rolls a message had, and rolls new ones once", async () => {
+  const m = await type("*got* [[1d10]] and [[1d10]]");
+  const [a, b] = [ROLL(rolled - 1), ROLL(rolled)];
+  assert.equal(m.content, `<em>got</em> ${a} and ${b}`);
+  const { TextEditor } = foundry.applications.ux;
+  const enrich = TextEditor.implementation.enrichHTML;
+  TextEditor.implementation.enrichHTML = async () => ROLL("new");
+  try {
+    assert.equal(await editTo(m, (t) => `${t}, [[1d6]]`), "*got* [[1d10]] and [[1d10]]");
+    assert.equal(m.content, `<em>got</em> ${a} and ${b}, ${ROLL("new")}`);
+    await editTo(m, () => "nothing");
+    await editTo(m, () => "*got* [[1d10]]");
+    assert.equal(m.content, `<em>got</em> ${a}`, "taken out and put back: the same roll");
+  } finally {
+    TextEditor.implementation.enrichHTML = enrich;
+  }
+});
+
+test("a line that starts with a document link is talk like any other", async () => {
+  const m = await type("@UUID[Actor.x]{Rogue} *pays*");
+  assert.equal(m.content, "@UUID[Actor.x]{Rogue} <em>pays</em>");
+  assert.equal(m.flags[ID].chat, true);
+});
+
+test("/as: lines and emotes come from who you speak as, with a token on the scene or without", async () => {
+  await curtain();
+  const claw = makeActor({ name: "Tyger Claw Tyger" });
+  const van = makeActor({ name: "Old Van", type: "vehicle" });
+  await Stage.add([claw, van], { speak: false });
+  game.scenes.viewed = { id: "s1", tokens: [{ id: "t1", actorId: claw.id, name: "Tyger" }] };
+  try {
+    await assert.rejects(type("/em waves"), /identified speaker/, "no one picked, nothing selected: Foundry's own answer");
+    Stage.speakAs(claw.id);
+    for (const c of ["/em", "/me", "/emote"]) {
+      const m = await type(`${c} *draws*`);
+      assert.deepEqual([m.style, m.speaker.actor, m.speaker.token, m.content], [3, claw.id, "t1", "Tyger <em>draws</em>"], c);
+      assert.equal(Stage.lines.get(claw.id).emote, true, "in italics on stage");
+    }
+    assert.equal((await type("/ic hey")).speaker.actor, claw.id);
+    assert.equal((await type("/ooc brb")).speaker, undefined, "out of character stays so");
+    Stage.speakAs(van.id);
+    const line = await type("Vroom");
+    assert.deepEqual([line.style, line.speaker], [2, { scene: null, token: null, actor: van.id, alias: "Old Van" }]);
+    assert.equal(Stage.lines.get(van.id).text, "Vroom");
+    const emote = await type("/em honks");
+    assert.deepEqual([emote.style, emote.content], [3, "Old Van honks"]);
+    // Off stage, and with no token here: no longer who you speak as.
+    await Stage.remove(van.id);
+    assert.equal(Stage.speakerFor(), null);
+    Stage.speakAs("me");
+    assert.equal((await type("hi")).style, 1);
+  } finally {
+    delete game.scenes.viewed;
+    await curtain();
+  }
+});
+
+/* ---------------------------------------- */
+/*  Several on stage                        */
+/* ---------------------------------------- */
+
+test("four on stage, the GM's and a player's: every line under its own portrait, the light on the last to speak", async () => {
+  await curtain();
+  const vee = makeActor({ name: "Vee", owners: [player.id] });
+  const [rogue, claw, hazel] = ["Rogue", "Claw", "Hazel"].map((name) => makeActor({ name, hasPlayerOwner: false }));
+  const clients = await twoClients();
+  const lit = () => Stage.cast.filter((c) => /is-latest/.test(figureClass(c, { line: Stage.lines.get(c.id), latest: Stage.latest }))).map((c) => c.name);
+  try {
+    // All at once, from both clients: no one is lost.
+    await Promise.all([rogue, vee, claw, hazel].map((a) => Stage.set({ op: "add", actorId: a.id })));
+    await Stage.set({ op: "add", actorId: vee.id });
+    assert.deepEqual(Stage.cast.map((c) => [c.name, c.side]), [["Rogue", "left"], ["Vee", "right"], ["Claw", "left"], ["Hazel", "right"]]);
+
+    Stage.speakAs(rogue.id);
+    await type("You're late.");
+    asGM(false);
+    Stage.speakAs(vee.id);
+    await type("/em shrugs");
+    asGM(true);
+    Stage.speakAs(claw.id);
+    await type("Enough!");
+    assert.deepEqual([...Stage.lines].map(([id, l]) => [game.actors.get(id).name, l.text, l.emote]), [["Rogue", "You're late.", false], ["Vee", "Vee shrugs", true], ["Claw", "Enough!", false]]);
+    assert.deepEqual(lit(), ["Claw"]);
+    Stage.speakAs(rogue.id);
+    await type("Sit.");
+    assert.deepEqual(lit(), ["Rogue"]);
+    assert.equal(Stage.lines.size, 3, "a new line replaces their last");
+
+    // An expression is the one you speak as's.
+    await Commands.list.get("/mood").callback(null, "angry");
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(Stage.cast.map((c) => c.mood), ["angry", "neutral", "neutral", "neutral"]);
+
+    // Someone leaves: their line goes, the others stay where they are; the next one fills the gap.
+    await Stage.remove(rogue.id);
+    Stage.render();
+    assert.equal(Stage.lines.has(rogue.id), false);
+    assert.deepEqual(Stage.cast.map((c) => [c.name, c.side]), [["Vee", "right"], ["Claw", "left"], ["Hazel", "right"]]);
+    await Stage.set({ op: "add", actorId: rogue.id });
+    assert.equal(Stage.cast.at(-1).side, "left");
+  } finally {
+    clients.off();
+    asGM(true);
+    await curtain();
+  }
+});
+
+test("leaving the stage: a player their own, the GM anyone and everyone", async () => {
+  await curtain();
+  const vee = makeActor({ name: "Vee", owners: [player.id] });
+  const rogue = makeActor({ name: "Rogue", hasPlayerOwner: false });
+  await Stage.add([vee, rogue], { speak: false });
+  const clients = await twoClients();
+  const run = async (name, p = "") => {
+    const n = notes.length;
+    Commands.list.get(name).callback(null, p);
+    await new Promise((r) => setTimeout(r, 5));
+    return notes[n]?.[1] ?? null;
+  };
+  const names = () => Stage.cast.map((c) => c.name);
+  try {
+    asGM(false);
+    Stage.speakAs(vee.id);
+    assert.match(await run("/unstage", "Rogue"), /isn't yours/);
+    assert.ok(await run("/unstage", "all"), "told it's the GM's");
+    assert.equal(Stage.speaker, vee.id, "and still speaking as Vee");
+    assert.deepEqual(names(), ["Vee", "Rogue"]);
+    assert.equal(await run("/unstage"), null, "no name: who you speak as");
+    assert.deepEqual(names(), ["Rogue"]);
+    assert.match(await run("/mood", "happy"), /aren't speaking as anyone/, "not on stage any more");
+    asGM(true);
+    assert.equal(await run("/unstage", "rog"), null);
+    assert.deepEqual(names(), []);
+    for (const [cmd, p] of [["/unstage", "all"], ["/curtain", ""]]) {
+      await Stage.add([vee, rogue], { speak: false });
+      await run(cmd, p);
+      assert.deepEqual(names(), [], cmd);
+    }
+  } finally {
+    clients.off();
+    asGM(true);
+    await curtain();
+  }
+});
+
+test("only what someone says goes on stage: not rolls, nor the system's cards", () => {
+  const cast = [{ id: "a", mood: "neutral" }];
+  const say = (o) => lineOf({ speaker: { actor: "a" }, style: 2, ...o }, cast);
+  assert.deepEqual(say({}), { actorId: "a", emote: false });
+  assert.deepEqual(say({ style: 3 }), { actorId: "a", emote: true });
+  assert.equal(say({ style: 0 }), null, "a damage or item card");
+  assert.equal(say({ style: 1 }), null);
+  assert.equal(say({ rolls: [{}] }), null);
+  assert.equal(say({ speaker: { actor: "b" } }), null, "not on stage");
+  assert.equal(textOf("a<br />b<ul><li>c</li><li>d</li></ul>"), "a\nb\nc\nd", "typed out line by line");
 });

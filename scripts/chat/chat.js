@@ -3,7 +3,7 @@ import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { Registry } from "../conditions/registry.js";
 import { Conditions } from "../conditions/engine.js";
-import { format, hasFormatting } from "./format.js";
+import { format, hasFormatting, unformatted, typedOf, ROLLS } from "./format.js";
 import { Commands, CHAT_COMMANDER_ID } from "./commands.js";
 import { CommandMenu } from "./autocomplete.js";
 import { Portraits } from "./portraits.js";
@@ -15,6 +15,9 @@ import { L, esc } from "../util.js";
 const MERGE_GAP = 5 * 60 * 1000;
 /** Foundry's commands that send what you typed as a message. */
 const TALK = /^\/(ic|ooc|emote|em|me|w|whisper|reply|gm|players)\b/i;
+
+/** A message's HTML from what was typed: formatted, if that's on. */
+const htmlOf = (text, rolls) => (Settings.get("chatFormatting") && hasFormatting(text) ? format(text, { rolls }) : unformatted(text, { rolls }));
 
 /** A message someone typed (not a roll, not a card): formatted, mergeable, editable. */
 export const isTyped = (m) => !!m?.flags?.[MODULE_ID]?.chat && !m.rolls?.length;
@@ -84,40 +87,48 @@ export const Chat = {
   /** The chatMessage hook: commands, narration, speaking as someone on stage. */
   onChatMessage(log, text, data) {
     const t = String(text ?? "");
-    if (t.trim().startsWith("/") || t.trim().startsWith("@")) {
-      this._typed = null;
+    const command = t.trim().startsWith("/");
+    this._typed = null;
+    if (command || t.trim().startsWith("@")) {
+      // An emote, a roll or another module's command comes from who you speak as too (Foundry takes the speaker off /ooc and whispers).
+      const as = command && Stage.speaker !== "me" ? Stage.speakerFor() : null;
+      if (as) Object.assign(data, as);
       const go = Commands.handle(log, t, data);
       // Foundry's own talking commands (/ooc, /em, /w...) still make typed messages.
-      if (go !== false && TALK.test(t.trim())) this._typed = { at: Date.now() };
-      return go;
+      if (go !== false && TALK.test(t.trim())) this._typed = { at: Date.now(), text: t };
+      // "@UUID[...] look" is talk like any other.
+      if (go === false || command) return go;
     }
     if (Stage.narrating && game.user.isGM && Stage.enabled) {
       this.narrate(t);
       return false;
     }
-    const as = Stage.speakerFor(data);
+    const as = Stage.speakerFor();
     if (as) Object.assign(data, as);
-    this._typed = { at: Date.now() };
+    // Foundry posts a line whose speaker has no token out of character, its speaker dropped: kept, to put back.
+    this._typed = { at: Date.now(), text: t, as: as?.speaker.actor && !as.speaker.token ? as.speaker : null };
     return true;
   },
 
   /** On the sender's client, as a typed message is made: mark it, format it. */
   onPreCreate(message, data, options, userId) {
     if (userId !== game.user.id) return;
-    const typed = this._typed && Date.now() - this._typed.at < 3000;
-    if (!typed) return;
+    const typed = this._typed;
+    if (!typed || Date.now() - typed.at >= 3000) return;
     if (message.rolls?.length || message.flags?.[MODULE_ID]?.card) return;
     this._typed = null;
-    const raw = String(message.content ?? "");
+    const { raw, rolls } = typedOf(message.content, typed.text);
     const changes = { [`flags.${MODULE_ID}.chat`]: true, [`flags.${MODULE_ID}.raw`]: raw };
-    if (Settings.get("chatFormatting") && hasFormatting(raw)) changes.content = format(raw);
+    if (rolls.length) changes[`flags.${MODULE_ID}.rolls`] = rolls;
+    if (Settings.get("chatFormatting") && hasFormatting(raw)) changes.content = format(raw, { rolls });
+    if (typed.as) Object.assign(changes, { speaker: typed.as, style: CONST.CHAT_MESSAGE_STYLES.IC });
     message.updateSource(changes);
   },
 
   /** GM: a line of narration (in chat, and across the stage). */
   narrate(text) {
     if (!game.user.isGM) throw new Error(L(`${LANG}.Error.GMOnly`));
-    const line = Settings.get("chatFormatting") ? format(text) : text;
+    const line = htmlOf(text);
     // In an element: bare text as a message's whole content trips modules that read it as a selector.
     const content = /^\s*</.test(String(line)) ? line : `<p>${line}</p>`;
     return ChatMessage.create({ content, speaker: { alias: L(`${LANG}.Stage.Narrator`) }, flags: { [MODULE_ID]: { narration: true } } });
@@ -173,16 +184,35 @@ export const Chat = {
 
   async edit(message) {
     if (!this.canEdit(message)) return null;
-    const raw = message.flags[MODULE_ID].raw ?? message.content;
+    const raw = rawOf(message);
     const text = await Compat.DialogV2.prompt({
       window: { title: L(`${LANG}.Chat.Edit`) },
       content: `<textarea name="text" rows="6" style="width:100%" autofocus>${esc(raw)}</textarea><p class="ncm-hint">${esc(L(`${LANG}.Chat.EditHint`))}</p>`,
       ok: { label: L(`${LANG}.Chat.Save`), callback: (event, button) => button.form.elements.text.value },
       rejectClose: false
     });
-    if (text === null || text === undefined || text === raw) return null;
-    const content = Settings.get("chatFormatting") && hasFormatting(text) ? format(text) : text;
-    return message.update({ content, [`flags.${MODULE_ID}.raw`]: text, [`flags.${MODULE_ID}.edited`]: true });
+    if (!text?.trim() || text === raw) return null;
+    const rolls = await this._rolls(text, message);
+    return message.update({ content: htmlOf(text, rolls), [`flags.${MODULE_ID}.raw`]: text, ...(rolls.length ? { [`flags.${MODULE_ID}.rolls`]: rolls } : {}), [`flags.${MODULE_ID}.edited`]: true });
+  },
+
+  /**
+   * The results of an edited message's inline rolls: those it had stay as rolled (also one taken out, so
+   * it can't be put back for another try), new ones are rolled now, as Foundry does on sending only.
+   */
+  async _rolls(text, message) {
+    const rolls = [...(message.flags[MODULE_ID].rolls ?? [])];
+    const had = rolls.map((r) => r.typed);
+    for (const typed of text.match(ROLLS) ?? []) {
+      const i = had.indexOf(typed);
+      if (i >= 0) {
+        had.splice(i, 1);
+        continue;
+      }
+      const html = await Compat.TextEditor.enrichHTML(typed, { documents: false, secrets: false, links: false, rolls: true, custom: false, rollData: message.getRollData?.() ?? {} });
+      if (html !== typed) rolls.push({ typed, html });
+    }
+    return rolls;
   },
 
   /** Your last typed message (the newest one you may edit). */
@@ -321,7 +351,7 @@ export const Chat = {
       callback: run((p) => {
         if (p.trim().toLowerCase() === "all") return Stage.clear();
         const c = p.trim() ? Stage.findCast(p) : Stage.cast.find((x) => x.id === Stage.speaker);
-        if (!c) throw new Error(L(`${LANG}.Stage.NoActor`, { name: p }));
+        if (!c) throw new Error(p.trim() ? L(`${LANG}.Stage.NoActor`, { name: p }) : L(`${LANG}.Stage.NotSpeaking`));
         return Stage.remove(c.id);
       }),
       autocompleteCallback: (menu, alias, p) => entries("/unstage", [...Stage.cast.map((c) => c.name), ...(game.user.isGM ? ["all"] : [])].filter((n) => n.toLowerCase().startsWith(p.toLowerCase()))) });
@@ -344,10 +374,13 @@ export const Chat = {
   }
 };
 
-/** A message's words, for the log. */
+/** What was typed for a message (older ones kept Foundry's <br>). */
+const rawOf = (message) => String(message.flags?.[MODULE_ID]?.raw ?? message.content ?? "").replace(/<br\s*\/?>/gi, "\n");
+
+/** A message's words, for the log: its inline rolls as what they came to. */
 function plain(message) {
-  const raw = message?.flags?.[MODULE_ID]?.raw;
-  if (raw) return raw;
+  const flags = message?.flags?.[MODULE_ID];
+  if (flags?.raw) return (flags.rolls ?? []).reduce((text, r) => text.replace(r.typed, () => r.html.replace(/<[^>]+>/g, "").trim()), rawOf(message));
   const d = typeof document !== "undefined" ? document.createElement("div") : null;
   if (!d) return String(message?.content ?? "").replace(/<[^>]+>/g, "");
   d.innerHTML = message?.content ?? "";
