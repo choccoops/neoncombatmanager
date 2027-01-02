@@ -477,8 +477,10 @@ test("the concealed flag and the never lists: gone for a stranger, still there f
   asGM(true);
   const item = [...to.actor.items].find((i) => i.name === "Ajax");
   const controls = [];
-  Hooks.callAll("getHeaderControlsItemSheetV2", { document: item }, controls);
+  const renders = [];
+  Hooks.callAll("getHeaderControlsItemSheetV2", { document: item, render: async (o) => renders.push(o) }, controls);
   await controls[0].onClick();
+  assert.deepEqual(renders, [{ window: {} }], "its header menu is drawn again, to say what the next click does");
   assert.equal(item.flags[M].concealed, true);
   assert.notEqual(Hover.itemControl(item).label, controls[0].label);
   asGM(false);

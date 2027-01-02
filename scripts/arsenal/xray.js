@@ -84,7 +84,7 @@ export function clearSight(from, to, walls) {
 
 /**
  * The outline someone gets in a way of seeing, pure: a colour, or null for nothing to show.
- * Low Light shows everyone there in its green; Infrared and UV show bodies by their heat (warm
+ * Low Light and UV show everyone there, in green and in violet; Infrared shows bodies by their heat (warm
  * or cold), and nothing where there's no heat to read (Thermal Damping under running camo, a
  * crate).
  */
@@ -94,8 +94,8 @@ export function sensedColor(mode, heat) {
 }
 
 /**
- * How someone enhanced sight shows is drawn, pure: "image" (Low Light: the token itself, as an
- * image intensifier shows it, in its green), or "heat" (Infrared, UV: its shape filled with its
+ * How someone enhanced sight shows is drawn, pure: "image" (Low Light, UV: the token itself, in
+ * the mode's green or violet), or "heat" (Infrared: its shape filled with its
  * heat, a warm body bright, a cold one dark and hard-edged).
  */
 export const sensedLook = (mode) => (HEAT_MODES.includes(mode) ? "heat" : "image");
@@ -218,7 +218,7 @@ export const Xray = {
         fx.filter("Glow", { color: m.color, distance: 4, outerStrength: 1.2, innerStrength: 0, quality: 0.2 })
           .xray(true).zIndex(20).persist().locally().fadeIn(250).fadeOut(250);
       } else if (m.look === "heat") {
-        // Infrared, UV: the shape, filled with its heat. A warm body burns bright from the core out; a cold one is flat and dark with a hard edge.
+        // Infrared: the shape, filled with its heat. A warm body burns bright from the core out; a cold one is flat and dark with a hard edge.
         const warm = m.heat === "warm";
         fx.filter("ColorMatrix", { saturate: -1, brightness: warm ? 2.6 : 0.9, contrast: warm ? -0.6 : 0.2 }).tint(m.color)
           .filter("Glow", { color: m.color, distance: warm ? 12 : 4, outerStrength: warm ? 3 : 1.2, innerStrength: warm ? 3 : 0.6, quality: 0.2 })

@@ -257,7 +257,12 @@ test("each player keeps their own layout, and can give one character a layout of
   const hazel = makeActor({ name: "Hazel", owners: [player.id] });
   assert.deepEqual(Hud.layoutFor(vee), Lay.template(), "the template to start");
   const mine = Lay.setGroup(Lay.template(), "net", { hidden: true });
+  const draw = Hud.render;
+  let drawn = 0;
+  Hud.render = async () => { drawn += 1; };
   await Hud.saveLayout(mine);
+  assert.equal(drawn, 1, "the HUD is drawn with it by the time it's saved");
+  Hud.render = draw;
   assert.equal(Hud.layoutFor(hazel).groups.find((g) => g.id === "net").hidden, true, "for all my characters");
   const veeOnly = Lay.moveGroup(mine, "weapons", -1);
   await Hud.saveLayout(veeOnly, vee);
@@ -472,6 +477,111 @@ test("scopes: how far each sees, read from its card; the Scope action raises a t
   assert.ok(!catalog(actor, { token: doc }).weapons.some((w) => String(w.key).startsWith("zoom:") || (w.buttons ?? []).some((b) => b.key.startsWith("zoom:"))));
   await Settings.set("scopeVision", true);
   ui.notifications.info = info;
+});
+
+/** A token as Foundry V13 has it: saved data apart from prepared, unlimited ranges prepared as Infinity, non-finite ones refused, flags merged. */
+function v13Token({ sight = {}, modes = [], light = {} } = {}) {
+  const src = { sight: { enabled: true, range: 0, angle: 360, ...sight }, detectionModes: modes, light: { dim: 0, bright: 0, angle: 360, color: null, alpha: 0.5, ...light }, flags: {} };
+  const copy = (x) => JSON.parse(JSON.stringify(x));
+  const doc = {
+    id: "v13", name: "Vee", _source: src, sent: [], errors: 0, parent: { dimensions: { size: 100, distance: 2, sceneWidth: 3000, sceneHeight: 4000 }, grid: { units: "m" } },
+    prepare() {
+      this.flags = copy(src.flags);
+      this.light = { ...src.light, color: src.light.color === null ? null : { css: src.light.color } };
+      this.sight = { ...src.sight, range: src.sight.range ?? Infinity };
+      this.detectionModes = src.detectionModes.map((m) => ({ ...m, range: m.range ?? Infinity }));
+      if (!this.detectionModes.some((m) => m.id === "lightPerception")) this.detectionModes.push({ id: "lightPerception", enabled: true, range: Infinity });
+      if (!this.detectionModes.some((m) => m.id === "basicSight")) this.detectionModes.push({ id: "basicSight", enabled: true, range: this.sight.range });
+    },
+    async update(u) {
+      const bad = (r) => r !== null && !Number.isFinite(r);
+      if (this.refuse || (u.detectionModes ?? []).some((m) => bad(m.range)) || ("sight.range" in u && bad(u["sight.range"])) || (u.light && u.light.color !== null && typeof u.light.color !== "string")) {
+        this.errors++;
+        return undefined;
+      }
+      this.sent.push(u);
+      const merge = (a, b) => {
+        for (const [k, v] of Object.entries(b)) {
+          if (v && typeof v === "object" && !Array.isArray(v) && a[k] && typeof a[k] === "object") merge(a[k], v);
+          else a[k] = v;
+        }
+      };
+      for (const [k, v] of Object.entries(u)) {
+        const parts = k.split(".");
+        const last = parts.pop();
+        let at = src;
+        for (const p of parts) at = at[p] ??= {};
+        if (last.startsWith("-=")) delete at[last.slice(2)];
+        else merge(at, { [last]: v === undefined ? v : copy(v) });
+      }
+      this.prepare();
+      return this;
+    }
+  };
+  doc.prepare();
+  return doc;
+}
+
+test("scopes on a V13 token: what's saved is what's written, never Foundry's prepared Infinity; a refused change isn't announced", async () => {
+  const { Scope } = await import("../scripts/arsenal/scope.js");
+  const { Far } = await import("../scripts/senses/far.js");
+  const { Senses } = await import("../scripts/senses/senses.js");
+  const { Settings } = await import("../scripts/settings.js");
+  const kept = Object.fromEntries(["scopeVision", "scopeAngle", "sightRange", "sightBase", "torchAction"].map((k) => [k, Settings.get(k)]));
+  for (const [k, v] of Object.entries({ scopeVision: true, scopeAngle: 20, sightRange: true, sightBase: 50, torchAction: true })) await Settings.set(k, v);
+  const actor = makeActor({ name: "Vee" }, [
+    { _id: "tele", name: "TeleOptics", type: "cyberware", system: { isInstalled: true, description: { value: "See detail to 800m/yds." } } },
+    { _id: "binos", name: "Binoculars", type: "gear", system: { equipped: "carried", description: { value: "2–3× magnification." } } },
+    { _id: "gun", name: "Sniper Rifle", type: "weapon", system: { isRanged: true, equipped: "equipped", weaponType: "sniperRifle", description: { value: "<p><strong>Built-in:</strong> Long Scope</p>" } } },
+    { _id: "lamp", name: "Flashlight", type: "gear", system: { equipped: "carried", description: { value: "100m/yd beam." } } }
+  ]);
+  const said = [];
+  const info = ui.notifications.info;
+  ui.notifications.info = (m) => said.push(m);
+  const at = (d) => [d._source.sight.range, d._source.sight.angle, d._source.detectionModes];
+  try {
+    // Nothing saved but the defaults: the eyes, then the gun's own scope, then binoculars, then off.
+    const doc = v13Token();
+    assert.equal(await Scope.toggle(actor, "zoom:eyes", { token: doc }), true);
+    assert.deepEqual(at(doc), [100, 20, []], "to the edge of the scene, down the scope's cone");
+    assert.ok(!("detectionModes" in doc.sent[0]), "no senses of its own to change");
+    assert.equal(Far.reachOf(doc).scope, 800);
+    assert.equal(await Scope.toggle(actor, "zoom:gun", { token: doc }), true);
+    assert.deepEqual([Scope.active(doc).key, Far.reachOf(doc).scope], ["zoom:gun", 100]);
+    doc.parent.dimensions.sceneWidth = 30000;
+    assert.equal(await Scope.toggle(actor, "zoom:binos", { token: doc }), true);
+    assert.equal(doc._source.sight.range, 150, "three times the naked eye's 50");
+    assert.equal(Far.reachOf(doc).scope, 150, "not the distance of the scope before it");
+    assert.equal(await Scope.toggle(actor, "zoom:binos", { token: doc }), false);
+    assert.deepEqual([...at(doc), Scope.active(doc)], [0, 360, [], null]);
+
+    // Limited senses go up and come back; one with no limit stays null. Eyes with no limit are left alone.
+    const modes = [{ id: "basicSight", enabled: true, range: 10 }, { id: "lightPerception", enabled: true, range: null }];
+    const night = v13Token({ sight: { range: null }, modes });
+    assert.equal(await Scope.toggle(actor, "zoom:gun", { token: night }), true);
+    assert.deepEqual([night._source.sight.range, night._source.detectionModes.map((m) => m.range)], [null, [100, null]]);
+    assert.equal(Scope.active(night).range, 100);
+    assert.equal(await Scope.toggle(actor, "zoom:gun", { token: night }), false);
+    assert.deepEqual(at(night), [null, 360, modes]);
+    assert.equal(doc.errors + night.errors, 0);
+
+    // Refused: nothing is up, and nothing says it is.
+    said.length = 0;
+    const no = v13Token();
+    no.refuse = true;
+    assert.equal(await Scope.toggle(actor, "zoom:eyes", { token: no }), null);
+    assert.deepEqual([said, Scope.active(no)], [[], null]);
+
+    // A torch gives back the light as saved, its colour included.
+    const lit = v13Token({ light: { dim: 4, bright: 2, color: "#00ff00" } });
+    await Senses.toggleTorch(actor, { token: lit });
+    assert.equal(lit._source.light.dim, 100);
+    await Senses.toggleTorch(actor, { token: lit });
+    assert.deepEqual([lit._source.light.dim, lit._source.light.color, lit.errors], [4, "#00ff00", 0]);
+  } finally {
+    ui.notifications.info = info;
+    for (const [k, v] of Object.entries(kept)) await Settings.set(k, v);
+  }
 });
 
 test("ways of seeing and a torch: what gives them, switching one on, what heat shows, and the light a torch throws", async () => {

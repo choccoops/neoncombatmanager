@@ -574,12 +574,15 @@ export const Arsenal = {
           // Cover in the way (a charged Tech shot goes through Thin cover): the card says so, and the damage card can hit it.
           // Someone aboard: range to the vehicle, their own REF and dodge, and no cover from it but their seat's bulletproof glass.
           const who = inside(t);
-          const cover = Cover.forShot(token, t, { throughThin: tag.charged && !sp?.noThrough, throughThick: tag.charged && sp?.throughThick ? 1 : 0, rider: who ? picked.actorUuid : null });
+          const through = { throughThin: tag.charged && !sp?.noThrough, throughThick: tag.charged && sp?.throughThick ? 1 : 0, rider: who ? picked.actorUuid : null };
+          const cover = Cover.forShot(token, t, { ...through, bounced: !!tag.ricochet });
+          // A ricochet comes round the cover between them (2070 Ch07): the card says what it went round.
+          const round = tag.ricochet && !cover ? Cover.forShot(token, t, through)?.label : null;
           const behind = shielded.swapped.find((s) => s.shield === t.name)?.holder;
           // A solid floor between the two (another floor of the building, no opening they share): no shot.
           const floor = Levels.floorBetween(token, t);
           const def = who ?? t.actor;
-          tag.hits.push({ name: t.name, dv, ref: CPR.stat(def, "ref"), dodge: !Hold.cantDodge(def) && !Attachments.pinned(def) && Defense.ability(def, { attacker: actor, ricochet: tag.ricochet }).can, ...(who ? { who: aboard[t.id].name } : {}), ...(cover ? { cover } : {}), ...(behind ? { shieldFor: behind } : {}), ...(floor ? { floor: true } : {}) });
+          tag.hits.push({ name: t.name, dv, ref: CPR.stat(def, "ref"), dodge: !Hold.cantDodge(def) && !Attachments.pinned(def) && Defense.ability(def, { attacker: actor, ricochet: tag.ricochet }).can, ...(who ? { who: aboard[t.id].name } : {}), ...(cover ? { cover } : {}), ...(round ? { round } : {}), ...(behind ? { shieldFor: behind } : {}), ...(floor ? { floor: true } : {}) });
         }
         tag.dv = tag.hits[0]?.dv ?? null;
         // A charged Wallpuncher's Autofire rating is one higher.
@@ -588,7 +591,7 @@ export const Arsenal = {
     }
     if (kind === "damage" && info.ranged && !info.area && token && targets.length) {
       const charged = !!Rebuilds.state(actor, item).fired;
-      const cover = targets.map((t) => ({ name: t.name, ...Cover.forShot(token, t, { throughThin: charged && !sp?.noThrough, throughThick: charged && sp?.throughThick ? 1 : 0, rider: inside(t) ? picked.actorUuid : null }) })).filter((c) => c.kind);
+      const cover = targets.map((t) => ({ name: t.name, ...Cover.forShot(token, t, { throughThin: charged && !sp?.noThrough, throughThick: charged && sp?.throughThick ? 1 : 0, rider: inside(t) ? picked.actorUuid : null, bounced: !!state.rico }) })).filter((c) => c.kind);
       if (cover.length) tag.cover = cover;
       if (cover.length && sp?.coverBreach) tag.coverBreach = sp.coverBreach;
     }
@@ -974,6 +977,8 @@ export const Arsenal = {
         if (h.dodge) line += ` ${L(`${LANG}.Arsenal.HitCheck.dodge`)}`;
         const cover = a.hits.find((x) => x.name === h.name)?.cover;
         if (cover) line += ` ${L(`${LANG}.Cover.${cover.self ? "Shooting" : "Behind"}`, { cover: esc(cover.label), hp: cover.hp })}`;
+        const round = a.hits.find((x) => x.name === h.name)?.round;
+        if (round) line += ` ${L(`${LANG}.Cover.Round`, { cover: esc(round) })}`;
         const shieldFor = a.hits.find((x) => x.name === h.name)?.shieldFor;
         if (shieldFor) line += ` ${L(`${LANG}.Hold.Takes`, { holder: esc(shieldFor) })}`;
         const who = a.hits.find((x) => x.name === h.name)?.who;

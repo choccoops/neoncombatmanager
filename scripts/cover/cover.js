@@ -142,9 +142,10 @@ export const Cover = {
    * from doesn't count; a charged Tech shot goes through Thin cover (`throughThick`: and that many
    * layers of Thick). `rider`: the shot is at someone aboard the vehicle whose token `to` is (the
    * uuid its seat lists them by; they have no token of their own): the vehicle isn't their cover,
-   * their seat's bulletproof glass is.
+   * their seat's bulletproof glass is. `bounced`: a ricochet comes round what stands between the
+   * two (2070 Ch07), so only the glass of the seat the target is in still counts.
    */
-  between(from, to, { throughThin = false, throughThick = 0, rider = null } = {}) {
+  between(from, to, { throughThin = false, throughThick = 0, rider = null, bounced = false } = {}) {
     if (!this.on || !from || !to) return null;
     const scene = (to.document ?? to).parent ?? canvas?.scene;
     const grid = this.grid(scene);
@@ -157,7 +158,7 @@ export const Cover = {
     const toDoc = to.document ?? to;
     const seat = rider ? Vehicles.seatOf(toDoc.actor, rider) : null;
     const { ride, glass } = seat ? { ride: toDoc.id, glass: readGlassCover(toDoc, seat) } : this.riding(to, scene);
-    const hit = coverFor(a, b, { walls, pieces, lean: (LEAN_METRES / grid.distance) * grid.size, exclude: ids, throughThin, throughThick, ride, glass });
+    const hit = coverFor(a, b, { walls: bounced ? [] : walls, pieces: bounced ? pieces.filter((p) => p.id === ride) : pieces, lean: (LEAN_METRES / grid.distance) * grid.size, exclude: ids, throughThin, throughThick, ride, glass });
     return hit ? this.ref(hit.cover, hit.section, scene) : null;
   },
 

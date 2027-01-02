@@ -1096,3 +1096,65 @@ test("every string the feature uses is in the language file", () => {
   const mine = [...missingKeys].filter((k) => /Occupants|occupant/i.test(k));
   assert.deepEqual(mine, []);
 });
+
+test("a ricochet comes round the cover between them: the attack card says so, and neither card offers the cover", async () => {
+  const { Arsenal } = await import("../scripts/arsenal/arsenal.js");
+  const { Rebuilds } = await import("../scripts/arsenal/rebuilds.js");
+  const { Cover } = await import("../scripts/cover/cover.js");
+  const { Compat } = await import("../scripts/compat.js");
+  const { Dv } = await import("../scripts/arsenal/dv.js");
+  game.tables = { getName: (name) => (name === "DV Pistol" ? { results: [{ range: [0, 50], description: "15" }] } : null) };
+  Dv.clear();
+  asGM(true);
+  await Settings.set("coverOn", true);
+  await Settings.set("arsenalHitCheck", true);
+  const shooter = makeActor({ name: "Ray" }, [{ _id: "pw", name: "Heavy Pistol (Power)", type: "weapon", system: { isRanged: true, weaponType: "heavyPistol", dvTable: "DV Pistol", damage: "3d6", rof: 2, fireModes: {}, installedItems: { list: [] } } }]);
+  for (const i of shooter.items) i.actor = shooter;
+  const from = makeToken(shooter, 0);
+  const to = makeToken(makeActor({ name: "Ganger" }), 800);
+  shooter.getActiveTokens = () => [from];
+  const walls = scene.walls;
+  const el = Compat.element;
+  const doc = globalThis.document;
+  scene.walls = [{ id: "cw", c: [500, -200, 500, 400], door: 0, ds: 0, move: 20, sight: 20, light: 20, sound: 20, flags: { [M]: { cover: { material: "concrete", thickness: "thick" } } } }];
+  let box = null;
+  globalThis.document = { createElement: () => ({ querySelector: () => null, querySelectorAll: () => [] }) };
+  Compat.element = () => ({ querySelector: (sel) => (sel === ".rollcard" ? { after: (x) => (box = x) } : null) });
+  const show = (tag) => {
+    Arsenal.decorate({ flags: { [M]: { arsenal: { ...tag, total: 20 } } }, content: "" }, {});
+    return box.innerHTML;
+  };
+  try {
+    game.user.targets = new Set([to]);
+    const gun = shooter.items.get("pw");
+    await Arsenal.preRoll(gun, attackRoll());
+    assert.equal(Arsenal.pending.tag.hits[0].cover.kind, "wall");
+    assert.match(show(Arsenal.pending.tag), /Behind Concrete/);
+    await Arsenal.preRoll(gun, damageRoll());
+    assert.equal(Arsenal.pending.tag.cover.length, 1);
+
+    await Rebuilds.toggleRicochet(shooter, gun);
+    await Arsenal.preRoll(gun, attackRoll());
+    const a = Arsenal.pending.tag;
+    assert.equal(a.ricochet, true);
+    assert.equal(a.hits[0].cover, undefined);
+    assert.match(a.hits[0].round, /Concrete/);
+    const html = show(a);
+    assert.ok(!/Behind Concrete/.test(html));
+    assert.match(html, /Ricocheted around Concrete/);
+    await Arsenal.preRoll(gun, damageRoll());
+    assert.equal(Arsenal.pending.tag.cover, undefined, "its damage isn't the cover's");
+
+    // The next shot is a straight one again.
+    await Arsenal.preRoll(gun, attackRoll());
+    assert.equal(Arsenal.pending.tag.hits[0].cover.kind, "wall");
+    assert.equal(Cover.forShot(from, to, { bounced: true }), null);
+  } finally {
+    delete game.tables;
+    Dv.clear();
+    scene.walls = walls;
+    Compat.element = el;
+    globalThis.document = doc;
+    game.user.targets = new Set();
+  }
+});

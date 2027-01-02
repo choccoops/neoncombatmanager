@@ -81,7 +81,7 @@ export const Hover = {
       this.close();
     });
     Hooks.on("getHeaderControlsItemSheetV2", (sheet, controls) => {
-      const b = this.itemControl(sheet?.item ?? sheet?.document);
+      const b = this.itemControl(sheet?.item ?? sheet?.document, sheet);
       if (b) controls.unshift(b);
     });
     this._again = debounce(() => this.refresh(), 60);
@@ -468,12 +468,16 @@ export const Hover = {
   /* ---------------------------------------- */
 
   /** The item sheet's header control: keep it off the panel for those it doesn't belong to, or don't. GM. */
-  itemControl(item) {
+  itemControl(item, sheet = null) {
     if (!game.user?.isGM || !item || !(["weapon", "armor"].includes(item.type) || (item.type === "cyberware" && item.system?.isWeapon))) return null;
     const on = !!item.flags?.[MODULE_ID]?.[CONCEALED_FLAG];
     return {
       label: `${LANG}.HoverInfo.${on ? "Reveal" : "Conceal"}`, icon: `fa-solid ${on ? "fa-eye" : "fa-eye-slash"}`, action: "ncmConcealItem",
-      onClick: () => item.setFlag(MODULE_ID, CONCEALED_FLAG, !item.flags?.[MODULE_ID]?.[CONCEALED_FLAG])
+      onClick: async () => {
+        await item.setFlag(MODULE_ID, CONCEALED_FLAG, !item.flags?.[MODULE_ID]?.[CONCEALED_FLAG]);
+        // A sheet draws its header menu once, as it opens: asked for its window again, it says what the next click does.
+        await sheet?.render?.({ window: {} });
+      }
     };
   },
 

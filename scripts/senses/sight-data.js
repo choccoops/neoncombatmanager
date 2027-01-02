@@ -17,6 +17,18 @@
 /** The detection mode a token picks others out by where there's light. */
 export const LIGHT = "lightPerception";
 
+/** A range as Foundry keeps it: a finite number, or null for no limit (its prepared data says Infinity, which it won't save). */
+export const savedRange = (range) => (range === null || range === undefined || range === "" || !Number.isFinite(Number(range)) ? null : Number(range));
+
+/** Detection modes as they can be saved: { id, enabled, range } each, an unlimited range as null. */
+export const savedModes = (modes) => (Array.isArray(modes) ? modes : []).map((m) => ({ id: m.id, enabled: m.enabled !== false, range: savedRange(m.range) }));
+
+/**
+ * A token's own detection modes, as saved. Foundry V13's prepared list isn't that: it adds light
+ * perception and basic sight to every token that sees, and turns "no limit" into Infinity.
+ */
+export const modesOf = (doc) => savedModes(doc?._source?.detectionModes ?? doc?.detectionModes);
+
 /**
  * A token's detection modes with light perception held to a range.
  * @param {{id: string, enabled?: boolean, range?: number|null}[]} modes - as the token has them saved
@@ -24,7 +36,7 @@ export const LIGHT = "lightPerception";
  * @returns {{ modes: object[], was: object|null, changed: boolean }} was: the entry as it was (null: there was none)
  */
 export function withRange(modes = [], range = 50) {
-  const list = (Array.isArray(modes) ? modes : []).map((m) => ({ id: m.id, enabled: m.enabled !== false, range: m.range ?? null }));
+  const list = savedModes(modes);
   const i = list.findIndex((m) => m.id === LIGHT);
   const was = i >= 0 ? { ...list[i] } : null;
   const r = Math.max(1, Math.round(Number(range) || 50));
@@ -35,10 +47,10 @@ export function withRange(modes = [], range = 50) {
 
 /** The same modes with light perception put back as it was (taken out, when there was none). */
 export function withoutRange(modes = [], was = null) {
-  const list = (Array.isArray(modes) ? modes : []).map((m) => ({ id: m.id, enabled: m.enabled !== false, range: m.range ?? null }));
+  const list = savedModes(modes);
   const i = list.findIndex((m) => m.id === LIGHT);
   if (i < 0) return list;
-  if (was) list[i] = { id: LIGHT, enabled: was.enabled !== false, range: was.range ?? null };
+  if (was) list[i] = { id: LIGHT, enabled: was.enabled !== false, range: savedRange(was.range) };
   else list.splice(i, 1);
   return list;
 }

@@ -14,7 +14,8 @@ import { debounce, L } from "../util.js";
  *   glasses or a helmet that has it switches one on. While it's on their sight penalties
  *   (darkness, smoke, fog, the weather's obscurement) are gone, and their screen takes that
  *   mode's look (scripts/neonfx/screen.js) while their token is the one being looked through.
- * - Heat: in Infrared or UV, the bodies they can see show warm or cold on their screen alone:
+ * - Heat: in Infrared, the bodies they can see show warm or cold on their screen alone (UV has
+ *   no heat: it shows blood, and what the GM marks as UV-only):
  *   people and animals warm; a Full Body Conversion (as Neon Hub's Full Borg module marks it,
  *   else by its chrome's name) cold unless Realskinn covers it; Thermal
  *   Damping on running Optical Camo, nothing.
@@ -160,7 +161,9 @@ export const Senses = {
   async setTorch(doc, torch) {
     const held = doc.flags?.[MODULE_ID]?.[TORCH_FLAG];
     if (torch) {
-      const was = held?.was ?? { dim: doc.light?.dim ?? 0, bright: doc.light?.bright ?? 0, angle: doc.light?.angle ?? 360, color: doc.light?.color ?? null, alpha: doc.light?.alpha ?? 0.5, luminosity: doc.light?.luminosity ?? 0.5, attenuation: doc.light?.attenuation ?? 0.5 };
+      // As saved: the prepared light has its colour as an object, and whatever a module changed on the fly.
+      const now = doc._source?.light ?? doc.light;
+      const was = held?.was ?? { dim: now?.dim ?? 0, bright: now?.bright ?? 0, angle: now?.angle ?? 360, color: now?.color ?? null, alpha: now?.alpha ?? 0.5, luminosity: now?.luminosity ?? 0.5, attenuation: now?.attenuation ?? 0.5 };
       const light = torchLight({ range: torch.range, angle: Number(Settings.get("torchAngle")) || 60, max: this._max(doc) });
       await doc.update({ light, [`flags.${MODULE_ID}.${TORCH_FLAG}`]: { by: torch.by, was } });
     } else if (held) await doc.update({ light: held.was ?? { dim: 0, bright: 0, angle: 360 }, [`flags.${MODULE_ID}.-=${TORCH_FLAG}`]: null });

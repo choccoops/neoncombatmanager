@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.92.9
+
+Fixes from live tests on Foundry 13.
+
+- **Scopes work again.** TeleOptics, binoculars and a gun's own scope failed with "range: must be a finite number": the
+  token's sight never changed and *Look across* kept asking for a scope. They now raise the token's sight and put it
+  back as it was. If Foundry refuses the change, nothing says the scope is up.
+- **Switching from one scope to another** no longer keeps the first one's distance for *Look across*.
+- **A ricochet leaves the cover out.** The attack card says what the shot went around, and the damage card no longer
+  offers to hit that cover. The bulletproof glass of the seat a target sits in still counts.
+- **Next round** now shows for the Sovereign, Igla, Cleaver and Triple Threat too, whose cards word it differently.
+- **Never mention to others** changes to *Mention to others again* as soon as it's clicked, without reopening the sheet.
+- **The Action HUD** shows a new layout as soon as it's saved.
+- The README now says what the module does: heat shows in Infrared; UV shows blood and *Visible only in UV* marks.
+
 ## 1.92.8
 
 Neon Chat formats like Discord across several lines, and the stage handles a full cast.

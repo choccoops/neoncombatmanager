@@ -165,7 +165,7 @@ health*, a Biomon Link shows its members' HP, and a name shows only where the to
 A token that's hidden, secret, out of sight or cloaked tells players nothing, not even its distance.
 
 **Keep an item secret.** In a weapon or armor's sheet, the GM's header menu has *Never mention to
-others*. Two settings do the same by a word in the name, or the whole name.
+others* (the ⋮ menu at the top of the window). Two settings do the same by a word in the name, or the whole name.
 
 **Pin it.** Set a key for *Show or hide info on my target* in Configure Controls. It opens the info
 on your target and keeps it up; press it again, or Escape, to close it. Held, it closes when you let go.
@@ -1179,7 +1179,7 @@ on the scene. A damage roll for an area draws no Tarot card.
 
 | | |
 | --- | --- |
-| Power | a Critical Injury's Bonus Damage +5 (on the damage card). **Ricochet**: a switch on the HUD's weapon (and the *Weapon Rebuilds* macro) for the next shot: −4, can't be dodged (an Aimed Shot ricochet only takes the −8); a Ricochet Compensator makes it −3. A ricochet whines. |
+| Power | a Critical Injury's Bonus Damage +5 (on the damage card). **Ricochet**: a switch on the HUD's weapon (and the *Weapon Rebuilds* macro) for the next shot: −4, can't be dodged (an Aimed Shot ricochet only takes the −8); a Ricochet Compensator makes it −3. It comes around the cover between the two, so the cards leave that cover out. A ricochet whines. |
 | Smart | +1 to ranged attacks with a Neuroport, Personal Link or Subdermal Grip (Neon Hub's Smart guns have the +1 in their attack modifier already, so without a link it comes off). With Improved Smart Ammunition, a miss by 5 or less gets an *Improved Smart retry* button: 14 + 1d10 against the same DV. |
 | Tech | **Charge**: a switch (it's the Move Action) that holds 20 Rounds or until fired, crackling on the token. The next non-explosive attack is ROF1 through Thin cover (noted on its card) and its damage ignores half the target's SP; a charged slug knocks the target Prone. |
 
@@ -1285,17 +1285,17 @@ on the scene. A damage roll for an area draws no Tarot card.
     that ablation.
   - **Gris Gris.** Its damage card has a button that rolls the NET-linked round: 2d6 (3d6 with a
     Critical Injury) plus Interface for a Netrunner, the highest quickhack DV that lands.
-  - **Magazines and barrels of several ammo types** (Hoichi Airgun, Double-Boom, Satara,
-    EarthBreaker, Uragan, Aero-Killer, Hurricane). A **Next round** button on the Action HUD
+  - **Magazines and barrels of several ammo types** (Hoichi Airgun, Double-Boom, Satara, Igla,
+    Cleaver, Sovereign, Triple Threat, EarthBreaker, Uragan, Aero-Killer, Hurricane, and any gun
+    with a Multi-Ammo Selector): any weapon whose card says so. A **Next round** button on the Action HUD
     chambers the next kind of ammo the character carries for the weapon; that shot's cards go
     by that round (its type and ablation), one comes off its stack and the loaded stack gets its
-    round back. The number of kinds a weapon can hold isn't checked, and a round's own damage
+    round back. Firing both barrels at once is by hand. The number of kinds a weapon can hold isn't checked, and a round's own damage
     dice aren't swapped in.
 
   Still the table's to run (a reminder at most): a rule tied to the Round a weapon is drawn, to
   a kill or to what happened to one particular target; dice rerolled; a charge that lasts to the end of the Turn; weapons with two modes
-  (the IronWind); magazines and barrels holding several ammo types (Cyberpunk RED loads one:
-  use *Change Ammo*); what a failed check does where it isn't a condition the module has; areas
+  (the IronWind); what a failed check does where it isn't a condition the module has; areas
   set off by a Critical Injury or a kill; and each Iconic's one-off rules.
 - **Smart's +1 by name.** A Smart gun's +1 is on the roll before its dialog opens as
   *Smart weapon +1*, and the card says so. Neon Hub's Smart guns keep the +1 in their own attack
@@ -1584,7 +1584,7 @@ gets an action for each on the Action HUD (Weapons group); one is on at a time. 
   Light, heat's false colour for Infrared, violet for UV. A player sees it for their own token;
   a GM while it is the one token selected.
 
-**Heat** (Infrared and UV). The bodies in sight show on that viewer's screen only: people and
+**Heat** (Infrared). The bodies in sight show on that viewer's screen only: people and
 animals glow warm; a Full Body Conversion (as Neon Hub's Full Borg module marks the character,
 else any chrome named `FBC ...`) is a cold outline, unless Realskinn
 Plating covers it; Thermal Damping with Optical Camo running shows nothing; the dead are cold.
@@ -1592,8 +1592,8 @@ It shows what the token already sees, never through walls.
 
 **Who's out in the dark.** With a way of seeing on, everyone the token has a clear line of sight
 to shows as an outline even where Foundry draws nobody (too dark, or past the token's own eyes),
-the way a Tech weapon's scope shows people behind thin cover: green in Low Light; by their heat
-in Infrared and UV. Click an outline, press the Target key over it, or use *Target who you see*
+the way a Tech weapon's scope shows people behind thin cover: green in Low Light; violet in UV;
+by their heat in Infrared. Click an outline, press the Target key over it, or use *Target who you see*
 on the Action HUD to target them, then fire. A wall that blocks sight blocks this too (setting
 *See who's out in the dark*).
 
@@ -1622,7 +1622,7 @@ throws a cone of light the way it faces, as far as the beam, and gets its own li
 it's switched off.
 
 Settings: *Low Light, Infrared and UV as actions* (off: the chrome cancels sight penalties all
-the time, as it used to, with no actions), *Heat, in Infrared and UV*, *Torch action*, *Torch's
+the time, as it used to, with no actions), *Heat in Infrared, blood in UV*, *Torch action*, *Torch's
 cone*.
 
 ## Blood
