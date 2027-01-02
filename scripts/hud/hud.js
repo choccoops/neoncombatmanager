@@ -197,13 +197,18 @@ export const Hud = {
   /** Keep a layout: for the player's characters, or one character. */
   async saveLayout(layout, actor = null) {
     const path = actor ? `flags.${MODULE_ID}.hud.actors.${actor.id}` : `flags.${MODULE_ID}.hud.layout`;
-    return game.user.update({ [path]: normalize(layout) });
+    const saved = await game.user.update({ [path]: normalize(layout) });
+    // Drawn before this says it's done, not a moment later with the rest of what changed.
+    await this.render();
+    return saved;
   },
 
   /** Drop a character's own layout (they go back to the player's). */
   async clearLayout(actor) {
     if (!this.hasOwn(actor)) return null;
-    return game.user.update({ [`flags.${MODULE_ID}.hud.actors.-=${actor.id}`]: null });
+    const saved = await game.user.update({ [`flags.${MODULE_ID}.hud.actors.-=${actor.id}`]: null });
+    await this.render();
+    return saved;
   },
 
   /* ---------------------------------------- */
@@ -364,7 +369,7 @@ export const Hud = {
     layout = setGroup(layout, "macros", { hidden: false });
     await this.saveLayout(layout, own ? actor : null);
     ui.notifications.info(L(`${LANG}.Hud.MacroAdded`, { name: macro.name }));
-    return this.render();
+    return null;
   },
 
   /** Drag by the grip; where it lands is kept (per browser). */

@@ -1259,6 +1259,10 @@ test("the R.N.Geezus! Blind Box, Chaos's reloads, Gris Gris's NET-linked rounds 
   assert.equal(P("The magazine holds up to 4 ammo types at once; pick one each shot.").mixed, 4);
   assert.equal(P("Each of its two barrels can hold a different ammo type; pick one each shot.").mixed, 2);
   assert.equal(P("Its magazine takes any number of ammo types at once; pick one each shot.").mixed, 99);
+  assert.equal(P("No capacity attachments. Each barrel holds its own ammo (slug or shell); fire one, or both at once if they match.").mixed, 2, "the Sovereign, the Igla");
+  assert.equal(P("Two barrels, 2 rounds, never more; each barrel holds its own ammo type.").mixed, 2, "the Cleaver");
+  assert.equal(P("Three 6-round cylinders, each with its own ammo type (reloaded separately); pick one each shot.").mixed, 3, "the Triple Threat");
+  assert.equal(P("Shotgun Shells only. Fire both barrels at once for +2d6 (5d6).")?.mixed, undefined, "two barrels of one kind");
 
   // The Blind Box: every number from 1 to 100 draws exactly one round; the odds are the Compendium's.
   let covered = 0;

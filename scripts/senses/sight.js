@@ -2,7 +2,7 @@ import { MODULE_ID } from "../constants.js";
 import { Compat } from "../compat.js";
 import { Settings } from "../settings.js";
 import { CPR } from "../cpr.js";
-import { withoutRange, clearShape, clearOutline, hazeBox, withinReach } from "./sight-data.js";
+import { modesOf, savedRange, withoutRange, clearShape, clearOutline, hazeBox, withinReach } from "./sight-data.js";
 import { debounce } from "../util.js";
 
 /**
@@ -27,9 +27,9 @@ export const BASE_FLAG = "sightBase";
 export function staleLimit(doc) {
   const held = doc?.flags?.[MODULE_ID]?.[BASE_FLAG];
   if (!held || doc.flags?.[MODULE_ID]?.scope) return null;
-  const now = (doc.detectionModes ?? []).find((m) => m.id === "lightPerception");
-  if (!now || now.range === null || now.range === undefined) return null;
-  return { enabled: held.was ? held.was.enabled !== false : true, range: held.was?.range ?? null };
+  const now = modesOf(doc).find((m) => m.id === "lightPerception");
+  if (!now || now.range === null) return null;
+  return { enabled: held.was ? held.was.enabled !== false : true, range: savedRange(held.was?.range) };
 }
 const HAZE = "ncmSightHaze";
 
@@ -159,8 +159,7 @@ export const Sight = {
   async release(doc) {
     const held = doc?.flags?.[MODULE_ID]?.[BASE_FLAG];
     if (!held || doc.flags?.[MODULE_ID]?.scope) return false;
-    const saved = doc._source?.detectionModes ?? doc.detectionModes ?? [];
-    await doc.update({ detectionModes: withoutRange(saved, held.was ?? null), [`flags.${MODULE_ID}.-=${BASE_FLAG}`]: null });
+    await doc.update({ detectionModes: withoutRange(modesOf(doc), held.was ?? null), [`flags.${MODULE_ID}.-=${BASE_FLAG}`]: null });
     return true;
   },
 
@@ -234,7 +233,7 @@ export const Sight = {
       viewer: token?.name ?? null,
       selected: canvas?.tokens?.controlled?.length ?? 0,
       character: doc ? this.fits(doc) : null,
-      lightPerception: light ? { enabled: light.enabled !== false, range: light.range ?? null } : null,
+      lightPerception: light ? { enabled: light.enabled !== false, range: savedRange(light.range) } : null,
       oldRangeOnToken: !!doc?.flags?.[MODULE_ID]?.[BASE_FLAG],
       lightRangePatched: (() => {
         let p = (globalThis.CONFIG?.Token?.objectClass ?? globalThis.Token)?.prototype ?? null;

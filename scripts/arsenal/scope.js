@@ -2,7 +2,7 @@ import { MODULE_ID, LANG } from "../constants.js";
 import { Settings } from "../settings.js";
 import { CPR } from "../cpr.js";
 import { scopeOf, better, scopedRange, scopeLabel, builtInScope } from "./scope-data.js";
-import { lightRange } from "../senses/sight-data.js";
+import { lightRange, modesOf, savedModes, savedRange } from "../senses/sight-data.js";
 import { L } from "../util.js";
 
 /**
@@ -15,6 +15,8 @@ import { L } from "../util.js";
  * same, whoever switches it off and after a reload.
  */
 export const SCOPE_FLAG = "scope";
+
+const sameModes = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export const Scope = {
   get on() {
@@ -129,31 +131,47 @@ export const Scope = {
       return null;
     }
     const now = this.active(doc);
-    if (now?.key === key) {
-      await this.lower(doc);
-      return false;
-    }
+    if (now?.key === key) return (await this.lower(doc)) ? false : null;
     const src = this.sources(actor).find((s) => s.key === key);
     if (!src) return null;
-    await this.raise(doc, src);
-    return true;
+    return (await this.raise(doc, src)) === null ? null : true;
   },
 
-  /** Up: the token sees as far as the scope does. What it saw before is kept. */
+  /** The token's own sight, as saved: { range (null: no limit), angle, modes }. Foundry won't save its prepared Infinity. */
+  _saved(doc) {
+    const sight = doc._source?.sight ?? doc.sight;
+    return { range: sight?.range === undefined ? 0 : savedRange(sight.range), angle: Number(sight?.angle) || 360, modes: modesOf(doc) };
+  },
+
+  /**
+   * Up: the token sees as far as the scope does. What it saw before is kept.
+   * @returns {Promise<number|null>} how far; null when Foundry didn't take the change
+   */
   async raise(doc, src) {
     const held = this.active(doc);
-    const modes = Array.isArray(doc.detectionModes) ? doc.detectionModes.map((m) => ({ id: m.id, enabled: m.enabled, range: m.range })) : null;
-    const was = held?.was ?? { range: Number(doc.sight?.range) || 0, angle: Number(doc.sight?.angle) || 360, modes };
+    const saved = this._saved(doc);
+    const was = held?.was ? { range: held.was.range === undefined ? 0 : savedRange(held.was.range), angle: Number(held.was.angle) || 360, modes: Array.isArray(held.was.modes) ? savedModes(held.was.modes) : saved.modes } : saved;
+    const unlimited = was.range === null;
+    const max = this._max(doc);
     // Unaided, they see as far as their eyes do in the dark or, with Sight range on, as far as they make people out.
-    const limited = lightRange(was.modes ?? []);
+    const limited = lightRange(was.modes);
     const eye = Settings.get("sightRange") ? Math.max(1, Number(Settings.get("sightBase")) || 50) : limited;
-    const range = scopedRange({ base: Number.isFinite(eye) ? Math.max(was.range, eye) : was.range, scope: src.scope, max: this._max(doc) });
+    const base = Number.isFinite(eye) ? Math.max(was.range ?? 0, eye) : was.range ?? (Number.isFinite(max) ? max : 0);
+    const range = scopedRange({ base, scope: src.scope, max });
     const angle = Number(Settings.get("scopeAngle")) || 0;
-    const update = { "sight.range": range, [`flags.${MODULE_ID}.${SCOPE_FLAG}`]: { key: src.key, name: src.name, scope: src.scope, range, was } };
+    // Both of the scope's fields every time: Foundry merges a flag into the one already there, and a
+    // magnification would keep the distance of the scope it replaced.
+    const scope = { range: src.scope.range ?? null, factor: src.scope.factor ?? null };
+    const update = { [`flags.${MODULE_ID}.${SCOPE_FLAG}`]: { key: src.key, name: src.name, scope, range, was } };
+    // Eyes with no limit already see past any scope.
+    if (!unlimited) update["sight.range"] = range;
     if (angle > 0 && angle < was.angle) update["sight.angle"] = angle;
     // Senses with a reach of their own (a limited basic sight, a limited light perception) reach as far too.
-    if (was.modes) update.detectionModes = was.modes.map((m) => (m.enabled !== false && Number.isFinite(Number(m.range)) && m.range !== null && Number(m.range) > 0 && Number(m.range) < range && ["basicSight", "lightPerception"].includes(m.id) ? { ...m, range } : m));
+    const modes = was.modes.map((m) => (m.enabled && m.range > 0 && m.range < range && ["basicSight", "lightPerception"].includes(m.id) ? { ...m, range } : m));
+    if (!sameModes(modes, saved.modes)) update.detectionModes = modes;
     await doc.update(update);
+    // Foundry says why itself when it turns an update down, and carries on: nothing is up then.
+    if (this.active(doc)?.key !== src.key) return null;
     const unit = doc.parent?.grid?.units || canvas?.scene?.grid?.units || "m";
     ui.notifications?.info(L(`${LANG}.Scope.Up`, { name: doc.name, scope: src.name, range, unit }));
     Hooks.callAll(`${MODULE_ID}.refreshUI`);
@@ -164,9 +182,13 @@ export const Scope = {
   async lower(doc) {
     const f = this.active(doc);
     if (!f) return false;
-    const update = { "sight.range": f.was?.range ?? 0, "sight.angle": f.was?.angle ?? 360, [`flags.${MODULE_ID}.-=${SCOPE_FLAG}`]: null };
-    if (Array.isArray(f.was?.modes)) update.detectionModes = f.was.modes;
+    const update = { "sight.range": f.was?.range === undefined ? 0 : savedRange(f.was.range), "sight.angle": Number(f.was?.angle) || 360, [`flags.${MODULE_ID}.-=${SCOPE_FLAG}`]: null };
+    if (Array.isArray(f.was?.modes)) {
+      const modes = savedModes(f.was.modes);
+      if (!sameModes(modes, modesOf(doc))) update.detectionModes = modes;
+    }
     await doc.update(update);
+    if (this.active(doc)) return false;
     Hooks.callAll(`${MODULE_ID}.refreshUI`);
     return true;
   },

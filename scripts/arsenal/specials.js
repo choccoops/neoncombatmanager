@@ -246,6 +246,12 @@ export function parseSpecials(html) {
   if (mixed) out.mixed = Number(mixed[1] ?? mixed[2]);
   else if (/two barrels can hold a different ammo type/i.test(t)) out.mixed = 2;
   else if (/any number of ammo types/i.test(t)) out.mixed = 99;
+  else if (/each barrel holds its own ammo/i.test(t)) out.mixed = 2;
+  else {
+    // "Three 6-round cylinders, each with its own ammo type"
+    const cylinders = t.match(/\b(two|three|four)\b[^.]*\bcylinders, each with its own ammo type/i);
+    if (cylinders) out.mixed = { two: 2, three: 3, four: 4 }[cylinders[1].toLowerCase()];
+  }
   if (new RegExp(`${START}No Aimed Shots[.,]`).test(t)) out.noAimed = true;
   if (/Power Rebuild can't ricochet/i.test(t)) out.noRicochet = true;
   // Chrome that's a weapon: claws that ignore light armor, an arc that stuns, a pair of blades used as one.

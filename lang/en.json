@@ -4046,6 +4046,7 @@
       "Repaired": "Cover repaired: {count}.",
       "ThickMove": "{name} is Thick cover: moving it takes BODY 10+ (2070 Core Rules, Ch07).",
       "Behind": "Behind {cover} ({hp} HP): the shot hits the cover, and at 0 HP the cover soaks this whole shot.",
+      "Round": "Ricocheted around {cover}: the cover takes nothing.",
       "Shooting": "That's cover: {cover} ({hp} HP) takes the shot.",
       "HitButton": "Hit the cover: {cover} ({name})",
       "BreachButton": "Breach: double damage to {cover} (within {metres}m)",
