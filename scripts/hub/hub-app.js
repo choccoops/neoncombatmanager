@@ -66,7 +66,8 @@ export class HubApp {
 
   async show({ view = null, focus = null, dossier = null } = {}) {
     if (view && VIEWS[view]) this.view = view;
-    if (!this.el) await this.build();
+    // (Asked for twice while the first is still loading: one window.)
+    if (!this.el) await (this._building ??= this.build().finally(() => { this._building = null; }));
     else this.setView(this.view);
     if (focus?.key) this.select(focus.key);
     if (focus && Number.isFinite(focus.x)) this.focus(focus.x, focus.y, focus.s ?? 1.4);
@@ -89,6 +90,8 @@ export class HubApp {
     this.svg = this.el.querySelector(".ncm-hub-svg");
     this._wire();
     this.setView(this.view);
+    // Selected before there was a map to show it on.
+    if (this.sel) this.select(this.sel);
     this.refreshClock();
     // The uplink boots: a sweep and a glitch while the map resolves.
     if (!FX.reduced()) {
@@ -308,6 +311,8 @@ export class HubApp {
   /** Select "p:<placeKey>", "d:<code>", "o:<outside name>", "s:<station>", "pin:<actorId>", "crew". */
   select(key) {
     this.sel = key;
+    // Still loading: build() selects it once the map is there.
+    if (!this.el) return;
     // Opening a place is how a player stops it pinging.
     if (key?.startsWith("p:") && !game.user.isGM && FX.markOpened(key.slice(2))) {
       this.svg.querySelector(`[data-sel="${CSS.escape(key)}"]`)?.classList.remove("is-new");

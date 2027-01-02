@@ -353,6 +353,9 @@ call itself.
   (if it's yours), else your character. The GM with nothing selected calls as the messenger's
   operator. An NPC without a number of its own answers on the number of the directory contact
   linked to it. No number, no call: the GM gives numbers in the messenger's Phone settings.
+- **The GM calling as an NPC**: with no number of its own, the NPC calls as the directory contact
+  linked to it. With no contact either, you're asked whether to give it a number in the messenger;
+  its calls from here then show as an unknown caller.
 - The **Biomon Link** has a phone button on each linkmate, and the **Night City Map** a Holocall
   button on each pinned character.
 - **What stops a call going out**: a **Comms Jam** quickhack, and a pin on the Night City Map

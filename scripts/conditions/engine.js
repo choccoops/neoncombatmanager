@@ -109,6 +109,48 @@ export const Conditions = {
     }
   },
 
+  /**
+   * The spare copies of conditions automation put on an actor: the same condition, placed for the same
+   * reason (the weather, a Wound State, a trigger, the condition that brought it), more than once. The
+   * queue keeps one client from making them; two clients writing at the same moment (the GM's account
+   * open twice) can. Every client keeps the same one, the lowest id. What a person placed is never
+   * counted, nor the same Critical Injury had twice (each has an item of its own).
+   * @returns {string[]} the effects to delete
+   */
+  spares(actor) {
+    const kept = new Map();
+    const out = [];
+    for (const e of actor?.effects ?? []) {
+      const f = e.flags?.[MODULE_ID] ?? {};
+      const why = [f[FLAGS.managed], f.trigger, f[FLAGS.alsoOf]];
+      if (!why.some(Boolean)) continue;
+      const c = Registry.ofEffect(e);
+      if (!c) continue;
+      const key = JSON.stringify([c.id, ...why, f[FLAGS.item]].map((x) => x ?? null));
+      const other = kept.get(key);
+      if (!other) kept.set(key, e.id);
+      else {
+        out.push(e.id > other ? e.id : other);
+        if (e.id < other) kept.set(key, e.id);
+      }
+    }
+    return out;
+  },
+
+  /** Delete an actor's spare copies, inside a queued job. The Critical Injury a marker stands for stays. */
+  async _dedupe(actor) {
+    const extra = actor?.isOwner ? this.spares(actor) : [];
+    if (extra.length) await this._delete(actor, extra, { [MODULE_ID]: { quiet: true, fromItem: true } });
+    return extra.length;
+  },
+
+  /** Clear the spare copies off everyone in play (active GM, on load). */
+  async tidy() {
+    for (const actor of this._actorsInPlay()) {
+      if (this.spares(actor).length) await this.queued(actor, () => this._dedupe(actor));
+    }
+  },
+
   /* ---------------------------------------- */
   /*  Adding and removing                     */
   /* ---------------------------------------- */
@@ -352,6 +394,10 @@ export const Conditions = {
     const actor = effect.parent;
     if (!c || actor?.documentName !== "Actor") return;
     Hooks.callAll(HOOKS.conditionAdded, actor, c, effect);
+    // Another client put the same one on at the same moment: one goes.
+    if (this._runs(userId) && this.spares(actor).length) {
+      this.queued(actor, () => this._dedupe(actor)).catch((err) => console.error(`${MODULE_ID} | clearing a second ${c.id}`, err));
+    }
     if (options?.[MODULE_ID]?.quiet || !this._runs(userId)) return;
     this._afterCreate(actor, c, effect, options).catch((err) => console.error(`${MODULE_ID} | after adding ${c.id}`, err));
   },

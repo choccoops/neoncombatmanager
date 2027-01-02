@@ -182,7 +182,45 @@ test("Holocall buttons: the GM opens an NPC's phone, a player their own, and any
   const options = [];
   Comms.actorMenu(options);
   assert.equal(options[0].condition({ dataset: { documentId: hazel.id } }), true);
+  assert.equal(options[0].condition({ dataset: { entryId: hazel.id } }), true, "as Foundry 13 marks its directory entries");
   asGM(true);
+  ncm.off();
+});
+
+test("the GM calls as an NPC with no number: as its contact, else with a number withheld, if they say so", async () => {
+  asGM(true);
+  const hazel = pc("Hazel");
+  const rogue = makeActor({ name: "Rogue", type: "mook", hasPlayerOwner: false });
+  const tyger = makeActor({ name: "Tyger", type: "mook", hasPlayerOwner: false });
+  const numbers = { [hazel.id]: "555-0142" };
+  const ncm = fakeMessenger({ numbers, contacts: [{ id: "k1", actorId: rogue.id, number: "555-0900" }] });
+  await Phone.call(hazel, { as: rogue });
+  assert.deepEqual(ncm.placed.at(-1), ["555-0142", { contactId: "k1" }]);
+
+  const service = [];
+  Object.assign(game.nightcity.callService, {
+    suggestNumbers: () => [{ number: "555-0777" }],
+    assignNumber: async ({ actorId, number }) => ((numbers[actorId] = number), { ok: true }),
+    placeCall: async (number, as) => (service.push([number, as]), { ok: true, call: { id: "anon1" } })
+  });
+  const { confirm } = Compat.DialogV2;
+  let asked = 0;
+  try {
+    Compat.DialogV2.confirm = async () => (asked++, false);
+    assert.equal(await Phone.call(hazel, { as: tyger }), null);
+    assert.equal(numbers[tyger.id], undefined, "No: nothing is given, nobody is called");
+    Compat.DialogV2.confirm = async () => (asked++, true);
+    assert.deepEqual(await Phone.call(hazel, { as: tyger }), { callId: "anon1", emergency: false });
+    await Phone.call(hazel, { as: tyger });
+  } finally {
+    Compat.DialogV2.confirm = confirm;
+  }
+  assert.equal(asked, 2, "asked once more only until they have a number");
+  assert.deepEqual(service, Array(2).fill(["555-0142", { actorId: tyger.id, anon: true }]));
+  // A number the GM gives them later in the messenger is shown like anyone's.
+  numbers[tyger.id] = "555-0888";
+  await Phone.call(hazel, { as: tyger });
+  assert.deepEqual(ncm.placed.at(-1), ["555-0142", { actorId: tyger.id }]);
   ncm.off();
 });
 

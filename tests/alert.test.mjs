@@ -338,10 +338,11 @@ test("the Awareness condition goes on once: asked for several times at once (the
   }
   await Promise.all([Alert.syncConditions(combat), Alert.syncConditions(combat), Alert.syncConditions(combat)]);
   assert.deepEqual(mooks.map(count), [1, 1], "one each, however many asked");
-  // Stacked by an older version: cleared down to one on the next look.
+  // Stacked by another client: down to one again as they arrive, and still one after the next look.
   await Conditions.add("awareAlert", mooks[0], { managed: "ladder", allowDuplicates: true });
   await Conditions.add("awareAlert", mooks[0], { managed: "ladder", allowDuplicates: true });
-  assert.equal(count(mooks[0]), 3);
+  await settle();
+  assert.equal(count(mooks[0]), 1);
   await Alert.syncConditions(combat);
   assert.equal(count(mooks[0]), 1);
   game.combat = null;

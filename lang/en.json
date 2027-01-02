@@ -2089,6 +2089,8 @@
       "MenuEntry": "Holocall",
       "NoNumber": "{name} has no number in Night City Messenger. The GM gives numbers in its Phone settings.",
       "Failed": "The call to {name} didn't go through.",
+      "WithheldTitle": "No number",
+      "WithheldAsk": "{name} has no number in Night City Messenger. Give them one and call with it withheld? Whoever they call sees an unknown caller.",
       "NoSignalFx": {
         "Title": "No signal",
         "Sub": "Carrier lost. Messages and calls won't get through here.",

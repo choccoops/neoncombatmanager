@@ -283,6 +283,27 @@ test("players' map: only what they've discovered, in every list", async () => {
   assert.equal(gmApp.panelContext().hiddenCount, 4, "Tom's Diner, Riot, Precinct 3, Trauma Team Tower");
 });
 
+test("a place selected before the map has loaded is selected once it has, and two openings make one window", async () => {
+  const { HubApp } = await import("../scripts/hub/hub-app.js");
+  asGM(true);
+  const app = new HubApp();
+  app.select("p:p1");
+  assert.equal(app.sel, "p:p1", "kept, without a map to draw on");
+  let builds = 0;
+  app.build = async () => {
+    builds++;
+    await new Promise((r) => setTimeout(r, 5));
+    app.el = {};
+  };
+  app.setView = () => {};
+  const seen = [];
+  app.select = (key) => seen.push(key);
+  app.focus = () => {};
+  await Promise.all([app.show({ focus: { key: "p:p1", x: 1, y: 1 } }), app.show({ focus: { key: "p:p2", x: 1, y: 1 } })]);
+  assert.equal(builds, 1);
+  assert.deepEqual(seen, ["p:p1", "p:p2"], "the letter's place is selected once the map is up");
+});
+
 test("map zoom: capped at half again past each picture's pixels; markers grow a little when close", async () => {
   const { maxZoom, markerScale } = await import("../scripts/hub/hub-app.js");
   assert.equal(maxZoom("city"), 6, "city pictures are 4x the world grid");

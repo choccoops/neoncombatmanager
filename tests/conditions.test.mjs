@@ -405,3 +405,53 @@ test("everything at once on one actor: nothing is left, and nothing is asked for
   assert.deepEqual(Conditions.active(actor), [], "Sleep, gone again, brings no Prone");
   assert.deepEqual(refused, []);
 });
+
+test("the same automatic condition put on by two clients at once: one stays, whichever client clears it", async () => {
+  const actor = makeActor({ name: "Twice" });
+  const twin = async (id, managed, more = {}) => {
+    const c = Registry.get(id);
+    // What another client's write looks like from here: an effect that arrives without this client's queue.
+    await actor.createEmbeddedDocuments("ActiveEffect", [Registry.effectData(c, { flags: { [M]: { managed, ...more } } })], {});
+  };
+  await Conditions.add("darkness", actor, { managed: "env" });
+  await twin("darkness", "env");
+  await settle();
+  for (let i = 0; i < 50 && Conditions._queue.size; i++) await settle();
+  assert.equal(Conditions.effects(actor, "darkness").length, 1, "cleared as it arrives");
+
+  // Doubles already in the world (no hook saw them made): the next pass clears them, and keeps the lowest id.
+  const loaded = async (n) => {
+    const on = Hooks.callAll;
+    Hooks.callAll = (name, ...args) => (name === "createActiveEffect" ? true : on.call(Hooks, name, ...args));
+    try {
+      for (let i = 0; i < n; i++) {
+        await twin("darkness", "env");
+        await twin("lightlyWounded", "wound");
+      }
+    } finally {
+      Hooks.callAll = on;
+    }
+  };
+  await loaded(2);
+  const low = Conditions.effects(actor, "darkness").map((e) => e.id).sort()[0];
+  assert.equal(Conditions.effects(actor, "darkness").length, 3);
+  await Environment.apply(actor, new Map([["darkness", { changes: null }]]));
+  assert.deepEqual(Conditions.effects(actor, "darkness").map((e) => e.id), [low]);
+  assert.equal(Conditions.effects(actor, "lightlyWounded").length, 1, "a Wound State's double too");
+
+  // Put there on purpose, or for different reasons: not spares.
+  await Conditions.add("foreignObject", actor, { allowDuplicates: true, flags: {} });
+  await Conditions.add("foreignObject", actor, { allowDuplicates: true, flags: {} });
+  await twin("darkness", "gear");
+  assert.deepEqual(Conditions.spares(actor), []);
+});
+
+test("passes at the same time put a condition on once, each token's own actor by itself", async () => {
+  const linked = makeActor({ name: "Linked" });
+  const loose = makeActor({ name: "Loose" });
+  const dark = new Map([["darkness", { changes: null }], ["wxBlackout", { changes: null }]]);
+  // A linked actor with three tokens is one actor: three passes over it.
+  await Promise.all([linked, loose, linked, loose, linked].map((a) => Environment.apply(a, dark)));
+  await settle();
+  for (const a of [linked, loose]) assert.deepEqual(["darkness", "wxBlackout"].map((id) => Conditions.effects(a, id).length), [1, 1]);
+});

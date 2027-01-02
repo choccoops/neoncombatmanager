@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.92.10
+
+More fixes from live tests on Foundry 13.
+
+- **One Darkness, not two.** Someone could end up with the same automatic condition twice (Darkness at -4 counted as
+  -8). Doubles of what the module places by itself are now taken off as soon as they appear, and on load.
+- **The GM can call as an NPC with no number.** The NPC calls as its directory contact; without one, you're asked
+  whether to give it a number, and its calls show as an unknown caller.
+- **Broken Ribs and Foreign Object** still reopen at the end of the Turn when the GM's page was reloaded during it.
+- **The City Map** no longer fails when a place is selected while it's opening, and opening it twice at once gives one map.
+
 ## 1.92.9
 
 Fixes from live tests on Foundry 13.
